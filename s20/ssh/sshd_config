@@ -4,6 +4,8 @@ PermitRootLogin prohibit-password
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PubkeyAuthentication yes
+# APM (JSch) signs with ssh-rsa (SHA-1), which OpenSSH 9 refuses by default
+PubkeyAcceptedAlgorithms +ssh-rsa
 UsePAM no
 StrictModes no
 AuthorizedKeysFile none

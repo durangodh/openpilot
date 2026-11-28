@@ -13,6 +13,8 @@ fi
 mkdir -p /run/sshd && chmod 755 /run/sshd
 [ -f /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -A > /dev/null
 chmod 755 $OP/s20/ssh/authorized_keys.sh
+# APM logs in as "comma" (the comma 3 user name): a second name for root, same home and keys
+id comma > /dev/null 2>&1 || useradd -o -u 0 -g 0 -M -d /root -s /bin/bash comma
 
 mkdir -p /data /root/.comma/params/d
 [ -e /data/openpilot ] || ln -s $OP /data/openpilot
