@@ -21,7 +21,18 @@ SELF=$S20/android/autostart.sh
 RUN=/data/s20pilot/run
 RUN_CMD=/data/s20pilot/share/rootcmd
 SHARE=/data/s20pilot/share
-PARAMS=$ROOTFS/root/.comma/params/d  # openpilot's params (openpilot runs as "pc" in the chroot)
+
+# openpilot's params (openpilot runs as "pc" in the chroot: /root/.comma/params/d). "d" is a symlink whose target is a
+# path inside the chroot, so from Android it has to be resolved under $ROOTFS (opening it directly gives Permission denied)
+param() {
+  d=$(readlink $ROOTFS/root/.comma/params/d 2>/dev/null)
+  case "$d" in
+    /*) d=$ROOTFS$d ;;
+    "") d=$ROOTFS/root/.comma/params/d ;;
+    *) d=$ROOTFS/root/.comma/params/$d ;;
+  esac
+  cat "$d/$1" 2>/dev/null
+}
 LOG=/data/s20pilot/share/log
 MODE_FILE=/data/s20pilot/autostart.mode
 SVC=/data/adb/service.d/s20pilot.sh
@@ -145,10 +156,11 @@ netloop() {
     st=$(cmd wifi status 2>/dev/null)
     en=false; echo "$st" | grep -q "Wifi is enabled" && en=true
     ssid=$(echo "$st" | sed -n 's/.*Wifi is connected to "\(.*\)".*/\1/p' | head -1 | sed 's/[\\"]//g')
-    rssi=$(echo "$st" | grep -o 'RSSI: -*[0-9]*' | head -1 | grep -o -- '-*[0-9]*$')
+    rssi=$(echo "$st" | grep 'WifiInfo:' | grep -o 'RSSI: -[0-9]*' | head -1 | grep -o -- '-[0-9]*$')
+    [ -n "$rssi" ] || rssi=$(dumpsys wifi 2>/dev/null | grep -o 'rssi=-[0-9]*' | head -1 | grep -o -- '-[0-9]*$')
     ip=$(ip -4 -o addr show wlan0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
     hs=$(ip -4 -o addr 2>/dev/null | grep -E ' (swlan0|ap0|wlan1) ' | awk '{print $4}' | cut -d/ -f1 | head -1)
-    ssh=false; [ "$(cat $PARAMS/SshEnabled 2>/dev/null)" = 1 ] && ssh=true
+    ssh=false; [ "$(param SshEnabled)" = 1 ] && ssh=true
     ssh_up=false; pgrep -f "sshd -D -e -f /root/openpilot/s20/ssh" > /dev/null && ssh_up=true
     printf '{"t":%s,"wifi":%s,"ssid":"%s","rssi":%s,"ip":"%s","hotspot_ip":"%s","ssh":%s,"ssh_up":%s}\n' \
       "$(date +%s)" "$en" "$ssid" "${rssi:-0}" "$ip" "$hs" "$ssh" "$ssh_up" > $SHARE/net.tmp && chmod 644 $SHARE/net.tmp && mv -f $SHARE/net.tmp $SHARE/net.json
@@ -160,7 +172,7 @@ netloop() {
 sshloop() {
   child=""
   while true; do
-    want=0; [ "$(cat $PARAMS/SshEnabled 2>/dev/null)" = 1 ] && want=1
+    want=0; [ "$(param SshEnabled)" = 1 ] && want=1
     if [ $want = 1 ] && ! { [ -n "$child" ] && kill -0 $child 2>/dev/null; }; then
       rotate $LOG/ssh.log
       setsid sh $S20/chroot/enter_chroot.sh "bash /root/openpilot/s20/ssh/setup_ssh.sh && exec /usr/sbin/sshd -D -e -f /root/openpilot/s20/ssh/sshd_config" >> $LOG/ssh.log 2>&1 &
