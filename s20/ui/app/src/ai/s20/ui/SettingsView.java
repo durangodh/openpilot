@@ -68,8 +68,11 @@ final class SettingsView extends FrameLayout {
 
     panelList = new LinearLayout(c);
     panelList.setOrientation(LinearLayout.VERTICAL);
-    panelList.setPadding(dp(24), dp(24), dp(12), dp(24));
-    row.addView(panelList, new LinearLayout.LayoutParams(dp(210), LayoutParams.MATCH_PARENT));
+    panelList.setPadding(dp(20), dp(16), dp(8), dp(16));
+    // scrolls: on the phone in landscape (~410 dp high) the close button + 5 panels did not fit and "S20" was cut off
+    ScrollView panelScroll = new ScrollView(c);
+    panelScroll.addView(panelList);
+    row.addView(panelScroll, new LinearLayout.LayoutParams(dp(200), LayoutParams.MATCH_PARENT));
 
     LinearLayout right = new LinearLayout(c);
     right.setOrientation(LinearLayout.VERTICAL);
@@ -173,17 +176,17 @@ final class SettingsView extends FrameLayout {
     Context c = getContext();
     Button close = new Button(c);
     close.setText("✕");
-    close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+    close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
     close.setTextColor(Color.WHITE);
     close.setBackground(round(BTN, 60));
     close.setOnClickListener(v -> { setVisibility(GONE); onClose.run(); });
-    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(76), dp(76));
-    clp.bottomMargin = dp(24);
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(60), dp(60));
+    clp.bottomMargin = dp(12);
     panelList.addView(close, clp);
     for (int i = 0; i < PANELS.length; i++) {
       final int idx = i;
-      TextView t = text(c, PANELS[i], 24, GREY, true);
-      t.setPadding(dp(8), dp(14), dp(8), dp(14));
+      TextView t = text(c, PANELS[i], 21, GREY, true);
+      t.setPadding(dp(8), dp(11), dp(8), dp(11));
       t.setOnClickListener(v -> show(idx));
       panelList.addView(t);
     }
