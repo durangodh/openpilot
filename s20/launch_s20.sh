@@ -7,6 +7,7 @@ source launch_env.sh
 source .venv/bin/activate || { echo "launch_s20: no .venv, run s20/build.sh first"; exit 1; }
 bash s20/apply_patches.sh > /dev/null || echo "launch_s20: WARN s20 patches did not apply"  # after a git pull
 export S20=1 PYTHONPATH=$PWD S20_MODE=${1:-manager}
+export S20_BUS1_MCAN=${S20_BUS1_MCAN:-1}  # this car: panda bus 1 is M-CAN (not radar points); 0 for a stock wiring
 
 # the camera bridge (s20cam, Android side) makes road.ring; s20camerad waits for fresh frames itself
 for i in $(seq 60); do [ -f /s20share/road.ring ] && break; sleep 1; done

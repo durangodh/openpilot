@@ -1,0 +1,91 @@
+diff --git a/opendbc/car/hyundai/interface.py b/opendbc/car/hyundai/interface.py
+index 25503f3..ea008c2 100644
+--- a/opendbc/car/hyundai/interface.py
++++ b/opendbc/car/hyundai/interface.py
+@@ -86,6 +86,9 @@ class CarInterface(CarInterfaceBase):
+     else:
+       # Shared configuration for non CAN-FD cars
+       ret.alphaLongitudinalAvailable = not (ret.flags & (HyundaiFlags.LEGACY | HyundaiFlags.UNSUPPORTED_LONGITUDINAL))
++      # s20: SCC (radar) wired to bus 2 (e.g. the Genesis DH SCC harness): SCC12 only seen on bus 2, like camera-SCC cars
++      if 0x421 in fingerprint[2] and 0x421 not in fingerprint[0]:
++        ret.flags |= HyundaiFlags.CAMERA_SCC.value
+       if 0x58b in fingerprint[0]:
+         ret.flags |= HyundaiFlags.HAS_BSM.value
+ 
+@@ -129,6 +132,8 @@ class CarInterface(CarInterfaceBase):
+     # Common longitudinal control setup
+ 
+     ret.radarUnavailable = RADAR_START_ADDR not in fingerprint[1] or Bus.radar not in DBC[ret.carFingerprint]
++    if __import__("os").environ.get("S20_BUS1_MCAN", "0") == "1":  # s20: panda bus 1 carries M-CAN, not radar points
++      ret.radarUnavailable = True
+     ret.openpilotLongitudinalControl = alpha_long and ret.alphaLongitudinalAvailable
+     ret.pcmCruise = not ret.openpilotLongitudinalControl
+     ret.longitudinalActuatorDelay = 0.5
+diff --git a/opendbc/car/hyundai/values.py b/opendbc/car/hyundai/values.py
+index bcc185b..d38b289 100644
+--- a/opendbc/car/hyundai/values.py
++++ b/opendbc/car/hyundai/values.py
+@@ -224,7 +224,8 @@ class CAR(Platforms):
+       HyundaiCarDocs("Hyundai Genesis 2015-16", min_enable_speed=19 * CV.MPH_TO_MS, car_parts=CarParts.common([CarHarness.hyundai_j])),
+       HyundaiCarDocs("Genesis G80 2017", "All", min_enable_speed=19 * CV.MPH_TO_MS, car_parts=CarParts.common([CarHarness.hyundai_j])),
+     ],
+-    CarSpecs(wheelbase=3.01, steerRatio=16.5, minSteerSpeed=60 * CV.KPH_TO_MS),
++    # s20: smart MDPS installed (it lifts the MDPS low-speed lockout), so openpilot steers at any speed
++    CarSpecs(wheelbase=3.01, steerRatio=16.5, minSteerSpeed=0.),
+     flags=HyundaiFlags.CHECKSUM_6B | HyundaiFlags.LEGACY,
+   )
+   HYUNDAI_IONIQ = HyundaiPlatformConfig(
+diff --git a/opendbc/safety/modes/hyundai.h b/opendbc/safety/modes/hyundai.h
+index d50bbc1..adc2149 100644
+--- a/opendbc/safety/modes/hyundai.h
++++ b/opendbc/safety/modes/hyundai.h
+@@ -333,12 +333,26 @@ static safety_config hyundai_legacy_init(uint16_t param) {
+     HYUNDAI_LEGACY_WHL_SPD_TCS_RX_CHECKS
+     HYUNDAI_SCC12_ADDR_CHECK(0)
+   };
++  // s20: SCC (radar) wired to bus 2 (Genesis DH SCC harness): cruise state from SCC12 on bus 2, buttons to bus 2
++  static const RxCheck hyundai_legacy_cam_scc_rx_checks[] = {
++    HYUNDAI_COMMON_RX_CHECKS
++    HYUNDAI_LEGACY_WHL_SPD_TCS_RX_CHECKS
++    HYUNDAI_SCC12_ADDR_CHECK(2)
++  };
++  static const CanMsg HYUNDAI_LEGACY_CAMERA_SCC_TX_MSGS[] = {
++    HYUNDAI_COMMON_TX_MSGS(2)
++  };
+ 
+-  hyundai_common_init(param);
++  hyundai_common_init(param);  // sets hyundai_camera_scc from the param
+   safety_setup.hyundai_legacy = true;
+   safety_setup.hyundai_longitudinal = false;
+-  safety_setup.hyundai_camera_scc = false;
+-  return BUILD_SAFETY_CFG(hyundai_legacy_rx_checks, HYUNDAI_TX_MSGS);
++  safety_config ret;
++  if (safety_setup.hyundai_camera_scc) {
++    ret = BUILD_SAFETY_CFG(hyundai_legacy_cam_scc_rx_checks, HYUNDAI_LEGACY_CAMERA_SCC_TX_MSGS);
++  } else {
++    ret = BUILD_SAFETY_CFG(hyundai_legacy_rx_checks, HYUNDAI_TX_MSGS);
++  }
++  return ret;
+ }
+ 
+ static const safety_hooks hyundai_hooks = {
+diff --git a/opendbc/safety/tests/test_hyundai.py b/opendbc/safety/tests/test_hyundai.py
+index 5b45f33..02687ed 100755
+--- a/opendbc/safety/tests/test_hyundai.py
++++ b/opendbc/safety/tests/test_hyundai.py
+@@ -152,6 +152,15 @@ class TestHyundaiLegacySafety(TestHyundaiSafety):
+   SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
+ 
+ 
++class TestHyundaiLegacySafetyCameraSCC(TestHyundaiSafety):
++  # s20: legacy car with the SCC (radar) wired to bus 2, e.g. the Genesis DH SCC harness
++  SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
++  SAFETY_PARAM = HyundaiSafetyFlags.CAMERA_SCC
++
++  BUTTONS_TX_BUS = 2  # tx on 2, rx on 0
++  SCC_BUS = 2  # rx on 2
++
++
+ class TestHyundaiLegacySafetyEV(TestHyundaiSafety):
+   SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
+   SAFETY_PARAM = HyundaiSafetyFlags.EV_GAS
