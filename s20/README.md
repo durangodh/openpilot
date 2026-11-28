@@ -51,6 +51,9 @@
   S20 에서 끄는 것: soundd·micd(소리는 안드로이드), encoderd·stream_encoderd(하드웨어 인코더 없음),
   manage_athenad·uploader(comma connect 등록 안 함), webrtcd
 - `openpilot/selfdrive/modeld/SConscript`: `S20` 이면 모델 컴파일 플래그 `DEV=QCOM:IR3 IMAGE=0 FLOAT16=1 NOLOCALS=1 ...`,
+  주행 모델은 **IMAGE=1** (콤마 기기와 같은 텍스처 방식, `S20_IMAGE=0` 이면 IMAGE=0): 21.8 ms/회, IMAGE=0 은 56 ms (2026-11-29).
+  IMAGE=1 에서 레지스터가 넘치던 커널 5개(행렬×벡터·그룹 합산, 공유메모리 256 B)는 그룹 없이 다시 컴파일 (`S20_NO_GROUP`),
+  출력은 IMAGE=0 과 같음 (`tests/stage5_compare.sh`, 평균 차이 0.4~0.7 %, 상관 0.9999)
   주행 모델은 BEAM 으로 튜닝된 커널을 사용(`S20_BEAM`, 0이면 끔). 빌드 때는 탐색 안 함(`S20_BEAM_CACHE_ONLY=1`):
   튜닝된 커널만 BEAM 결과, 나머지는 기본 휴리스틱. 탐색은 `tests/stage5_beam.sh` (멈춰도 이어서 됨)
   - `tinygrad_a650.patch`: `S20_BEAM_CACHE_ONLY=1` 이면 BEAM 캐시에 있는 커널만 BEAM 적용 (`search.py`, `postrange.py`)

@@ -25,7 +25,8 @@ tinygrad_files = ["#"+x for x in glob.glob(env.Dir("#tinygrad_repo").relpath + "
 camera_configs = [(c.width, c.height) for c in (_ar_ox_fisheye, _os_fisheye)]
 
 if os.environ.get('S20'):
-  # s20: Galaxy S20 FE (Adreno 650): Mesa IR3 renderer, IMAGE=0 (IMAGE=1 spills registers on the a650, see s20/README.md)
+  # s20: Galaxy S20 FE (Adreno 650): Mesa IR3 renderer. The driving model is built with IMAGE=1 like comma devices
+  # (21.8 ms vs 56 ms with IMAGE=0, same outputs, 2026-11-29; S20_IMAGE=0 to go back), the rest with IMAGE=0
   tg_flags = 'DEV=QCOM:IR3 IMAGE=0 FLOAT16=1 NOLOCALS=1 JIT_BATCH_SIZE=0 OPENPILOT_HACKS=1'
 elif arch == 'comma_arm64':
   tg_flags = 'DEV=QCOM IMAGE=1 FLOAT16=1 NOLOCALS=1 JIT_BATCH_SIZE=0 OPENPILOT_HACKS=1'
@@ -50,7 +51,8 @@ def compile_model(onnx_path, pkl_path):
   # a BEAM kernel only if it is faster than the heuristic one at full size
   beam = (f"BEAM={os.environ.get('S20_BEAM', '0')} S20_BEAM_CACHE_ONLY=1 S20_BEAM_VERIFY=1 S20_CPU_TIMER=1 BEAM_ESTIMATE=0 "
           if os.environ.get('S20') and 'driving' in pkl_path and os.environ.get('S20_BEAM', '0') != '0' else '')
-  cmd = (f'{beam}{tg_flags} {mac_brew_string} {taskset}python3 "{compiler}/compile_onnx.py" '
+  flags = tg_flags.replace('IMAGE=0', f"IMAGE={os.environ.get('S20_IMAGE', '1')}") if os.environ.get('S20') and 'driving' in pkl_path else tg_flags
+  cmd = (f'{beam}{flags} {mac_brew_string} {taskset}python3 "{compiler}/compile_onnx.py" '
          f'"{onnx_path}" "{target_pkl_path}" --out-of-band --benchmark-runs 1')
   lenv.Command(
     target_pkl_path,

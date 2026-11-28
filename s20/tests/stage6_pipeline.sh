@@ -41,7 +41,10 @@ lane = sm["modelV2"].laneLineProbs
 print(f"camera {n_cam / dt:.1f} Hz, modelV2 {n_model / dt:.1f} Hz")
 print(f"model execution {sum(exec_t) / len(exec_t):.1f} ms avg, {max(exec_t):.1f} max; frame drop {sum(drop) / len(drop):.1f} %")
 print("lane line probabilities:", [round(x, 2) for x in lane])
-print("PASS" if n_model / dt > 15 else "SLOW: modelV2 under 15 Hz")
+# openpilot shows "Driving Model Lagging" (no engage) when frameDropPerc > 1: it needs 20 Hz without drops
+ok = n_model / dt > 19 and max(drop) <= 1.0
+print(f"max frame drop {max(drop):.1f} % (openpilot allows 1 %)")
+print("PASS: fast enough to engage" if ok else "SLOW: openpilot would show Driving Model Lagging")
 PY
 rc=$?
 echo "--- last modeld log lines:"; tail -5 $LOGS/modeld.log
