@@ -5,6 +5,7 @@
 cd "$(dirname "$0")/.." || exit 1
 source launch_env.sh
 source .venv/bin/activate || { echo "launch_s20: no .venv, run s20/build.sh first"; exit 1; }
+bash s20/apply_patches.sh > /dev/null || echo "launch_s20: WARN s20 patches did not apply"  # after a git pull
 export S20=1 PYTHONPATH=$PWD S20_MODE=${1:-manager}
 
 # the camera bridge (s20cam, Android side) makes road.ring; s20camerad waits for fresh frames itself

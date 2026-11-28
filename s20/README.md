@@ -49,7 +49,7 @@
 - master 그대로면: SCC 크루즈 상태를 버스 0 에서 찾음(개조로 버스 2) → 인게이지 불가 가능성, 버스 1 을 레이더(0x500~)로 볼 수 있음,
   조향 60 km/h 이상만(`minSteerSpeed`), 오파 가감속 없음(LEGACY 는 알파도 불가)
 - 판다 오면 할 일: ① CAN 수집으로 0x420(SCC11) 이 버스 2 에 있는지 확인 → 버스 2 SCC 읽기(CAMERA_SCC 처럼), 버스 1 레이더 해석 끄기
-  ② 저속 조향: 스마트 MDPS 라 `minSteerSpeed` 만 낮춤 (g_blinker 는 7 km/h 까지) ③ g_blinker 의 SCC 생성 방식으로 오파 가감속 이식
+  ② 저속 조향: `minSteerSpeed` 0 으로 바꿈 (opendbc 패치, 실차 확인 필요) ③ g_blinker 의 SCC 생성 방식으로 오파 가감속 이식
 
 ## 원칙
 - master 코드 수정은 최소화하고 포팅 코드는 `s20/`에 모은다.
@@ -75,6 +75,7 @@
     `S20_BEAM_N` 앞 N 개만 사용 (`tests/stage5_bisect.sh`) / `ops_qcom.py`: `S20_WAIT_MAX_S` GPU 응답 대기 절대 제한
 - `openpilot/selfdrive/modeld/models/driving_supercombo.onnx`: 스냅샷(af90646, Cheddar) 이후 나온 콤마 최신 주행 모델
   **Crumbly Cheddar** (commaai/openpilot c162fdc, 2026-11-25)로 교체. 입출력·가중치 모양 동일, 그래프 노드 순서만 조금 다름
+- `opendbc_repo` (서브모듈): `patches/opendbc_genesis_dh.patch` — 제네시스 DH `minSteerSpeed` 60 km/h → 0 (스마트 MDPS 장착)
 - `tinygrad_repo` (서브모듈): `patches/tinygrad_a650.patch` — `s20/apply_patches.sh` 로 적용
   - `compiler_mesa.py`: IR3 컴파일러 a630 전용 제한에 a650 추가 (Mesa 장치 정보는 gpu_id 650 으로 조회)
   - `ops_qcom.py`: 개인 메모리(스택) 크기를 SP당 fiber 수(a630 2048, a650 4096)에 맞춤
