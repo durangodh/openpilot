@@ -169,7 +169,8 @@ final class SettingsView extends FrameLayout {
       try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(action.getBytes(StandardCharsets.UTF_8)); }
       tmp.setReadable(true, false); tmp.setWritable(true, false);
       if (!tmp.renameTo(out)) throw new Exception("rename failed");
-      toast(what + " 요청함 — 20~30초 뒤 화면이 바뀝니다");
+      // reboot / power off just happen; mode changes and restarts take a while, so say so
+      if (!action.equals("reboot") && !action.equals("poweroff")) toast(what + " 요청함 — 20~30초 뒤 화면이 바뀝니다");
       // openpilot restarts for a mode change / restart: close the settings so the spinner and then the new screen show
       if (action.startsWith("mode_") || action.equals("restart")) { setVisibility(GONE); onClose.run(); }
     } catch (Exception e) {

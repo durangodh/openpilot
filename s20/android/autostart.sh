@@ -79,8 +79,9 @@ cmdloop() {
       a=$(head -c 32 "$f" | tr -cd 'a-z_'); rm -f "$f"
       say "app asked: $a" >> $LOG/autostart.log
       case "$a" in
-        reboot) sync; reboot ;;
-        poweroff) sync; reboot -p ;;
+        # Android's own reboot / power off (saves data itself); without the old "sync" first, which could take ~20 s
+        reboot) svc power reboot 2>/dev/null || reboot ;;
+        poweroff) svc power shutdown 2>/dev/null || reboot -p ;;
         restart) setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
         mode_demo) setsid sh $SELF mode demo >> $LOG/autostart.log 2>&1 & ;;
@@ -104,7 +105,7 @@ cmdloop() {
         *) say "ignored: $a" >> $LOG/autostart.log ;;
       esac
     done
-    sleep 1
+    sleep 0.3
   done
 }
 
@@ -168,6 +169,11 @@ sshloop() {
     fi
     sleep 5
   done
+}
+
+stop_helpers() {  # the app-request, network and SSH loops (they keep running across "stop"; restart renews them)
+  for l in cmdloop netloop sshloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
+  pkill -f "sshd -D -e -f /root/openpilot/s20/ssh" 2>/dev/null
 }
 
 stop_child() {
@@ -268,8 +274,7 @@ EOF
 
 uninstall() {
   stop
-  for l in cmdloop netloop sshloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
-  pkill -f "sshd -D -e -f /root/openpilot/s20/ssh" 2>/dev/null
+  stop_helpers
   rm -f $SVC
   [ -d $MOD ] && touch $MOD/remove  # Magisk removes the module at the next boot
   cmd role remove-role-holder --user 0 android.app.role.HOME $PKG 0 2>/dev/null
@@ -282,7 +287,7 @@ case "$1" in
   uninstall) uninstall ;;
   start) start ;;
   stop) stop ;;
-  restart) stop; sleep 2; start ;;
+  restart) stop; stop_helpers; sleep 2; start ;;
   status) status ;;
   mode)
     case "$2" in manager|demo) echo $2 > $MODE_FILE; say "mode $2"; stop; sleep 2; start ;;
