@@ -243,7 +243,7 @@ final class OverlayView extends View {
 
   /** the camera bridge (s20cam) wrote a frame in the last 2 s: read from the ring header, works with the GL view off */
   private boolean camRingFresh() {
-    if (cam.fps > 1) return true;
+    // only the ring header: the renderer's fps keeps its last value while the camera view is hidden
     try {
       if (ringHdr == null) {
         try (java.io.RandomAccessFile f = new java.io.RandomAccessFile(CameraRenderer.RING, "r")) {
