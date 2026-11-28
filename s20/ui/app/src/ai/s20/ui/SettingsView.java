@@ -376,7 +376,9 @@ final class SettingsView extends FrameLayout {
       String fl = flags.toString();
       String sec = fl.contains("SAE") || fl.contains("WPA3") ? "wpa3" : fl.contains("OWE") ? "owe"
           : fl.contains("PSK") || fl.contains("WPA") || fl.contains("RSN") ? "wpa2" : "open";
-      if (!best.containsKey(name) || best.get(name)[0] < rssi) { best.put(name, new int[]{rssi}); secOf.put(name, sec); }
+      int freq = 0;
+      try { freq = Integer.parseInt(t[1]); } catch (Exception ignored) {}
+      if (!best.containsKey(name) || best.get(name)[0] < rssi) { best.put(name, new int[]{rssi, freq}); secOf.put(name, sec); }
     }
     if (best.isEmpty()) { list.addView(text(getContext(), "  (찾은 와이파이 없음 — 찾기를 누르세요)", 15, GREY, false)); return; }
     java.util.List<Map.Entry<String, int[]>> nets = new ArrayList<>(best.entrySet());
@@ -388,9 +390,9 @@ final class SettingsView extends FrameLayout {
       r.setOrientation(LinearLayout.HORIZONTAL);
       r.setGravity(Gravity.CENTER_VERTICAL);
       r.setPadding(dp(16), dp(8), 0, dp(8));
-      TextView tv = text(getContext(), name + (sec.equals("open") ? "" : "  🔒"), 18, Color.WHITE, false);
-      android.graphics.drawable.Drawable wi = WifiIcon.get(getContext(), WifiIcon.level(rssi), Color.WHITE);
-      wi.setBounds(0, 0, dp(24), dp(24));
+      TextView tv = text(getContext(), name, 18, Color.WHITE, false);
+      android.graphics.drawable.Drawable wi = WifiIcon.get(getContext(), WifiIcon.level(rssi), WifiIcon.band(e.getValue()[1]));
+      wi.setBounds(0, 0, dp(30), dp(30));
       tv.setCompoundDrawables(wi, null, null, null);  // the phone's Wi-Fi icon before the name
       tv.setCompoundDrawablePadding(dp(12));
       r.addView(tv, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));

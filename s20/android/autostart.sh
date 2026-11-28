@@ -158,12 +158,13 @@ netloop() {
     ssid=$(echo "$st" | sed -n 's/.*Wifi is connected to "\(.*\)".*/\1/p' | head -1 | sed 's/[\\"]//g')
     rssi=$(echo "$st" | grep 'WifiInfo:' | grep -o 'RSSI: -[0-9]*' | head -1 | grep -o -- '-[0-9]*$')
     [ -n "$rssi" ] || rssi=$(dumpsys wifi 2>/dev/null | grep -o 'rssi=-[0-9]*' | head -1 | grep -o -- '-[0-9]*$')
+    freq=$(echo "$st" | grep 'WifiInfo:' | grep -o 'Frequency: [0-9]*' | head -1 | grep -o '[0-9]*$')
     ip=$(ip -4 -o addr show wlan0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
     hs=$(ip -4 -o addr 2>/dev/null | grep -E ' (swlan0|ap0|wlan1) ' | awk '{print $4}' | cut -d/ -f1 | head -1)
     ssh=false; [ "$(param SshEnabled)" = 1 ] && ssh=true
     ssh_up=false; pgrep -f "sshd -D -e -f /root/openpilot/s20/ssh" > /dev/null && ssh_up=true
-    printf '{"t":%s,"wifi":%s,"ssid":"%s","rssi":%s,"ip":"%s","hotspot_ip":"%s","ssh":%s,"ssh_up":%s}\n' \
-      "$(date +%s)" "$en" "$ssid" "${rssi:-0}" "$ip" "$hs" "$ssh" "$ssh_up" > $SHARE/net.tmp && chmod 644 $SHARE/net.tmp && mv -f $SHARE/net.tmp $SHARE/net.json
+    printf '{"t":%s,"wifi":%s,"ssid":"%s","rssi":%s,"freq":%s,"ip":"%s","hotspot_ip":"%s","ssh":%s,"ssh_up":%s}\n' \
+      "$(date +%s)" "$en" "$ssid" "${rssi:-0}" "${freq:-0}" "$ip" "$hs" "$ssh" "$ssh_up" > $SHARE/net.tmp && chmod 644 $SHARE/net.tmp && mv -f $SHARE/net.tmp $SHARE/net.json
     sleep 5
   done
 }
