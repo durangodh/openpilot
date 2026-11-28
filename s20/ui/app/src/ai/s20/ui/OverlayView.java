@@ -11,6 +11,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
@@ -164,10 +165,16 @@ final class OverlayView extends View {
     JSONObject nj = net;
     String ssid = nj.optString("ssid");
     int rssi = nj.optInt("rssi");
-    String nv = !nj.optBoolean("wifi") ? "꺼짐" : ssid.isEmpty() ? "연결 안됨"
-        : (ssid.length() > 9 ? ssid.substring(0, 9) + "…" : ssid) + (rssi > -60 ? " ▂▄▆█" : rssi > -70 ? " ▂▄▆" : rssi > -80 ? " ▂▄" : " ▂");
+    String nv = !nj.optBoolean("wifi") ? "꺼짐" : ssid.isEmpty() ? "연결 안됨" : (ssid.length() > 8 ? ssid.substring(0, 8) + "…" : ssid);
     int nc = !nj.optBoolean("wifi") ? GREY : ssid.isEmpty() ? ORANGE : rssi > -75 ? GOOD : WARN;
-    card(c, pad, y, sw - pad, y + ch, "네트워크", nv, nc); y += ch + 20;
+    card(c, pad, y, sw - pad, y + ch, "네트워크", nv, nc);
+    if (nj.optBoolean("wifi") && !ssid.isEmpty()) {  // the phone's Wi-Fi icon at the right of the card
+      float is = Math.min(56, ch * 0.42f), ix = sw - pad - 22 - is, iy = y + ch * 0.78f - is * 0.8f;
+      Drawable wi = WifiIcon.get(getContext(), WifiIcon.level(rssi), Color.WHITE);
+      wi.setBounds((int) ix, (int) iy, (int) (ix + is), (int) (iy + is));
+      wi.draw(c);
+    }
+    y += ch + 20;
     card(c, pad, y, sw - pad, y + ch, "온도", tv, tc); y += ch + 20;
     card(c, pad, y, sw - pad, y + ch, "판다", panda.isEmpty() ? (demo ? "데모 모드" : "연결 안됨") : (ign ? "시동 ON" : "연결됨"),
         panda.isEmpty() ? (demo ? WARN : BAD) : GOOD); y += ch + 20;

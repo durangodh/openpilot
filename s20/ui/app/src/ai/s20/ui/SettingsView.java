@@ -388,8 +388,11 @@ final class SettingsView extends FrameLayout {
       r.setOrientation(LinearLayout.HORIZONTAL);
       r.setGravity(Gravity.CENTER_VERTICAL);
       r.setPadding(dp(16), dp(8), 0, dp(8));
-      String bars = rssi > -60 ? "▂▄▆█" : rssi > -70 ? "▂▄▆" : rssi > -80 ? "▂▄" : "▂";
-      TextView tv = text(getContext(), name + "   " + bars + (sec.equals("open") ? "" : "  🔒"), 18, Color.WHITE, false);
+      TextView tv = text(getContext(), name + (sec.equals("open") ? "" : "  🔒"), 18, Color.WHITE, false);
+      android.graphics.drawable.Drawable wi = WifiIcon.get(getContext(), WifiIcon.level(rssi), Color.WHITE);
+      wi.setBounds(0, 0, dp(24), dp(24));
+      tv.setCompoundDrawables(wi, null, null, null);  // the phone's Wi-Fi icon before the name
+      tv.setCompoundDrawablePadding(dp(12));
       r.addView(tv, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
       Button c = button("연결", BTN);
       c.setOnClickListener(v -> {
