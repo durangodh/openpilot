@@ -184,6 +184,15 @@ sshloop() {
   done
 }
 
+# vibrate n times (Android 12+: vibrator_manager; older: vibrator). -f: also in silent / do not disturb mode
+buzz() {
+  i=0
+  while [ $i -lt ${1:-1} ]; do
+    cmd vibrator_manager synced -f oneshot 250 > /dev/null 2>&1 || cmd vibrator vibrate -f 250 > /dev/null 2>&1 || cmd vibrator vibrate 250 > /dev/null 2>&1
+    sleep 0.5; i=$((i + 1))
+  done
+}
+
 stop_helpers() {  # the app-request, network and SSH loops (they keep running across "stop"; restart renews them)
   for l in cmdloop netloop sshloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
   pkill -f "sshd -D -e -f /root/openpilot/s20/ssh" 2>/dev/null
@@ -216,6 +225,12 @@ start() {
   input keyevent KEYCODE_WAKEUP 2>/dev/null
   am start -n $PKG/.MainActivity > /dev/null 2>&1
   say "started: openpilot, screen app (camera and full speed while driving)"
+  # two vibrations once per phone boot (not on a restart): the phone is up and openpilot is starting
+  boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+  if [ -n "$boot_id" ] && [ "$(cat $RUN/boot_id 2>/dev/null)" != "$boot_id" ]; then
+    echo "$boot_id" > $RUN/boot_id
+    buzz 2
+  fi
 }
 
 stop() {
@@ -309,6 +324,7 @@ case "$1" in
   powerloop) powerloop ;;
   cmdloop) cmdloop ;;
   netloop) netloop ;;
+  buzz) buzz ${2:-1} ;;
   sshloop) sshloop ;;
   pilotloop) pilotloop ;;
   *) sed -n '2,13p' $0 ;;
