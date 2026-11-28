@@ -172,7 +172,7 @@ final class SettingsView extends FrameLayout {
       // reboot / power off just happen; mode changes and restarts take a while, so say so
       if (!action.equals("reboot") && !action.equals("poweroff")) toast(what + " 요청함 — 20~30초 뒤 화면이 바뀝니다");
       // openpilot restarts for a mode change / restart: close the settings so the spinner and then the new screen show
-      if (action.startsWith("mode_") || action.equals("restart")) { setVisibility(GONE); onClose.run(); }
+      if (action.startsWith("mode_") || action.equals("restart") || action.equals("update")) { setVisibility(GONE); onClose.run(); }
     } catch (Exception e) {
       toast(what + " 실패: " + e.getMessage() + " (PC 에서 autostart.sh restart 후 다시)");
     }
@@ -438,6 +438,11 @@ final class SettingsView extends FrameLayout {
     bd.setOnClickListener(v -> confirm("demo 모드", "판다 없이 모델만 돌려 주행 화면을 보여줍니다. GPU 를 계속 써서 폰이 따뜻해집니다.", "demo", () -> root("demo 모드", "mode_demo")));
     actions(m, cur, bm, bd);
     refreshers.add(() -> cur.setText(readMode() + "   "));
+    LinearLayout u = row("업데이트", "최신 코드를 받고(git pull) 앱을 다시 설치한 뒤 openpilot 을 다시 시작합니다. 인터넷 연결 필요, 1분쯤 걸립니다.");
+    Button ub = button("업데이트", BTN);
+    ub.setOnClickListener(v -> confirm("업데이트", "최신 코드를 받아 적용할까요? 화면이 잠깐 꺼졌다 켜집니다.", "업데이트",
+        () -> root("업데이트", "update")));
+    actions(u, ub);
     LinearLayout r = row("openpilot 다시 시작", "카메라 브리지와 openpilot 을 다시 시작합니다 (git pull 후 등).");
     Button rs = button("다시 시작", BTN);
     rs.setOnClickListener(v -> confirm("openpilot 다시 시작", "다시 시작할까요?", "다시 시작", () -> root("openpilot 다시 시작", "restart")));

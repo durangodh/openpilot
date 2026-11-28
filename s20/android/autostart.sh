@@ -3,6 +3,7 @@
 # Run as root on the phone. From the PC:
 #   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh install"   once: autostart, boot logo, home app
 #   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh status"    is it running? last log lines
+#   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh update"    git pull + install + restart
 #   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh restart"   after git pull
 #   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh mode demo" test the screen without a panda
 #   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh mode manager"  normal (default)
@@ -96,6 +97,7 @@ cmdloop() {
         restart) setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
         mode_demo) setsid sh $SELF mode demo >> $LOG/autostart.log 2>&1 & ;;
+        update) setsid sh $SELF update >> $LOG/autostart.log 2>&1 & ;;
         wifi_on) cmd wifi set-wifi-enabled enabled ;;
         wifi_off) cmd wifi set-wifi-enabled disabled ;;
         wifi_scan)
@@ -301,6 +303,15 @@ EOF
   say "installed. Reboot the phone to see it: adb reboot"
 }
 
+# git pull in the chroot, then install (app, boot logo, autostart) and restart: one command, or the app's update button
+update() {
+  say "update: git pull"
+  sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git pull --ff-only && git log --oneline -1" || { say "update: git pull failed"; return 1; }
+  install
+  stop; stop_helpers; sleep 2; start
+  say "update: done"
+}
+
 uninstall() {
   stop
   stop_helpers
@@ -317,6 +328,7 @@ case "$1" in
   start) start ;;
   stop) stop ;;
   restart) stop; stop_helpers; sleep 2; start ;;
+  update) update ;;
   status) status ;;
   mode)
     case "$2" in manager|demo) echo $2 > $MODE_FILE; say "mode $2"; stop; sleep 2; start ;;
