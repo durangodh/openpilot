@@ -309,10 +309,27 @@ EOF
   say "installed. Reboot the phone to see it: adb reboot"
 }
 
-# git pull in the chroot, then install (app, boot logo, autostart) and restart: one command, or the app's update button
+# update: check for new commits first; if there are none, say so and change nothing. Otherwise git pull, install
+# (app, boot logo, autostart) and restart. The result goes to share/update_result.txt for the app.
+update_result() {
+  echo "$(date +%s) $*" > $SHARE/update_result.tmp && chmod 644 $SHARE/update_result.tmp && mv -f $SHARE/update_result.tmp $SHARE/update_result.txt
+  say "update: $*"
+}
+
 update() {
-  say "update: git pull"
-  sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git pull --ff-only && git log --oneline -1" || { say "update: git pull failed"; return 1; }
+  say "update: checking"
+  out=$(sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git fetch -q origin && echo CUR \$(git rev-parse --short HEAD) && echo NEW \$(git rev-parse --short @{u})" 2>&1)
+  cur=$(echo "$out" | sed -n 's/^CUR //p'); new=$(echo "$out" | sed -n 's/^NEW //p')
+  if [ -z "$cur" ] || [ -z "$new" ]; then
+    update_result "확인 실패 (인터넷 연결 확인): $(echo "$out" | grep -v WARN | tail -1)"; return 1
+  fi
+  if [ "$cur" = "$new" ]; then
+    update_result "업데이트 없음 — 최신 버전입니다 ($cur)"; return 0
+  fi
+  if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git pull -q --ff-only" > /dev/null 2>&1; then
+    update_result "업데이트 실패 (git pull): $cur 그대로"; return 1
+  fi
+  update_result "업데이트 $cur → $new, 적용하고 다시 시작합니다"
   install
   stop; stop_helpers; sleep 2; start
   say "update: done"

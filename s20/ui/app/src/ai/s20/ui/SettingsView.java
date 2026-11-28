@@ -170,9 +170,10 @@ final class SettingsView extends FrameLayout {
       tmp.setReadable(true, false); tmp.setWritable(true, false);
       if (!tmp.renameTo(out)) throw new Exception("rename failed");
       // reboot / power off just happen; mode changes and restarts take a while, so say so
-      if (!action.equals("reboot") && !action.equals("poweroff")) toast(what + " 요청함 — 20~30초 뒤 화면이 바뀝니다");
+      if (action.equals("update")) toast("업데이트 확인 중...");
+      else if (!action.equals("reboot") && !action.equals("poweroff")) toast(what + " 요청함 — 20~30초 뒤 화면이 바뀝니다");
       // openpilot restarts for a mode change / restart: close the settings so the spinner and then the new screen show
-      if (action.startsWith("mode_") || action.equals("restart") || action.equals("update")) { setVisibility(GONE); onClose.run(); }
+      if (action.startsWith("mode_") || action.equals("restart")) { setVisibility(GONE); onClose.run(); }
     } catch (Exception e) {
       toast(what + " 실패: " + e.getMessage() + " (PC 에서 autostart.sh restart 후 다시)");
     }
@@ -438,11 +439,23 @@ final class SettingsView extends FrameLayout {
     bd.setOnClickListener(v -> confirm("demo 모드", "판다 없이 모델만 돌려 주행 화면을 보여줍니다. GPU 를 계속 써서 폰이 따뜻해집니다.", "demo", () -> root("demo 모드", "mode_demo")));
     actions(m, cur, bm, bd);
     refreshers.add(() -> cur.setText(readMode() + "   "));
-    LinearLayout u = row("업데이트", "최신 코드를 받고(git pull) 앱을 다시 설치한 뒤 openpilot 을 다시 시작합니다. 인터넷 연결 필요, 1분쯤 걸립니다.");
+    LinearLayout u = row("업데이트", " ");
+    TextView ud = (TextView) u.getTag();
     Button ub = button("업데이트", BTN);
-    ub.setOnClickListener(v -> confirm("업데이트", "최신 코드를 받아 적용할까요? 화면이 잠깐 꺼졌다 켜집니다.", "업데이트",
-        () -> root("업데이트", "update")));
+    final long[] asked = {0}, shownResult = {0};
+    ub.setOnClickListener(v -> { asked[0] = System.currentTimeMillis() / 1000; root("업데이트 확인", "update"); });
     actions(u, ub);
+    refreshers.add(() -> {
+      // "<epoch> <message>" from autostart.sh update
+      String r = readText(new File(SHARE, "update_result.txt")).trim();
+      long ts = 0;
+      String msg = r;
+      int sp = r.indexOf(' ');
+      if (sp > 0) { try { ts = Long.parseLong(r.substring(0, sp)); msg = r.substring(sp + 1); } catch (Exception ignored) {} }
+      ud.setText("새 버전이 있으면 받아서(git pull) 앱을 다시 설치하고 openpilot 을 다시 시작합니다. 없으면 그대로 둡니다."
+          + (msg.isEmpty() ? "" : "\n마지막: " + msg));
+      if (asked[0] > 0 && ts >= asked[0] && ts != shownResult[0]) { shownResult[0] = ts; toast(msg); }
+    });
     LinearLayout r = row("openpilot 다시 시작", "카메라 브리지와 openpilot 을 다시 시작합니다 (git pull 후 등).");
     Button rs = button("다시 시작", BTN);
     rs.setOnClickListener(v -> confirm("openpilot 다시 시작", "다시 시작할까요?", "다시 시작", () -> root("openpilot 다시 시작", "restart")));
