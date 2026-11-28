@@ -37,11 +37,10 @@ import java.util.function.Supplier;
 /**
  * Settings like the comma 3X (selfdrive/ui/layouts/settings): panels on the left, rows on the right.
  * openpilot params change through s20uid (commands in /data/s20pilot/share/cmd, see s20/ui/settings_bridge.py);
- * phone actions (reboot, openpilot restart, run mode) use root (Magisk asks once).
+ * phone actions (reboot, openpilot restart, run mode) are done by the root loop of s20/android/autostart.sh.
  */
 final class SettingsView extends FrameLayout {
   static final File CMD_DIR = new File("/data/s20pilot/share/cmd");
-  static final String AUTOSTART = "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh";
   static final int GREEN = Color.rgb(51, 171, 76), BTN = Color.rgb(57, 57, 57), LINE = Color.rgb(51, 51, 51),
       GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49);
   private static final String[] PANELS = {"장치", "토글", "소프트웨어", "개발자", "S20"};
@@ -150,17 +149,18 @@ final class SettingsView extends FrameLayout {
     }
   }
 
-  private void root(String what, String cmd) {
-    toast(what + "...");
-    new Thread(() -> {
-      String res;
-      try {
-        Process p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
-        res = p.waitFor() == 0 ? what + " 완료" : what + " 실패 (Magisk 에서 앱의 루트 권한을 허용하세요)";
-      } catch (Exception e) { res = what + " 실패: " + e.getMessage(); }
-      final String r = res;
-      post(() -> toast(r));
-    }, "s20ui-root").start();
+  /** phone actions go to the root loop of s20/android/autostart.sh (cmdloop): no Magisk prompt needed */
+  private void root(String what, String action) {
+    try {
+      File dir = new File("/data/s20pilot/share/rootcmd");
+      File tmp = new File(dir, System.nanoTime() + ".tmp"), out = new File(dir, tmp.getName().replace(".tmp", ".cmd"));
+      try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(action.getBytes(StandardCharsets.UTF_8)); }
+      tmp.setReadable(true, false); tmp.setWritable(true, false);
+      if (!tmp.renameTo(out)) throw new Exception("rename failed");
+      toast(what + " 요청함");
+    } catch (Exception e) {
+      toast(what + " 실패: " + e.getMessage() + " (PC 에서 autostart.sh restart 후 다시)");
+    }
   }
 
   private void confirm(String title, String msg, String ok, Runnable action) {
@@ -217,7 +217,7 @@ final class SettingsView extends FrameLayout {
     LinearLayout r = row("재부팅 / 전원 끄기", "폰 전체를 다시 켜거나 끕니다.");
     Button rb = button("재부팅", BTN), off = button("전원 끄기", RED);
     rb.setOnClickListener(v -> confirm("재부팅", "폰을 재부팅할까요?", "재부팅", () -> root("재부팅", "reboot")));
-    off.setOnClickListener(v -> confirm("전원 끄기", "폰을 끌까요?", "전원 끄기", () -> root("전원 끄기", "reboot -p")));
+    off.setOnClickListener(v -> confirm("전원 끄기", "폰을 끌까요?", "전원 끄기", () -> root("전원 끄기", "poweroff")));
     actions(r, rb, off);
   }
 
@@ -274,13 +274,13 @@ final class SettingsView extends FrameLayout {
     LinearLayout m = row("실행 모드", "manager: 보통 (판다와 차가 있으면 주행). demo: 판다 없이 모델만 돌려 주행 화면 확인 (GPU 사용, 폰이 뜨거워짐).");
     TextView cur = text(getContext(), "", 20, Color.WHITE, true);
     Button bm = button("manager", BTN), bd = button("demo", BTN);
-    bm.setOnClickListener(v -> root("manager 모드", AUTOSTART + " mode manager"));
-    bd.setOnClickListener(v -> confirm("demo 모드", "판다 없이 모델만 돌립니다. BEAM 튜닝 중이면 하지 마세요.", "demo", () -> root("demo 모드", AUTOSTART + " mode demo")));
+    bm.setOnClickListener(v -> root("manager 모드", "mode_manager"));
+    bd.setOnClickListener(v -> confirm("demo 모드", "판다 없이 모델만 돌려 주행 화면을 보여줍니다. GPU 를 계속 써서 폰이 따뜻해집니다.", "demo", () -> root("demo 모드", "mode_demo")));
     actions(m, cur, bm, bd);
     refreshers.add(() -> cur.setText(readMode() + "   "));
     LinearLayout r = row("openpilot 다시 시작", "카메라 브리지와 openpilot 을 다시 시작합니다 (git pull 후 등).");
     Button rs = button("다시 시작", BTN);
-    rs.setOnClickListener(v -> confirm("openpilot 다시 시작", "다시 시작할까요?", "다시 시작", () -> root("openpilot 다시 시작", AUTOSTART + " restart")));
+    rs.setOnClickListener(v -> confirm("openpilot 다시 시작", "다시 시작할까요?", "다시 시작", () -> root("openpilot 다시 시작", "restart")));
     actions(r, rs);
     LinearLayout a = row("안드로이드 설정", "와이파이, 블루투스, 화면 밝기 등. 홈 앱을 원래 런처로 바꾸려면 '홈 앱'.");
     Button as = button("설정", BTN), home = button("홈 앱", BTN);

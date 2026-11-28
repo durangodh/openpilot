@@ -18,6 +18,7 @@ OP=$ROOTFS/root/openpilot
 S20=$OP/s20
 SELF=$S20/android/autostart.sh
 RUN=/data/s20pilot/run
+RUN_CMD=/data/s20pilot/share/rootcmd
 LOG=/data/s20pilot/share/log
 MODE_FILE=/data/s20pilot/autostart.mode
 SVC=/data/adb/service.d/s20pilot.sh
@@ -65,6 +66,28 @@ pilotloop() {
   done
 }
 
+# phone actions asked by the screen app (settings -> device / S20): the app cannot get root without a Magisk prompt,
+# so it drops a file with one word into $RUN_CMD and this root loop does it. Only these words are accepted.
+cmdloop() {
+  mkdir -p $RUN_CMD && chmod 777 $RUN_CMD
+  while true; do
+    for f in $RUN_CMD/*.cmd; do
+      [ -f "$f" ] || continue
+      a=$(head -c 32 "$f" | tr -cd 'a-z_'); rm -f "$f"
+      say "app asked: $a" >> $LOG/autostart.log
+      case "$a" in
+        reboot) sync; reboot ;;
+        poweroff) sync; reboot -p ;;
+        restart) setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
+        mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
+        mode_demo) setsid sh $SELF mode demo >> $LOG/autostart.log 2>&1 & ;;
+        *) say "ignored: $a" >> $LOG/autostart.log ;;
+      esac
+    done
+    sleep 1
+  done
+}
+
 stop_child() {
   [ -f $RUN/openpilot.pid ] || return
   p=$(cat $RUN/openpilot.pid)
@@ -77,6 +100,7 @@ stop_child() {
 # ---- commands ----
 
 start() {
+  if ! alive cmdloop; then setsid sh $SELF cmdloop > /dev/null 2>&1 & echo $! > $RUN/cmdloop.pid; fi  # app requests
   if alive pilotloop; then say "already running (autostart.sh restart to restart)"; return; fi
   say "start, mode $(mode)"
   sh $S20/android/perf.sh > /dev/null 2>&1 && say "GPU/CPU at full speed"
@@ -102,7 +126,7 @@ stop() {
 }
 
 status() {
-  for l in camloop pilotloop; do alive $l && say "$l running" || say "$l NOT running"; done
+  for l in camloop pilotloop cmdloop; do alive $l && say "$l running" || say "$l NOT running"; done
   pgrep -f s20cam.Main > /dev/null && say "camera bridge (s20cam) running" || say "camera bridge NOT running"
   say "mode: $(mode)"
   if [ -f /data/s20pilot/share/ui.json ]; then
@@ -160,6 +184,7 @@ EOF
 
 uninstall() {
   stop
+  alive cmdloop && kill "$(cat $RUN/cmdloop.pid)" 2>/dev/null; rm -f $RUN/cmdloop.pid
   rm -f $SVC
   [ -d $MOD ] && touch $MOD/remove  # Magisk removes the module at the next boot
   cmd role remove-role-holder --user 0 android.app.role.HOME $PKG 0 2>/dev/null
@@ -178,6 +203,7 @@ case "$1" in
     case "$2" in manager|demo) echo $2 > $MODE_FILE; say "mode $2"; stop; sleep 2; start ;;
       *) echo "mode manager|demo (now: $(mode))" ;; esac ;;
   camloop) camloop ;;
+  cmdloop) cmdloop ;;
   pilotloop) pilotloop ;;
   *) sed -n '2,13p' $0 ;;
 esac
