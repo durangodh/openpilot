@@ -1,8 +1,8 @@
 diff --git a/tinygrad/codegen/__init__.py b/tinygrad/codegen/__init__.py
-index f4535a4..09b19e9 100644
+index f4535a4..cf607b3 100644
 --- a/tinygrad/codegen/__init__.py
 +++ b/tinygrad/codegen/__init__.py
-@@ -514,6 +514,41 @@ def to_program_key(ast:UOp, renderer:Renderer) -> tuple:
+@@ -514,6 +514,44 @@ def to_program_key(ast:UOp, renderer:Renderer) -> tuple:
    return (ast.key, type(renderer), renderer.target, *[x.value for x in to_program_config])
  
  to_program_cache: dict[tuple, UOp] = {}
@@ -27,15 +27,18 @@ index f4535a4..09b19e9 100644
 +  if not _s20_bad(i0:=_s20_info(prg, renderer)) or ast.op is not Ops.SINK: return prg
 +  if isinstance(ast.arg, KernelInfo) and ast.arg.optimized: return prg  # opts fixed by the caller (BEAM): it rejects it
 +  name = ast.arg.name if isinstance(ast.arg, KernelInfo) else "?"
++  try: name = __import__("re").sub(r"\x1b\[[0-9;]*m", "", str(prg.src[0].arg.name))  # the compiled kernel's name (shape)
++  except Exception: pass
 +  from tinygrad.codegen.opt import heuristic
 +  tried = []
-+  for lim in (16, 8, 4, 2, 1):
-+    heuristic.S20_UPCAST_LIMIT[0] = lim
++  # lower upcasts first; then also without matvec / grouped reduce (shared memory), which spilled with IMAGE=1
++  for no_group, lim in [(False, l) for l in (16, 8, 4, 2, 1)] + [(True, l) for l in (1 << 30, 16, 8, 4, 2, 1)]:
++    heuristic.S20_UPCAST_LIMIT[0], heuristic.S20_NO_GROUP[0] = lim, no_group
 +    try: prg = do_to_program(ast, renderer)
-+    finally: heuristic.S20_UPCAST_LIMIT[0] = 1 << 30
-+    tried.append((lim, i:=_s20_info(prg, renderer)))
++    finally: heuristic.S20_UPCAST_LIMIT[0], heuristic.S20_NO_GROUP[0] = 1 << 30, False
++    tried.append((lim, no_group, i:=_s20_info(prg, renderer)))
 +    if not _s20_bad(i):
-+      if DEBUG >= 1: print(f"s20: {name} (pvt,full,half)={i0} -> {i} with upcast limit {lim}")
++      if DEBUG >= 1: print(f"s20: {name} (pvt,full,half,shared)={i0} -> {i} with upcast limit {lim}{', no group' if no_group else ''}")
 +      return prg
 +  with Context(NOOPT=1): prg = do_to_program(ast, renderer)
 +  if DEBUG >= 1: print(f"s20: {name} (pvt,full,half)={i0} tried {tried} -> NOOPT {_s20_info(prg, renderer)}")
@@ -46,19 +49,38 @@ index f4535a4..09b19e9 100644
 +  if (prg:=to_program_cache.get(key:=to_program_key(ast, renderer))) is None: to_program_cache[key] = prg = _s20_to_program(ast, renderer)
    return prg
 diff --git a/tinygrad/codegen/opt/heuristic.py b/tinygrad/codegen/opt/heuristic.py
-index ec97cac..104e497 100644
+index ec97cac..ae23609 100644
 --- a/tinygrad/codegen/opt/heuristic.py
 +++ b/tinygrad/codegen/opt/heuristic.py
-@@ -5,6 +5,8 @@ from tinygrad.uop.ops import Ops, resolve, AxisType
+@@ -5,6 +5,9 @@ from tinygrad.uop.ops import Ops, resolve, AxisType
  from tinygrad.codegen.late.coalesce import image_valid_dims
  from tinygrad.codegen.opt.postrange import Scheduler
  
 +S20_UPCAST_LIMIT = [1 << 30]  # s20: lowered per kernel to avoid IR3 register spills
++S20_NO_GROUP = [False]  # s20: no matvec / grouped reduce (shared memory): with IMAGE=1 those spilled on the a650
 +
  def hand_coded_optimizations(k:Scheduler) -> Scheduler:
    # first try the tensor cores
    """ Attempts to apply a tensor core optimization to the kernel. If one exists and applies properly, return true, otherwise return false.
-@@ -97,7 +99,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
+@@ -59,7 +62,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
+ 
+   # should use matvec - TODO: adjust/tune based on the wide vs tall/large vs small mat
+   MV_BLOCKSIZE, MV_THREADS_PER_ROW, MV_ROWS_PER_THREAD = getenv("MV_BLOCKSIZE", 4), getenv("MV_THREADS_PER_ROW", 8), getenv("MV_ROWS_PER_THREAD", 4)
+-  if k.ren.has_local and getenv("MV",1) != 0 and (MV_BLOCKSIZE > 1 or MV_THREADS_PER_ROW > 1 or MV_ROWS_PER_THREAD > 1) and  \
++  if not S20_NO_GROUP[0] and k.ren.has_local and getenv("MV",1) != 0 and (MV_BLOCKSIZE > 1 or MV_THREADS_PER_ROW > 1 or MV_ROWS_PER_THREAD > 1) and  \
+     k.reduceop is not None and k.reduceop.arg[0] is Ops.ADD and len(k.full_shape) >= 2 and k.ren.has_shared and \
+     (mulop:=k.reduceop.src[0]).op is Ops.MUL and mulop.src[0].op is Ops.INDEX and mulop.src[1].op is Ops.INDEX:
+     idx0, idx1 = mulop.src[0].src[1].get_idx(), mulop.src[1].src[1].get_idx()
+@@ -78,7 +81,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
+             return k
+ 
+   # are we grouping? (requires local shape support)
+-  if resolve(prod(k.full_shape[i] for i in k.upcastable_dims()) <= (240 if k.ren.target.device == "QCOM" else 2048), False):
++  if not S20_NO_GROUP[0] and resolve(prod(k.full_shape[i] for i in k.upcastable_dims()) <= (240 if k.ren.target.device == "QCOM" else 2048), False):
+     for axis in k.axes_of(AxisType.WEAK, reduce=True)[:3]:
+       try:
+         k.apply_opt(Opt(OptOps.SPLIT, axis, (16, AxisType.LOCAL, True)))
+@@ -97,7 +100,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
    for axis in k.upcastable_dims():
      # for Schedule, we check if the range is used in INDEX gates or WHERE gates
      is_masked = k.rngs[axis] in where_gate_rngs
@@ -67,7 +89,7 @@ index ec97cac..104e497 100644
        # upcasting a masked global axis moves that range out of the launch grid into each work-item
        # under IMAGE, skip the upcast unless enough global work-items remain after it to hide memory latency
        if IMAGE and k.axis_types[axis] is AxisType.GLOBAL:
-@@ -111,7 +113,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
+@@ -111,7 +114,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
    # potentially do more upcasts of non reduce axes based on a heuristic
    is_dsp = k.ren.target.device == "DSP"
    upcasted_axis: set[int] = set()
@@ -76,7 +98,7 @@ index ec97cac..104e497 100644
      xb_choices = []
      # consider all upcastable axes with 3 or 4 upcast (128 on the DSP)
      for axis, upcast_amount in itertools.product(k.upcastable_dims(), ([128] if not len(upcasted_axis) else []) if is_dsp else [3,4]):
-@@ -139,7 +141,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
+@@ -139,7 +142,7 @@ def hand_coded_optimizations(k:Scheduler) -> Scheduler:
    # if last reduce dim is small(ish), loop unroll the reduce
    # NOTE: this can fail on multireduce with mismatching dimensions, this is okay
    try:
