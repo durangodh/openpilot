@@ -65,15 +65,33 @@ def main():
   cams = []
   for name, msg, stream in CAMERAS:
     path = os.path.join(SHARE, name)
+    road = name == "road.ring"
+    # the road camera may be (re)starting together with openpilot (autostart restart / mode change): wait for it
+    for _ in range(30 if road else 0):
+      if os.path.exists(path):
+        break
+      time.sleep(1)
     if not os.path.exists(path):
       print(f"s20camerad: no {path}, {msg} not published")
       continue
-    c = Cam(path, msg, stream)
-    # a ring left over from an earlier run (e.g. the wide camera) would make modeld wait for frames that never come
-    fresh = c.ring.wait_next(c.ring.latest_id() - 1, timeout=3.0)
-    if fresh is None or boottime_ns() - fresh[2] > 2_000_000_000:
+    # a ring left over from an earlier run (e.g. the wide camera) would make modeld wait for frames that never come.
+    # Wait for a frame written in the last second; the bridge may be restarting (the ring starts again from frame 1)
+    c, fresh, end = None, None, time.monotonic() + (30.0 if road else 3.0)
+    while time.monotonic() < end:
+      try:
+        c = c or Cam(path, msg, stream)
+        fid = c.ring.latest_id()
+        r = c.ring.read(fid) if fid >= 0 else None
+        if r is not None and boottime_ns() - r[2] < 1_000_000_000:
+          fresh = r
+          break
+      except Exception:
+        c = None  # header being rewritten by a restarting bridge
+      time.sleep(0.05)
+    if c is None or fresh is None:
       print(f"s20camerad: {path} is not being written (stale or camera off), {msg} not published")
       continue
+    c.last_id = fresh[0]
     cams.append(c)
   if not cams:
     raise SystemExit(f"s20camerad: no camera rings in {SHARE}; start s20cam on the Android side first")
@@ -90,6 +108,9 @@ def main():
     idle = True
     for c in cams:
       fid = c.ring.latest_id()
+      if 0 <= fid < c.last_id - 8:  # the bridge restarted: its frame ids start again from 0
+        print(f"s20camerad: {c.msg} camera bridge restarted")
+        c.last_id = fid - 1
       if fid <= c.last_id:
         continue
       idle = False
