@@ -3,7 +3,6 @@ package ai.s20.ui;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -16,7 +15,6 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -51,6 +49,7 @@ final class SettingsView extends FrameLayout {
   private final TextView banner;
   private final List<Runnable> refreshers = new ArrayList<>();
   private final Map<String, Long> pending = new HashMap<>();  // key -> time of our last change (ignore stale values)
+  private final Map<String, Object> pendingVal = new HashMap<>();
   private int panel = 0;
   private String lastCmdId = "";
   private JSONObject vals = new JSONObject(), st = new JSONObject();
@@ -112,7 +111,12 @@ final class SettingsView extends FrameLayout {
     st = online ? u.optJSONObject("settings") : new JSONObject();
     if (st == null) st = new JSONObject();
     JSONObject v = st.optJSONObject("values");
-    if (v != null) vals = v;
+    if (v != null) {
+      // keep our own change until s20uid reports it (ui.json lags by up to a second)
+      for (Map.Entry<String, Object> e : pendingVal.entrySet())
+        if (fresh(e.getKey())) try { v.put(e.getKey(), e.getValue()); } catch (Exception ignored) {}
+      vals = v;
+    }
     banner.setVisibility(online ? GONE : VISIBLE);
     banner.setText("openpilot 이 실행 중이 아니라 openpilot 설정은 바꿀 수 없습니다 (S20 메뉴는 사용 가능)");
     JSONObject last = st.optJSONObject("last");
@@ -136,7 +140,7 @@ final class SettingsView extends FrameLayout {
     try {
       String id = Long.toString(System.nanoTime());
       JSONObject j = new JSONObject().put("id", id).put("op", op);
-      if (key != null) { j.put("key", key); pending.put(key, System.currentTimeMillis()); vals.put(key, value); }
+      if (key != null) { j.put("key", key); pending.put(key, System.currentTimeMillis()); pendingVal.put(key, value); vals.put(key, value); }
       if (value != null) j.put("value", value);
       if (!CMD_DIR.isDirectory()) CMD_DIR.mkdirs();
       File tmp = new File(CMD_DIR, id + ".tmp"), out = new File(CMD_DIR, id + ".json");
@@ -144,6 +148,7 @@ final class SettingsView extends FrameLayout {
       tmp.setReadable(true, false); tmp.setWritable(true, false);
       if (!tmp.renameTo(out)) throw new Exception("rename failed");
       lastCmdId = id;
+      for (Runnable r : refreshers) r.run();
     } catch (Exception e) {
       toast("설정 전달 실패: " + e.getMessage());
     }
@@ -349,17 +354,17 @@ final class SettingsView extends FrameLayout {
 
   private View toggleRow(String key, String title, String desc, boolean restart) {
     LinearLayout r = row(title, desc);
-    Switch sw = new Switch(getContext());
-    sw.setScaleX(1.5f); sw.setScaleY(1.5f);
-    sw.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
-    sw.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}}, new int[]{GREEN, Color.rgb(90, 90, 90)}));
-    final boolean[] updating = {false};
-    sw.setOnCheckedChangeListener((v, on) -> { if (!updating[0]) send("put_bool", key, on); });
+    // an ON/OFF pill: android.widget.Switch draws nothing with the app's legacy Theme.Black
+    Button sw = button("", BTN);
+    sw.setMinWidth(dp(120));
+    sw.setOnClickListener(v -> send("put_bool", key, !vals.optBoolean(key)));
     actions(r, sw);
     refreshers.add(() -> {
       boolean locked = restart && st.optBoolean("engaged");
+      boolean on = vals.optBoolean(key);
+      sw.setText(on ? "켜짐" : "꺼짐");
+      sw.setBackground(round(on ? GREEN : Color.rgb(90, 90, 90), 30));
       sw.setEnabled(online && !locked); sw.setAlpha(sw.isEnabled() ? 1f : 0.4f);
-      if (!fresh(key)) { updating[0] = true; sw.setChecked(vals.optBoolean(key)); updating[0] = false; }
     });
     return r;
   }
