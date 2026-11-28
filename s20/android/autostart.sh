@@ -9,8 +9,9 @@
 #   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh stop"      stop until the next boot
 #   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/autostart.sh uninstall" back to a normal phone
 #
-# At boot (Magisk /data/adb/service.d) "start" runs: GPU/CPU at full speed, camera bridge (restarted if it dies),
-# openpilot in the chroot (s20/launch_s20.sh, restarted if it dies) and the s20 openpilot app (the home screen).
+# At boot (Magisk /data/adb/service.d) "start" runs openpilot in the chroot (s20/launch_s20.sh, restarted if it dies),
+# the s20 openpilot app (the home screen) and, like comma devices, the camera bridge and full GPU/CPU speed only while
+# driving (powerloop); offroad the camera is off and the phone saves power.
 # Logs: /data/s20pilot/share/log/{autostart,s20cam,openpilot}.log
 
 ROOTFS=/data/s20pilot/rootfs
@@ -19,6 +20,7 @@ S20=$OP/s20
 SELF=$S20/android/autostart.sh
 RUN=/data/s20pilot/run
 RUN_CMD=/data/s20pilot/share/rootcmd
+SHARE=/data/s20pilot/share
 LOG=/data/s20pilot/share/log
 MODE_FILE=/data/s20pilot/autostart.mode
 SVC=/data/adb/service.d/s20pilot.sh
@@ -88,6 +90,36 @@ cmdloop() {
   done
 }
 
+# like comma devices: the camera and full GPU/CPU speed only while driving (started), in demo mode or during the app's
+# camera preview; offroad the camera is off and the phone saves power. Stays on 30 s after driving stops.
+powerloop() {
+  fast=1; off_since=$(date +%s)
+  while true; do
+    now=$(date +%s)
+    drive=0
+    [ "$(mode)" = demo ] && drive=1
+    grep -q '"started":true' $SHARE/ui.json 2>/dev/null && drive=1
+    if [ $drive = 1 ]; then off_since=0; elif [ $off_since = 0 ]; then off_since=$now; fi
+    on=$drive
+    [ $drive = 0 ] && [ $fast = 1 ] && [ $((now - off_since)) -lt 30 ] && on=1
+    cam=$on
+    [ -f $SHARE/preview ] && [ $((now - $(stat -c %Y $SHARE/preview))) -lt 15 ] && cam=1  # the app touches it while previewing
+    if [ $cam = 1 ] && ! alive camloop; then
+      setsid sh $SELF camloop > /dev/null 2>&1 & echo $! > $RUN/camloop.pid
+      say "camera on" >> $LOG/autostart.log
+    elif [ $cam = 0 ] && alive camloop; then
+      kill -TERM "$(cat $RUN/camloop.pid)" 2>/dev/null; rm -f $RUN/camloop.pid; pkill -f s20cam.Main 2>/dev/null
+      say "camera off (offroad)" >> $LOG/autostart.log
+    fi
+    if [ $on = 1 ] && [ $fast = 0 ]; then
+      sh $S20/android/perf.sh > /dev/null 2>&1; fast=1; say "GPU/CPU full speed (driving)" >> $LOG/autostart.log
+    elif [ $on = 0 ] && [ $fast = 1 ]; then
+      sh $S20/android/perf.sh normal > /dev/null 2>&1; fast=0; say "GPU/CPU power saving (offroad)" >> $LOG/autostart.log
+    fi
+    sleep 2
+  done
+}
+
 stop_child() {
   [ -f $RUN/openpilot.pid ] || return
   p=$(cat $RUN/openpilot.pid)
@@ -103,20 +135,20 @@ start() {
   if ! alive cmdloop; then setsid sh $SELF cmdloop > /dev/null 2>&1 & echo $! > $RUN/cmdloop.pid; fi  # app requests
   if alive pilotloop; then say "already running (autostart.sh restart to restart)"; return; fi
   say "start, mode $(mode)"
-  sh $S20/android/perf.sh > /dev/null 2>&1 && say "GPU/CPU at full speed"
+  sh $S20/android/perf.sh > /dev/null 2>&1  # full speed while openpilot starts; powerloop saves power once offroad
   setenforce 0 2>/dev/null
   settings put global stay_on_while_plugged_in 7 2>/dev/null  # screen stays on while charging (car USB)
-  setsid sh $SELF camloop > /dev/null 2>&1 &
-  echo $! > $RUN/camloop.pid
+  setsid sh $SELF powerloop > /dev/null 2>&1 &
+  echo $! > $RUN/powerloop.pid
   setsid sh $SELF pilotloop > /dev/null 2>&1 &
   echo $! > $RUN/pilotloop.pid
   input keyevent KEYCODE_WAKEUP 2>/dev/null
   am start -n $PKG/.MainActivity > /dev/null 2>&1
-  say "started: camera bridge, openpilot, screen app"
+  say "started: openpilot, screen app (camera and full speed while driving)"
 }
 
 stop() {
-  for l in pilotloop camloop; do
+  for l in pilotloop powerloop camloop; do
     alive $l && kill -TERM "$(cat $RUN/$l.pid)" 2>/dev/null
     rm -f $RUN/$l.pid
   done
@@ -126,7 +158,7 @@ stop() {
 }
 
 status() {
-  for l in camloop pilotloop cmdloop; do alive $l && say "$l running" || say "$l NOT running"; done
+  for l in powerloop camloop pilotloop cmdloop; do alive $l && say "$l running" || say "$l NOT running"; done
   pgrep -f s20cam.Main > /dev/null && say "camera bridge (s20cam) running" || say "camera bridge NOT running"
   say "mode: $(mode)"
   if [ -f /data/s20pilot/share/ui.json ]; then
@@ -203,6 +235,7 @@ case "$1" in
     case "$2" in manager|demo) echo $2 > $MODE_FILE; say "mode $2"; stop; sleep 2; start ;;
       *) echo "mode manager|demo (now: $(mode))" ;; esac ;;
   camloop) camloop ;;
+  powerloop) powerloop ;;
   cmdloop) cmdloop ;;
   pilotloop) pilotloop ;;
   *) sed -n '2,13p' $0 ;;

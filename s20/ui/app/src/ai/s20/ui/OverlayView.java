@@ -108,9 +108,11 @@ final class OverlayView extends View {
     boolean fresh = u != null && System.currentTimeMillis() / 1000.0 - u.optDouble("t") < 3.0;
     boolean onroad = fresh && u.optBoolean("onroad", true);
     showCamera.accept(onroad || preview);
+    if (preview) keepCameraOn();
     homeShown = false;
     if (!fresh && !preview) { spinner(c, W, H); return; }
     if (!onroad && !preview) { homeShown = true; home(c, W, H, u); return; }
+    if (cam.fps < 1) centered(c, "카메라 켜는 중...", W / 2f, H / 2f, 48, Color.WHITE);
     if (!fresh) { centered(c, "카메라 미리보기 (openpilot 꺼짐)", W / 2f, 80, 40, Color.WHITE); fps(c, W); return; }
     onroad(c, W, H, u, onroad);
   }
@@ -160,7 +162,8 @@ final class OverlayView extends View {
     card(c, pad, y, sw - pad, y + ch, "판다", panda.isEmpty() ? (demo ? "데모 모드" : "연결 안됨") : (ign ? "시동 ON" : "연결됨"),
         panda.isEmpty() ? (demo ? WARN : BAD) : GOOD); y += ch + 24;
     boolean camOk = camRingFresh();
-    card(c, pad, y, sw - pad, y + ch, "카메라", camOk ? "정상" : "꺼짐", camOk ? GOOD : BAD);
+    // like comma devices the camera runs only while driving: off is normal here
+    card(c, pad, y, sw - pad, y + ch, "카메라", camOk ? "켜짐" : "주행 시 켜짐", camOk ? GOOD : GREY);
 
     // main panel
     float x0 = sw + 50, x1 = W - 50;
@@ -203,6 +206,20 @@ final class OverlayView extends View {
     text.setTextAlign(Paint.Align.LEFT); text.setTextSize(30); text.setColor(GREY);
     c.drawText(info, x0, H - 90, text);
     c.drawText("탭: 카메라 미리보기   ·   ⚙ 설정 (안드로이드 설정은 설정 → S20)", x0, H - 40, text);
+  }
+
+  private long previewTouched;
+
+  /** offroad the camera is off like on comma devices; autostart.sh keeps it on while this file is fresh */
+  private void keepCameraOn() {
+    long now = System.currentTimeMillis();
+    if (now - previewTouched < 5000) return;
+    previewTouched = now;
+    try {
+      File f = new File("/data/s20pilot/share/preview");
+      if (!f.exists()) new java.io.FileOutputStream(f).close();
+      f.setLastModified(now);
+    } catch (Exception ignored) {}
   }
 
   private java.nio.MappedByteBuffer ringHdr;

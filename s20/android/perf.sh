@@ -1,8 +1,13 @@
 #!/system/bin/sh
-# Pin the Adreno 650 and the CPUs to full speed (comma devices do the same while driving). Run as root:
-#   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/perf.sh"        # performance
-#   adb shell su -c "sh /data/s20pilot/rootfs/root/openpilot/s20/android/perf.sh show"   # just print the state
+# GPU (Adreno 650) and CPU speed. Like comma devices: full speed only while driving (autostart.sh powerloop),
+# the phone's own power saving offroad. Run as root:
+#   sh perf.sh          full speed (GPU at max clock, CPUs performance)
+#   sh perf.sh normal   back to the phone's settings (saved before the first full-speed switch)
+#   sh perf.sh show     print the state
 K=/sys/class/kgsl/kgsl-3d0
+ORIG=/data/s20pilot/run/perf_orig.txt
+GPU_FILES="$K/devfreq/governor $K/devfreq/min_freq $K/default_pwrlevel $K/min_pwrlevel $K/thermal_pwrlevel $K/force_clk_on $K/force_bus_on $K/force_rail_on $K/idle_timer"
+
 show() {
   echo "GPU governor: $(cat $K/devfreq/governor 2>/dev/null)  cur: $(cat $K/devfreq/cur_freq 2>/dev/null)  max: $(cat $K/devfreq/max_freq 2>/dev/null)"
   echo "GPU busy: $(cat $K/gpu_busy_percentage 2>/dev/null)  pwrlevel: $(cat $K/default_pwrlevel 2>/dev/null) (0 = fastest)"
@@ -11,16 +16,51 @@ show() {
   done
   echo "temps: $(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | head -8 | tr '\n' ' ')"
 }
-if [ "$1" != "show" ]; then
-  echo performance > $K/devfreq/governor 2>/dev/null
-  cat $K/devfreq/max_freq > $K/devfreq/min_freq 2>/dev/null
-  echo 0 > $K/default_pwrlevel 2>/dev/null; echo 0 > $K/min_pwrlevel 2>/dev/null; echo 0 > $K/thermal_pwrlevel 2>/dev/null
-  echo 1 > $K/force_clk_on 2>/dev/null; echo 1 > $K/force_bus_on 2>/dev/null; echo 1 > $K/force_rail_on 2>/dev/null
-  echo 1000000 > $K/idle_timer 2>/dev/null
+
+save() {  # the phone's own settings, once per boot while they are still untouched
+  [ "$(cat $K/devfreq/governor 2>/dev/null)" = "performance" ] && return
+  mkdir -p /data/s20pilot/run
+  : > $ORIG.tmp
+  for f in $GPU_FILES; do [ -f $f ] && echo "$f $(cat $f)" >> $ORIG.tmp; done
   for p in /sys/devices/system/cpu/cpufreq/policy*; do
-    echo performance > $p/scaling_governor 2>/dev/null
-    cat $p/cpuinfo_max_freq > $p/scaling_min_freq 2>/dev/null
+    echo "$p/scaling_governor $(cat $p/scaling_governor)" >> $ORIG.tmp
+    echo "$p/scaling_min_freq $(cat $p/scaling_min_freq)" >> $ORIG.tmp
   done
-  echo "set GPU and CPUs to performance"
-fi
+  mv -f $ORIG.tmp $ORIG
+}
+
+case "$1" in
+  show) ;;
+  normal)
+    if [ -f $ORIG ]; then
+      # governor first, then the limits it allows
+      grep governor $ORIG | while read f v; do echo "$v" > "$f" 2>/dev/null; done
+      grep -v governor $ORIG | while read f v; do echo "$v" > "$f" 2>/dev/null; done
+    else  # no saved settings: the usual Qualcomm defaults
+      echo 0 > $K/force_clk_on 2>/dev/null; echo 0 > $K/force_bus_on 2>/dev/null; echo 0 > $K/force_rail_on 2>/dev/null
+      echo msm-adreno-tz > $K/devfreq/governor 2>/dev/null
+      echo $(tr ' ' '\n' < $K/devfreq/available_frequencies | grep . | sort -n | head -1) > $K/devfreq/min_freq 2>/dev/null
+      echo $(( $(cat $K/num_pwrlevels) - 1 )) > $K/min_pwrlevel 2>/dev/null
+      echo 80 > $K/idle_timer 2>/dev/null
+      for p in /sys/devices/system/cpu/cpufreq/policy*; do
+        echo schedutil > $p/scaling_governor 2>/dev/null
+        cat $p/cpuinfo_min_freq > $p/scaling_min_freq 2>/dev/null
+      done
+    fi
+    echo "set GPU and CPUs back to the phone's settings"
+    ;;
+  *)
+    save
+    echo performance > $K/devfreq/governor 2>/dev/null
+    cat $K/devfreq/max_freq > $K/devfreq/min_freq 2>/dev/null
+    echo 0 > $K/default_pwrlevel 2>/dev/null; echo 0 > $K/min_pwrlevel 2>/dev/null; echo 0 > $K/thermal_pwrlevel 2>/dev/null
+    echo 1 > $K/force_clk_on 2>/dev/null; echo 1 > $K/force_bus_on 2>/dev/null; echo 1 > $K/force_rail_on 2>/dev/null
+    echo 1000000 > $K/idle_timer 2>/dev/null
+    for p in /sys/devices/system/cpu/cpufreq/policy*; do
+      echo performance > $p/scaling_governor 2>/dev/null
+      cat $p/cpuinfo_max_freq > $p/scaling_min_freq 2>/dev/null
+    done
+    echo "set GPU and CPUs to performance"
+    ;;
+esac
 show
