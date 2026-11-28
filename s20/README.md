@@ -81,6 +81,12 @@
   - 판다 안전코드 `hyundai_legacy_init`: `CAMERA_SCC` 파라미터를 따름 (원래 강제로 끔) → 개조된 구형차도 인게이지 가능.
     테스트 `TestHyundaiLegacySafetyCameraSCC` 추가 (원래 코드는 5 개 실패, 수정 후 통과). 판다 펌웨어는 빌드 후 자동으로 다시 씀
   - `S20_BUS1_MCAN=1` (launch_s20.sh 기본): 버스 1 을 레이더로 해석하지 않음 (M-CAN)
+  - **오파 가감속 (캐롯 방식)**, 개발자 → "openpilot 종방향 제어 (알파)" 토글 (기본 꺼짐) 로 켬. 구형차 + SCC 개조일 때만:
+    오파가 레이더의 SCC11/12/14 를 복사해 가속·모드만 바꿔 버스 0 으로 보냄 (레이더의 AEB·VSM 필드 유지), SCC13·FCA·레이더 옵션은
+    레이더 것이 그대로 통과. **레이더가 AEB 를 요청하는 동안은 오파 SCC12 를 안 보내고 판다가 레이더 SCC12 를 통과시킴**
+    (마스터 테슬라와 같은 방식: 판다가 버스 2 SCC12 의 AEB 비트를 보고 전달/차단). 판다 안전테스트
+    `TestHyundaiLegacyLongitudinalSafetyCameraSCC` (AEB 통과 테스트 포함), 현대 안전테스트 462 개 통과, 컨테이너 모의 실행 확인
+    (평소: SCC11/12/14 송신·가속 반영·레이더 필드 유지 / 레이더 AEB: SCC12 송신 안 함, stockAeb 표시). 실차 확인 전
 - `tinygrad_repo` (서브모듈): `patches/tinygrad_a650.patch` — `s20/apply_patches.sh` 로 적용
   - `compiler_mesa.py`: IR3 컴파일러 a630 전용 제한에 a650 추가 (Mesa 장치 정보는 gpu_id 650 으로 조회)
   - `ops_qcom.py`: 개인 메모리(스택) 크기를 SP당 fiber 수(a630 2048, a650 4096)에 맞춤
