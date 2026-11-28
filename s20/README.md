@@ -45,10 +45,11 @@
 - **제네시스 DH 2016** (현대, 일반 CAN, 레이더 있음). master 의 `HYUNDAI_GENESIS` ("Hyundai Genesis 2015-16", 플래그
   `LEGACY | CHECKSUM_6B`, 안전모드 hyundaiLegacy)
 - 개조: **SCC(레이더)를 판다 버스 2 쪽으로 옮김** (g_blinker `SccConnectedBus2`), **판다 버스 1 = M-CAN** (g_blinker `BUS1_IS_MCAN`)
+  **스마트 MDPS 장착** (MDPS 저속 제한을 하드웨어로 해제) → master 의 `minSteerSpeed` 60 km/h 만 낮추면 됨
 - master 그대로면: SCC 크루즈 상태를 버스 0 에서 찾음(개조로 버스 2) → 인게이지 불가 가능성, 버스 1 을 레이더(0x500~)로 볼 수 있음,
   조향 60 km/h 이상만(`minSteerSpeed`), 오파 가감속 없음(LEGACY 는 알파도 불가)
 - 판다 오면 할 일: ① CAN 수집으로 0x420(SCC11) 이 버스 2 에 있는지 확인 → 버스 2 SCC 읽기(CAMERA_SCC 처럼), 버스 1 레이더 해석 끄기
-  ② 저속 조향(g_blinker 는 7 km/h 까지) ③ g_blinker 의 SCC 생성 방식으로 오파 가감속 이식
+  ② 저속 조향: 스마트 MDPS 라 `minSteerSpeed` 만 낮춤 (g_blinker 는 7 km/h 까지) ③ g_blinker 의 SCC 생성 방식으로 오파 가감속 이식
 
 ## 원칙
 - master 코드 수정은 최소화하고 포팅 코드는 `s20/`에 모은다.
