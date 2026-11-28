@@ -225,6 +225,12 @@ start() {
   echo $! > $RUN/powerloop.pid
   setsid sh $SELF pilotloop > /dev/null 2>&1 &
   echo $! > $RUN/pilotloop.pid
+  # an updated screen app (after a git pull, e.g. APM's "git pull" + reboot) is installed here, not only by "install"
+  sum=$(md5sum $S20/ui/app/s20ui.apk 2>/dev/null | cut -d' ' -f1)
+  if [ -n "$sum" ] && [ "$sum" != "$(cat $RUN/apk.md5 2>/dev/null)" ]; then
+    cp -f $S20/ui/app/s20ui.apk /data/local/tmp/s20ui.apk && chmod 644 /data/local/tmp/s20ui.apk
+    pm install -r /data/local/tmp/s20ui.apk > /dev/null 2>&1 && echo "$sum" > $RUN/apk.md5 && say "screen app updated"
+  fi
   input keyevent KEYCODE_WAKEUP 2>/dev/null
   am start -n $PKG/.MainActivity > /dev/null 2>&1
   say "started: openpilot, screen app (camera and full speed while driving)"
@@ -292,7 +298,7 @@ EOF
 
   # 3. the screen app, as the home screen
   cp -f $S20/ui/app/s20ui.apk /data/local/tmp/s20ui.apk && chmod 644 /data/local/tmp/s20ui.apk
-  pm install -r /data/local/tmp/s20ui.apk > /dev/null && say "app installed"
+  pm install -r /data/local/tmp/s20ui.apk > /dev/null && say "app installed" && md5sum $S20/ui/app/s20ui.apk | cut -d' ' -f1 > $RUN/apk.md5
   cmd role add-role-holder --user 0 android.app.role.HOME $PKG 0 2>/dev/null \
     || cmd package set-home-activity --user 0 $PKG/.MainActivity 2>/dev/null
   say "home screen: $(cmd role get-role-holders --user 0 android.app.role.HOME 2>/dev/null)"
