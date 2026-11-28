@@ -324,7 +324,10 @@ final class SettingsView extends FrameLayout {
     });
     textRow("SSH 접속", () -> {
       JSONObject n = readJson(new File(SHARE, "net.json"));
+      if (!n.has("t") || System.currentTimeMillis() / 1000 - n.optLong("t") > 20)
+        return "상태 모름 (폰 쪽 스크립트가 안 돎: PC 에서 autostart.sh restart)";
       if (!n.optBoolean("ssh")) return "꺼짐 (개발자 → SSH 사용)";
+      if (!n.optBoolean("ssh_up")) return "켜는 중... (처음엔 설치로 1분, 로그 share/log/ssh.log)";
       String ip = n.optString("ip").isEmpty() ? n.optString("hotspot_ip") : n.optString("ip");
       return "root@" + (ip.isEmpty() ? "127.0.0.1" : ip) + "  포트 8022";
     });

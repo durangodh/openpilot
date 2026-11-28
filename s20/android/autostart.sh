@@ -149,8 +149,9 @@ netloop() {
     ip=$(ip -4 -o addr show wlan0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
     hs=$(ip -4 -o addr 2>/dev/null | grep -E ' (swlan0|ap0|wlan1) ' | awk '{print $4}' | cut -d/ -f1 | head -1)
     ssh=false; [ "$(cat $PARAMS/SshEnabled 2>/dev/null)" = 1 ] && ssh=true
-    printf '{"t":%s,"wifi":%s,"ssid":"%s","rssi":%s,"ip":"%s","hotspot_ip":"%s","ssh":%s}\n' \
-      "$(date +%s)" "$en" "$ssid" "${rssi:-0}" "$ip" "$hs" "$ssh" > $SHARE/net.tmp && chmod 644 $SHARE/net.tmp && mv -f $SHARE/net.tmp $SHARE/net.json
+    ssh_up=false; pgrep -f "sshd -D -e -f /root/openpilot/s20/ssh" > /dev/null && ssh_up=true
+    printf '{"t":%s,"wifi":%s,"ssid":"%s","rssi":%s,"ip":"%s","hotspot_ip":"%s","ssh":%s,"ssh_up":%s}\n' \
+      "$(date +%s)" "$en" "$ssid" "${rssi:-0}" "$ip" "$hs" "$ssh" "$ssh_up" > $SHARE/net.tmp && chmod 644 $SHARE/net.tmp && mv -f $SHARE/net.tmp $SHARE/net.json
     sleep 5
   done
 }
