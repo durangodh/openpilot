@@ -5,19 +5,20 @@ s20uid applies them here and reports the current values back in ui.json ("settin
 Only the keys below can be changed, with the same rules as the comma UI (restart toggles and calibration reset
 only while disengaged, the debug modes exclude each other).
 """
-import json, os
+import json, os, re, threading, urllib.request
 
 BOOL_KEYS = {
   # toggles panel
   "OpenpilotEnabledToggle", "DisengageOnAccelerator", "IsLdwEnabled", "IsMetric",
   # developer panel
   "ShowDebugInfo", "JoystickDebugMode", "LongitudinalManeuverMode", "LateralManeuverMode", "AlphaLongitudinalEnabled",
+  "SshEnabled",  # s20: sshd on port 8022 (s20/android/autostart.sh sshloop), for APM like on EON
 }
 INT_KEYS = {"LongitudinalPersonality": (0, 2), "InitialCruiseSpeedKph": (40, 145)}  # aggressive/standard/relaxed; V_CRUISE_INITIAL..MAX
 RESTART_KEYS = {"OpenpilotEnabledToggle", "AlphaLongitudinalEnabled"}  # comma UI: changing them restarts openpilot onroad
 EXCLUSIVE = ("JoystickDebugMode", "LongitudinalManeuverMode", "LateralManeuverMode")
 CALIB_KEYS = ("CalibrationParams", "LiveTorqueParameters", "LiveParametersV2", "LiveDelay")
-TEXT_KEYS = ("DongleId", "HardwareSerial", "Version", "GitBranch", "GitCommit", "GitCommitDate")
+TEXT_KEYS = ("DongleId", "HardwareSerial", "Version", "GitBranch", "GitCommit", "GitCommitDate", "GithubUsername")
 MAX_CMDS = 20
 
 
@@ -90,7 +91,30 @@ class SettingsBridge:
         return False, f"{key}: {lo}~{hi} 범위 밖 ({v})"
       self.params.put(key, v)
       return True, ""
+    if op == "github_keys":  # like comma's settings: the SSH keys of a GitHub user, or "" to remove them
+      user = str(value or "").strip()
+      if not user:
+        self.params.remove("GithubUsername")
+        self.params.remove("GithubSshKeys")
+        return True, "SSH 키 삭제됨"
+      if not re.fullmatch(r"[A-Za-z0-9-]{1,39}", user):
+        return False, f"GitHub 아이디가 아님: {user}"
+      threading.Thread(target=self._fetch_keys, args=(user,), daemon=True).start()
+      return True, f"{user} 의 키를 가져오는 중..."
     return False, f"허용되지 않은 명령 {op} {key}"
+
+  def _fetch_keys(self, user: str) -> None:
+    try:
+      with urllib.request.urlopen(f"https://github.com/{user}.keys", timeout=15) as r:
+        keys = r.read().decode().strip()
+      if not keys:
+        self.last = {"id": "github_keys", "ok": False, "msg": f"{user} 에게 등록된 SSH 키가 없음"}
+        return
+      self.params.put("GithubUsername", user)
+      self.params.put("GithubSshKeys", keys)
+      self.last = {"id": "github_keys", "ok": True, "msg": f"{user} 의 SSH 키 {len(keys.splitlines())}개 저장"}
+    except Exception as e:
+      self.last = {"id": "github_keys", "ok": False, "msg": f"키를 가져오지 못함: {e}"}
 
   def poll(self, engaged: bool) -> None:
     try:

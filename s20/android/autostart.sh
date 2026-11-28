@@ -21,6 +21,7 @@ SELF=$S20/android/autostart.sh
 RUN=/data/s20pilot/run
 RUN_CMD=/data/s20pilot/share/rootcmd
 SHARE=/data/s20pilot/share
+PARAMS=$ROOTFS/root/.comma/params/d  # openpilot's params (openpilot runs as "pc" in the chroot)
 LOG=/data/s20pilot/share/log
 MODE_FILE=/data/s20pilot/autostart.mode
 SVC=/data/adb/service.d/s20pilot.sh
@@ -83,6 +84,23 @@ cmdloop() {
         restart) setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
         mode_demo) setsid sh $SELF mode demo >> $LOG/autostart.log 2>&1 & ;;
+        wifi_on) cmd wifi set-wifi-enabled enabled ;;
+        wifi_off) cmd wifi set-wifi-enabled disabled ;;
+        wifi_scan)
+          cmd wifi start-scan > /dev/null 2>&1; sleep 4
+          cmd wifi list-scan-results > $SHARE/wifi_scan.tmp 2>&1; chmod 644 $SHARE/wifi_scan.tmp; mv -f $SHARE/wifi_scan.tmp $SHARE/wifi_scan.txt ;;
+        wifi_connect)
+          # 3 lines from the app: SSID, password, security (open/wpa2/wpa3). The password is not logged and the file goes
+          f2=$RUN_CMD/wifi_connect.txt
+          if [ -f $f2 ]; then
+            { read -r ssid; read -r pass; read -r sec; } < $f2; rm -f $f2
+            case "$sec" in open|owe|wpa2|wpa3) ;; *) sec=wpa2 ;; esac
+            if [ "$sec" = open ]; then r=$(cmd wifi connect-network "$ssid" open 2>&1)
+            else r=$(cmd wifi connect-network "$ssid" "$sec" "$pass" 2>&1); fi
+            pass=""
+            echo "$(date +%T) $ssid: $r" > $SHARE/wifi_result.txt; chmod 644 $SHARE/wifi_result.txt
+            say "wifi connect $ssid ($sec): $r" >> $LOG/autostart.log
+          fi ;;
         *) say "ignored: $a" >> $LOG/autostart.log ;;
       esac
     done
@@ -120,6 +138,38 @@ powerloop() {
   done
 }
 
+# Wi-Fi state for the screen app (home sidebar, settings -> network), like comma devices show it
+netloop() {
+  while true; do
+    st=$(cmd wifi status 2>/dev/null)
+    en=false; echo "$st" | grep -q "Wifi is enabled" && en=true
+    ssid=$(echo "$st" | sed -n 's/.*Wifi is connected to "\(.*\)".*/\1/p' | head -1 | sed 's/[\\"]//g')
+    rssi=$(echo "$st" | grep -o 'RSSI: -*[0-9]*' | head -1 | grep -o -- '-*[0-9]*$')
+    ip=$(ip -4 -o addr show wlan0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1)
+    hs=$(ip -4 -o addr 2>/dev/null | grep -E ' (swlan0|ap0|wlan1) ' | awk '{print $4}' | cut -d/ -f1 | head -1)
+    ssh=false; [ "$(cat $PARAMS/SshEnabled 2>/dev/null)" = 1 ] && ssh=true
+    printf '{"t":%s,"wifi":%s,"ssid":"%s","rssi":%s,"ip":"%s","hotspot_ip":"%s","ssh":%s}\n' \
+      "$(date +%s)" "$en" "$ssid" "${rssi:-0}" "$ip" "$hs" "$ssh" > $SHARE/net.tmp && chmod 644 $SHARE/net.tmp && mv -f $SHARE/net.tmp $SHARE/net.json
+    sleep 5
+  done
+}
+
+# SSH like an EON (port 8022, keys only): runs in the chroot while openpilot's SshEnabled param is on (settings -> developer)
+sshloop() {
+  child=""
+  while true; do
+    want=0; [ "$(cat $PARAMS/SshEnabled 2>/dev/null)" = 1 ] && want=1
+    if [ $want = 1 ] && ! { [ -n "$child" ] && kill -0 $child 2>/dev/null; }; then
+      rotate $LOG/ssh.log
+      setsid sh $S20/chroot/enter_chroot.sh "bash /root/openpilot/s20/ssh/setup_ssh.sh && exec /usr/sbin/sshd -D -e -f /root/openpilot/s20/ssh/sshd_config" >> $LOG/ssh.log 2>&1 &
+      child=$!; say "ssh on (port 8022)" >> $LOG/autostart.log
+    elif [ $want = 0 ] && [ -n "$child" ] && kill -0 $child 2>/dev/null; then
+      kill -TERM -$child 2>/dev/null; child=""; say "ssh off" >> $LOG/autostart.log
+    fi
+    sleep 5
+  done
+}
+
 stop_child() {
   [ -f $RUN/openpilot.pid ] || return
   p=$(cat $RUN/openpilot.pid)
@@ -133,6 +183,8 @@ stop_child() {
 
 start() {
   if ! alive cmdloop; then setsid sh $SELF cmdloop > /dev/null 2>&1 & echo $! > $RUN/cmdloop.pid; fi  # app requests
+  if ! alive netloop; then setsid sh $SELF netloop > /dev/null 2>&1 & echo $! > $RUN/netloop.pid; fi  # Wi-Fi state
+  if ! alive sshloop; then setsid sh $SELF sshloop > /dev/null 2>&1 & echo $! > $RUN/sshloop.pid; fi  # SSH (APM)
   if alive pilotloop; then say "already running (autostart.sh restart to restart)"; return; fi
   say "start, mode $(mode)"
   sh $S20/android/perf.sh > /dev/null 2>&1  # full speed while openpilot starts; powerloop saves power once offroad
@@ -158,7 +210,7 @@ stop() {
 }
 
 status() {
-  for l in powerloop camloop pilotloop cmdloop; do alive $l && say "$l running" || say "$l NOT running"; done
+  for l in powerloop camloop pilotloop cmdloop netloop sshloop; do alive $l && say "$l running" || say "$l NOT running"; done
   pgrep -f s20cam.Main > /dev/null && say "camera bridge (s20cam) running" || say "camera bridge NOT running"
   say "mode: $(mode)"
   if [ -f /data/s20pilot/share/ui.json ]; then
@@ -216,7 +268,8 @@ EOF
 
 uninstall() {
   stop
-  alive cmdloop && kill "$(cat $RUN/cmdloop.pid)" 2>/dev/null; rm -f $RUN/cmdloop.pid
+  for l in cmdloop netloop sshloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
+  pkill -f "sshd -D -e -f /root/openpilot/s20/ssh" 2>/dev/null
   rm -f $SVC
   [ -d $MOD ] && touch $MOD/remove  # Magisk removes the module at the next boot
   cmd role remove-role-holder --user 0 android.app.role.HOME $PKG 0 2>/dev/null
@@ -237,6 +290,8 @@ case "$1" in
   camloop) camloop ;;
   powerloop) powerloop ;;
   cmdloop) cmdloop ;;
+  netloop) netloop ;;
+  sshloop) sshloop ;;
   pilotloop) pilotloop ;;
   *) sed -n '2,13p' $0 ;;
 esac

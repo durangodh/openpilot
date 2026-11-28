@@ -41,6 +41,15 @@
 | 7c | 자동 시작 (c3처럼) | 부팅 로고 → 시작 스피너 → 오프로드 홈 → 주행 화면 — **통과 2026-11-28** (폰에서 확인) | `android/autostart.sh install`, `launch_s20.sh`, `ui/bootanim/` |
 | 8 | 주행 | — | — |
 
+## SSH · APM · 와이파이
+- **SSH**: 설정 → 개발자 → "SSH 사용" 켜면 우분투 안에서 sshd 가 포트 **8022** 로 뜸 (`s20/ssh/`, autostart.sh `sshloop`).
+  키로만 접속: 콤마 기본 키(`s20/ssh/comma_setup.pub`, EON·APM 과 같은 키) + 설정의 GitHub 아이디 키. 비밀번호 접속 없음
+- **APM (APilotMan)**: EON 과 같은 경로를 만들어 둠 — `/data/openpilot` = 이 저장소, `/data/params` = 오파 설정,
+  `/data/openpilot/selfdrive/apilot.json`·`apilot.py` (저장소 루트 `selfdrive/`). APM 에서 S20 IP, 포트 8022 로 접속
+  (APM 이 S20 안에 있으면 127.0.0.1). SSH 셸의 `reboot` = 폰 재부팅, `s20restart` = 오파 다시 시작
+- **와이파이**: 홈 사이드바에 네트워크 카드, 설정 → 네트워크 에서 켜기/끄기·찾기·연결(비밀번호)·IP·SSH 주소.
+  폰 쪽 root 루프가 `cmd wifi …` 로 처리 (autostart.sh `netloop` → `share/net.json`, `cmdloop` wifi_* 명령)
+
 ## 차량 (실차 연결 전 메모)
 - **제네시스 DH 2016** (현대, 일반 CAN, 레이더 있음). master 의 `HYUNDAI_GENESIS` ("Hyundai Genesis 2015-16", 플래그
   `LEGACY | CHECKSUM_6B`, 안전모드 hyundaiLegacy)

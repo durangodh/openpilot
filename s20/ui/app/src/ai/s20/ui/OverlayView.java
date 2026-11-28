@@ -33,7 +33,8 @@ import java.util.function.Consumer;
  *  - onroad: path, lanes, edges, lead, speeds, alerts, status border over the camera
  */
 final class OverlayView extends View {
-  static final File UI = new File("/data/s20pilot/share/ui.json");
+  static final File UI = new File("/data/s20pilot/share/ui.json"), NET = new File("/data/s20pilot/share/net.json");
+  private volatile JSONObject net = new JSONObject();
   static final int BG = Color.rgb(0, 0, 0), PANEL = Color.rgb(41, 41, 41), GOOD = Color.rgb(23, 134, 68),
       WARN = Color.rgb(218, 202, 37), BAD = Color.rgb(201, 34, 49), ORANGE = Color.rgb(218, 111, 37), GREY = Color.rgb(160, 160, 160);
   private final Geometry geo;
@@ -69,8 +70,9 @@ final class OverlayView extends View {
       @Override public void onLongPress(MotionEvent e) { openSettings.run(); }
     });
     Thread t = new Thread(() -> {
-      long lastMod = 0;
+      long lastMod = 0, lastNet = 0;
       while (true) {
+        if (System.currentTimeMillis() - lastNet > 2000) { lastNet = System.currentTimeMillis(); net = SettingsView.readJson(NET); }
         try {
           long m = UI.lastModified();
           if (m != lastMod) {
@@ -157,10 +159,18 @@ final class OverlayView extends View {
     String panda = u.optString("panda");
     boolean ign = u.optBoolean("ignition");
     boolean demo = u.optString("mode").equals("demo");
-    float y = 240, ch = (H - y - 40) / 3f - 24;
-    card(c, pad, y, sw - pad, y + ch, "온도", tv, tc); y += ch + 24;
+    float y = 240, ch = (H - y - 40) / 4f - 20;
+    // network like the comma 3X sidebar: Wi-Fi name and signal (s20/android/autostart.sh netloop -> net.json)
+    JSONObject nj = net;
+    String ssid = nj.optString("ssid");
+    int rssi = nj.optInt("rssi");
+    String nv = !nj.optBoolean("wifi") ? "꺼짐" : ssid.isEmpty() ? "연결 안됨"
+        : (ssid.length() > 9 ? ssid.substring(0, 9) + "…" : ssid) + (rssi > -60 ? " ▂▄▆█" : rssi > -70 ? " ▂▄▆" : rssi > -80 ? " ▂▄" : " ▂");
+    int nc = !nj.optBoolean("wifi") ? GREY : ssid.isEmpty() ? ORANGE : rssi > -75 ? GOOD : WARN;
+    card(c, pad, y, sw - pad, y + ch, "네트워크", nv, nc); y += ch + 20;
+    card(c, pad, y, sw - pad, y + ch, "온도", tv, tc); y += ch + 20;
     card(c, pad, y, sw - pad, y + ch, "판다", panda.isEmpty() ? (demo ? "데모 모드" : "연결 안됨") : (ign ? "시동 ON" : "연결됨"),
-        panda.isEmpty() ? (demo ? WARN : BAD) : GOOD); y += ch + 24;
+        panda.isEmpty() ? (demo ? WARN : BAD) : GOOD); y += ch + 20;
     boolean camOk = camRingFresh();
     // like comma devices the camera runs only while driving: off is normal here
     card(c, pad, y, sw - pad, y + ch, "카메라", camOk ? "켜짐" : "주행 시 켜짐", camOk ? GOOD : GREY);

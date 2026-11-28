@@ -1,0 +1,95 @@
+{
+ "apilot": "s20_master",
+ "params": [
+  {
+   "group": "\uae30\ubcf8",
+   "name": "OpenpilotEnabledToggle",
+   "title": "OPENPILOT ENABLED",
+   "descr": "\ucf1c\uc9d0: \uc624\ud508\ud30c\uc77c\ub7ff \uc0ac\uc6a9. \ubc14\uafb8\uba74 \uc2dc\ub3d9\uc774 \ucf1c\uc838 \uc788\uc744 \ub54c \uc624\ud30c\uac00 \ub2e4\uc2dc \uc2dc\uc791\ub429\ub2c8\ub2e4.",
+   "min": 0,
+   "max": 1,
+   "default": 1,
+   "unit": 1
+  },
+  {
+   "group": "\uae30\ubcf8",
+   "name": "IsMetric",
+   "title": "METRIC UNITS",
+   "descr": "\ucf1c\uc9d0: km/h / \uaebc\uc9d0: mph",
+   "min": 0,
+   "max": 1,
+   "default": 1,
+   "unit": 1
+  },
+  {
+   "group": "\uae30\ubcf8",
+   "name": "IsLdwEnabled",
+   "title": "LDW ENABLED",
+   "descr": "\ucf1c\uc9d0: 50km/h \uc774\uc0c1\uc5d0\uc11c \uae5c\ube61\uc774 \uc5c6\uc774 \ucc28\uc120\uc744 \ub118\uc73c\uba74 \uacbd\uace0",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "unit": 1
+  },
+  {
+   "group": "\uae30\ubcf8",
+   "name": "DisengageOnAccelerator",
+   "title": "DISENGAGE ON GAS",
+   "descr": "\ucf1c\uc9d0: \uac00\uc18d \ud398\ub2ec\uc744 \ubc1f\uc73c\uba74 \uc624\ud30c \ud574\uc81c",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "unit": 1
+  },
+  {
+   "group": "\uc885\ubc29\ud5a5",
+   "name": "LongitudinalPersonality",
+   "title": "DRIVING PERSONALITY",
+   "descr": "0 \uacf5\uaca9\uc801 / 1 \ud45c\uc900 / 2 \ud3b8\uc548\ud568 (\uc624\ud30c \uc885\ubc29\ud5a5\uc77c \ub54c)",
+   "min": 0,
+   "max": 2,
+   "default": 1,
+   "unit": 1
+  },
+  {
+   "group": "\uc885\ubc29\ud5a5",
+   "name": "InitialCruiseSpeedKph",
+   "title": "INITIAL MAX SPEED",
+   "descr": "\uc624\ud30c\ub97c \ucf24 \ub54c\uc758 \ucd5c\ub300 \uc18d\ub3c4 km/h (\uc624\ud30c \uc885\ubc29\ud5a5\uc77c \ub54c)",
+   "min": 40,
+   "max": 145,
+   "default": 40,
+   "unit": 5
+  },
+  {
+   "group": "\uc885\ubc29\ud5a5",
+   "name": "AlphaLongitudinalEnabled",
+   "title": "OP LONGITUDINAL (ALPHA)",
+   "descr": "\ucf1c\uc9d0: \uc624\ud30c\uac00 \uac00\uac10\uc18d (SCC \uac1c\uc870 \ucc28\ub7c9, \uce90\ub86f \ubc29\uc2dd). \ub808\uc774\ub354 AEB \ub294 \uc720\uc9c0. \ubc14\uafb8\uba74 \uc624\ud30c\uac00 \ub2e4\uc2dc \uc2dc\uc791\ub429\ub2c8\ub2e4.",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "unit": 1
+  },
+  {
+   "group": "\uac1c\ubc1c\uc790",
+   "name": "SshEnabled",
+   "title": "SSH",
+   "descr": "\ucf1c\uc9d0: SSH \ud3ec\ud2b8 8022 (\ud0a4\ub85c\ub9cc \uc811\uc18d, APM)",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "unit": 1
+  },
+  {
+   "group": "\uac1c\ubc1c\uc790",
+   "name": "ShowDebugInfo",
+   "title": "UI DEBUG",
+   "descr": "\ucf1c\uc9d0: \uc8fc\ud589 \ud654\uba74 \uc544\ub798 \uc0c1\ud0dc \uc904 (\uce74\uba54\ub77c fps, \uc628\ub3c4)",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "unit": 1
+  }
+ ]
+}

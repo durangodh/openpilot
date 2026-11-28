@@ -1,0 +1,15 @@
+# SSH into the S20's Ubuntu chroot like an EON: port 8022, root, keys only (s20/ssh/authorized_keys.sh)
+Port 8022
+PermitRootLogin prohibit-password
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PubkeyAuthentication yes
+UsePAM no
+StrictModes no
+AuthorizedKeysFile none
+AuthorizedKeysCommand /root/openpilot/s20/ssh/authorized_keys.sh
+AuthorizedKeysCommandUser root
+PrintMotd no
+AcceptEnv LANG LC_*
+Subsystem sftp /usr/lib/openssh/sftp-server
+PidFile /run/sshd_s20.pid

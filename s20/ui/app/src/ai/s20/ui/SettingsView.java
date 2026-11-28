@@ -41,7 +41,8 @@ final class SettingsView extends FrameLayout {
   static final File CMD_DIR = new File("/data/s20pilot/share/cmd");
   static final int GREEN = Color.rgb(51, 171, 76), BTN = Color.rgb(57, 57, 57), LINE = Color.rgb(51, 51, 51),
       GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49);
-  private static final String[] PANELS = {"장치", "토글", "소프트웨어", "개발자", "S20"};
+  private static final String[] PANELS = {"장치", "네트워크", "토글", "소프트웨어", "개발자", "S20"};
+  static final File SHARE = new File("/data/s20pilot/share");
 
   private final Supplier<JSONObject> ui;
   private final Runnable onClose;
@@ -126,8 +127,14 @@ final class SettingsView extends FrameLayout {
       if (!last.optBoolean("ok")) pending.clear();
       lastCmdId = "";
     }
+    if (last != null && last.optString("id").equals("github_keys") && !last.optString("msg").equals(lastAsyncMsg)) {
+      lastAsyncMsg = last.optString("msg");
+      if (!lastAsyncMsg.isEmpty() && getVisibility() == VISIBLE) toast(lastAsyncMsg);
+    }
     for (Runnable r : refreshers) r.run();
   }
+
+  private String lastAsyncMsg = "";
 
   private boolean fresh(String key) {  // our own change is newer than the value in ui.json
     Long t = pending.get(key);
@@ -207,9 +214,10 @@ final class SettingsView extends FrameLayout {
     refreshers.clear();
     switch (idx) {
       case 0: device(); break;
-      case 1: toggles(); break;
-      case 2: software(); break;
-      case 3: developer(); break;
+      case 1: network(); break;
+      case 2: toggles(); break;
+      case 3: software(); break;
+      case 4: developer(); break;
       default: s20(); break;
     }
     for (Runnable r : refreshers) r.run();
@@ -267,14 +275,150 @@ final class SettingsView extends FrameLayout {
 
   private void developer() {
     toggleRow("ShowDebugInfo", "UI 디버그 모드", "주행 화면 아래에 상태 줄(카메라 fps, 캘리브레이션, CPU 온도)을 표시합니다.", false);
+    toggleRow("SshEnabled", "SSH 사용", "EON 처럼 포트 8022 로 SSH 접속 (키로만, 비밀번호 없음). APM 과 콤마 기본 키로 접속됩니다. "
+        + "접속 주소는 네트워크 메뉴에 나옵니다.", false);
+    LinearLayout k = row("SSH 키 (GitHub)", " ");
+    TextView kd = (TextView) k.getTag();
+    Button kb = button("설정", BTN);
+    kb.setOnClickListener(v -> askText("GitHub 아이디", "이 아이디의 공개 SSH 키로도 접속할 수 있게 합니다 (비우면 삭제).",
+        vals.optString("GithubUsername"), false, user -> send("github_keys", null, user)));
+    actions(k, kb);
+    refreshers.add(() -> {
+      String u = vals.optString("GithubUsername");
+      kd.setText(u.isEmpty() ? "콤마 기본 키(APM)만 접속 가능. GitHub 아이디를 넣으면 그 계정의 키도 허용합니다." : "GitHub " + u + " 의 키 + 콤마 기본 키");
+      kb.setEnabled(online); kb.setAlpha(online ? 1f : 0.4f);
+    });
     if (vals.optBoolean("IsReleaseBranch")) { note("릴리즈 브랜치에서는 개발자 토글이 숨겨집니다."); return; }
     toggleRow("JoystickDebugMode", "조이스틱 디버그 모드", "조이스틱으로 차를 직접 조작하는 테스트 모드입니다.", false);
     toggleRow("LongitudinalManeuverMode", "종방향 기동 모드", "가감속 기동 테스트 모드입니다 (openpilot 종방향 제어 차량).", false);
     toggleRow("LateralManeuverMode", "횡방향 기동 모드", "조향 기동 테스트 모드입니다.", false);
     View alpha = toggleRow("AlphaLongitudinalEnabled", "openpilot 종방향 제어 (알파)",
-        "경고: 이 차량의 openpilot 종방향 제어는 알파 단계이며 자동 긴급 제동(AEB)이 꺼집니다. "
-            + "바꾸면 시동이 켜져 있을 때 openpilot 이 다시 시작됩니다.", true);
+        "openpilot 이 가감속합니다 (알파). 이 차(SCC 버스 2 개조)는 캐롯 방식: 레이더가 켜진 채라 레이더 AEB 가 유지되고, "
+            + "레이더가 AEB 를 거는 동안은 레이더 신호가 그대로 차로 갑니다. 바꾸면 시동이 켜져 있을 때 openpilot 이 다시 시작됩니다.", true);
     refreshers.add(() -> alpha.setVisibility(st.optBoolean("alpha_avail") || vals.optBoolean("AlphaLongitudinalEnabled") ? VISIBLE : GONE));
+  }
+
+  // ---------- network (Wi-Fi, like the comma 3X network panel; done by the root loop of autostart.sh) ----------
+
+  static JSONObject readJson(File f) {
+    try { return new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)); }
+    catch (Exception e) { return new JSONObject(); }
+  }
+
+  static String readText(File f) {
+    try { return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8); } catch (Exception e) { return ""; }
+  }
+
+  private void network() {
+    textRow("와이파이", () -> {
+      JSONObject n = readJson(new File(SHARE, "net.json"));
+      if (!n.optBoolean("wifi")) return "꺼짐";
+      String ssid = n.optString("ssid");
+      return ssid.isEmpty() ? "켜짐 (연결 안됨)" : ssid + "   " + n.optInt("rssi") + " dBm";
+    });
+    textRow("IP 주소", () -> {
+      JSONObject n = readJson(new File(SHARE, "net.json"));
+      String ip = n.optString("ip"), hs = n.optString("hotspot_ip");
+      return (ip.isEmpty() ? "–" : ip) + (hs.isEmpty() ? "" : "   핫스팟 " + hs);
+    });
+    textRow("SSH 접속", () -> {
+      JSONObject n = readJson(new File(SHARE, "net.json"));
+      if (!n.optBoolean("ssh")) return "꺼짐 (개발자 → SSH 사용)";
+      String ip = n.optString("ip").isEmpty() ? n.optString("hotspot_ip") : n.optString("ip");
+      return "root@" + (ip.isEmpty() ? "127.0.0.1" : ip) + "  포트 8022";
+    });
+    LinearLayout w = row("와이파이 켜기 / 끄기", null);
+    Button on = button("켜기", BTN), off = button("끄기", BTN);
+    on.setOnClickListener(v -> root("와이파이 켜기", "wifi_on"));
+    off.setOnClickListener(v -> confirm("와이파이 끄기", "와이파이를 끌까요? 핫스팟과 SSH 접속에 영향이 있을 수 있습니다.", "끄기", () -> root("와이파이 끄기", "wifi_off")));
+    actions(w, on, off);
+
+    LinearLayout sc = row("와이파이 목록", "찾기를 누르면 몇 초 뒤 주변 와이파이가 나옵니다. 연결을 누르고 비밀번호를 넣으세요.");
+    Button find = button("찾기", BTN);
+    find.setOnClickListener(v -> root("와이파이 찾기", "wifi_scan"));
+    actions(sc, find);
+    LinearLayout list = new LinearLayout(getContext());
+    list.setOrientation(LinearLayout.VERTICAL);
+    content.addView(list);
+    TextView result = text(getContext(), "", 15, GREY, false);
+    content.addView(result);
+    final long[] shown = {0};
+    refreshers.add(() -> {
+      File f = new File(SHARE, "wifi_scan.txt");
+      if (f.lastModified() != shown[0]) { shown[0] = f.lastModified(); fillWifiList(list, readText(f)); }
+      String r = readText(new File(SHARE, "wifi_result.txt")).trim();
+      result.setText(r.isEmpty() ? "" : "마지막 연결 시도: " + r);
+    });
+  }
+
+  /** `cmd wifi list-scan-results`: BSSID Frequency RSSI Age SSID Flags, one network per line */
+  private void fillWifiList(LinearLayout list, String scan) {
+    list.removeAllViews();
+    Map<String, int[]> best = new java.util.LinkedHashMap<>();
+    Map<String, String> secOf = new HashMap<>();
+    for (String line : scan.split("\n")) {
+      String[] t = line.trim().split("\\s+");
+      if (t.length < 5 || !t[0].matches("([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}")) continue;
+      int rssi;
+      try { rssi = Integer.parseInt(t[2]); } catch (Exception e) { continue; }
+      StringBuilder ssid = new StringBuilder();
+      StringBuilder flags = new StringBuilder();
+      for (int i = 4; i < t.length; i++) {
+        if (t[i].startsWith("[")) flags.append(t[i]);
+        else if (flags.length() == 0) ssid.append(ssid.length() > 0 ? " " : "").append(t[i]);
+      }
+      String name = ssid.toString();
+      if (name.isEmpty()) continue;  // hidden network
+      String fl = flags.toString();
+      String sec = fl.contains("SAE") || fl.contains("WPA3") ? "wpa3" : fl.contains("OWE") ? "owe"
+          : fl.contains("PSK") || fl.contains("WPA") || fl.contains("RSN") ? "wpa2" : "open";
+      if (!best.containsKey(name) || best.get(name)[0] < rssi) { best.put(name, new int[]{rssi}); secOf.put(name, sec); }
+    }
+    if (best.isEmpty()) { list.addView(text(getContext(), "  (찾은 와이파이 없음 — 찾기를 누르세요)", 15, GREY, false)); return; }
+    java.util.List<Map.Entry<String, int[]>> nets = new ArrayList<>(best.entrySet());
+    nets.sort((a, b) -> b.getValue()[0] - a.getValue()[0]);
+    for (Map.Entry<String, int[]> e : nets) {
+      String name = e.getKey(), sec = secOf.get(name);
+      int rssi = e.getValue()[0];
+      LinearLayout r = new LinearLayout(getContext());
+      r.setOrientation(LinearLayout.HORIZONTAL);
+      r.setGravity(Gravity.CENTER_VERTICAL);
+      r.setPadding(dp(16), dp(8), 0, dp(8));
+      String bars = rssi > -60 ? "▂▄▆█" : rssi > -70 ? "▂▄▆" : rssi > -80 ? "▂▄" : "▂";
+      TextView tv = text(getContext(), name + "   " + bars + (sec.equals("open") ? "" : "  🔒"), 18, Color.WHITE, false);
+      r.addView(tv, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+      Button c = button("연결", BTN);
+      c.setOnClickListener(v -> {
+        if (sec.equals("open")) connectWifi(name, "", sec);
+        else askText(name + " 비밀번호", "와이파이 비밀번호를 넣으세요.", "", true, pw -> connectWifi(name, pw, sec));
+      });
+      r.addView(c, new LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(56)));
+      list.addView(r);
+    }
+  }
+
+  private void connectWifi(String ssid, String password, String sec) {
+    try {
+      File dir = new File(SHARE, "rootcmd");
+      File f = new File(dir, "wifi_connect.txt");
+      try (FileOutputStream o = new FileOutputStream(f)) {
+        o.write((ssid + "\n" + password + "\n" + sec + "\n").getBytes(StandardCharsets.UTF_8));
+      }
+      root(ssid + " 연결", "wifi_connect");
+    } catch (Exception e) {
+      toast("연결 요청 실패: " + e.getMessage());
+    }
+  }
+
+  private void askText(String title, String msg, String initial, boolean password, java.util.function.Consumer<String> done) {
+    android.widget.EditText in = new android.widget.EditText(getContext());
+    in.setSingleLine(true);
+    in.setText(initial);
+    if (password) in.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+    new AlertDialog.Builder(getContext(), AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+        .setTitle(title).setMessage(msg).setView(in)
+        .setPositiveButton("확인", (d, w) -> done.accept(in.getText().toString()))
+        .setNegativeButton("취소", null).show();
   }
 
   private void s20() {
@@ -289,7 +433,7 @@ final class SettingsView extends FrameLayout {
     Button rs = button("다시 시작", BTN);
     rs.setOnClickListener(v -> confirm("openpilot 다시 시작", "다시 시작할까요?", "다시 시작", () -> root("openpilot 다시 시작", "restart")));
     actions(r, rs);
-    LinearLayout a = row("안드로이드 설정", "와이파이, 블루투스, 화면 밝기 등. 홈 앱을 원래 런처로 바꾸려면 '홈 앱'.");
+    LinearLayout a = row("안드로이드 설정", "블루투스, 화면 밝기 등 (와이파이는 네트워크 메뉴). 홈 앱을 원래 런처로 바꾸려면 '홈 앱'.");
     Button as = button("설정", BTN), home = button("홈 앱", BTN);
     as.setOnClickListener(v -> getContext().startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
     home.setOnClickListener(v -> getContext().startActivity(new Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));

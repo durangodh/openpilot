@@ -68,6 +68,12 @@ class TestSettingsBridge(unittest.TestCase):
     self.assertFalse(self.p.d["JoystickDebugMode"])
     self.assertTrue(self.p.d["LateralManeuverMode"])
 
+  def test_github_keys(self):
+    self.assertFalse(self.send({"op": "github_keys", "value": "bad user!"})["ok"])
+    self.p.d["GithubUsername"], self.p.d["GithubSshKeys"] = "x", "ssh-rsa AAA"
+    self.assertTrue(self.send({"op": "github_keys", "value": ""})["ok"])
+    self.assertNotIn("GithubSshKeys", self.p.d)
+
   def test_bad_file_is_dropped(self):
     with open(os.path.join(self.b.cmd_dir, "bad.json"), "w") as f:
       f.write("{not json")

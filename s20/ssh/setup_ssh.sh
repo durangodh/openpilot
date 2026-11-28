@@ -1,0 +1,30 @@
+#!/bin/bash
+# Inside the chroot, before sshd starts (s20/android/autostart.sh sshloop). Safe to run every time.
+# - openssh-server (installed once), host keys
+# - EON paths for APM (APilotMan): /data/openpilot -> this checkout, /data/params -> openpilot's params,
+#   /data/openpilot/selfdrive/apilot.json + apilot.py (APM's settings list)
+# - reboot / s20restart for the SSH shell: they ask the Android side (the phone reboots, not the chroot)
+set -e
+OP=/root/openpilot
+if ! command -v sshd > /dev/null; then
+  echo "setup_ssh: installing openssh-server"
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -q openssh-server > /dev/null || { apt-get update -q > /dev/null; DEBIAN_FRONTEND=noninteractive apt-get install -y -q openssh-server > /dev/null; }
+fi
+mkdir -p /run/sshd && chmod 755 /run/sshd
+[ -f /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -A > /dev/null
+chmod 755 $OP/s20/ssh/authorized_keys.sh
+
+mkdir -p /data /root/.comma/params/d
+[ -e /data/openpilot ] || ln -s $OP /data/openpilot
+[ -e /data/params ] || ln -s /root/.comma/params /data/params
+chmod 755 $OP/selfdrive/apilot.py 2>/dev/null || true
+
+for c in reboot:reboot s20restart:restart; do
+  name=${c%%:*}; action=${c##*:}
+  cat > /usr/local/sbin/$name <<EOS
+#!/bin/sh
+# s20: asks the Android side (autostart.sh cmdloop): $action
+mkdir -p /s20share/rootcmd && echo $action > /s20share/rootcmd/\$(date +%s%N).cmd && echo "s20: $action requested"
+EOS
+  chmod 755 /usr/local/sbin/$name
+done
