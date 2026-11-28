@@ -25,7 +25,7 @@ echo "== tuned kernels in the cache: ${TUNED:-0}"
 cp -f $MODELS/driving_tinygrad.pkl /root/s20logs/driving_tinygrad.prev.pkl 2>/dev/null  # restored if the result is slow
 # a candidate kernel can hang the a650: the GPU wait gives up after 20 s and exits (rc 75), the candidate is
 # remembered as bad (~/.cache/tinygrad/s20_beam_bad.txt) and the run starts again from the cache
-for try in $(seq 1 40); do
+for try in $(seq 1 200); do
   echo "== BEAM=$B ${CACHE_ONLY:+(tuned kernels only) }on driving_supercombo.onnx ($(date +%H:%M), run $try)"
   env $CACHE_ONLY S20_CPU_TIMER=1 BEAM_ESTIMATE=0 S20_BEAM_VERIFY=1 S20_BEAM_GUARD=1 S20_WAIT_MAX_S=20 S20_REG_LIMIT=64 DEV=QCOM:IR3 IMAGE=0 FLOAT16=1 NOLOCALS=1 \
     JIT_BATCH_SIZE=0 OPENPILOT_HACKS=1 BEAM=$B \

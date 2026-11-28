@@ -1,24 +1,26 @@
 diff --git a/tinygrad/codegen/__init__.py b/tinygrad/codegen/__init__.py
-index f4535a4..0f2eaaa 100644
+index f4535a4..09b19e9 100644
 --- a/tinygrad/codegen/__init__.py
 +++ b/tinygrad/codegen/__init__.py
-@@ -514,6 +514,39 @@ def to_program_key(ast:UOp, renderer:Renderer) -> tuple:
+@@ -514,6 +514,41 @@ def to_program_key(ast:UOp, renderer:Renderer) -> tuple:
    return (ast.key, type(renderer), renderer.target, *[x.value for x in to_program_config])
  
  to_program_cache: dict[tuple, UOp] = {}
-+def _s20_info(prg:UOp, renderer:Renderer) -> tuple[int, int, int]|None:
-+  # (private memory bytes, full regs, half regs) of an a650 IR3 shader, else None
++def _s20_info(prg:UOp, renderer:Renderer) -> tuple[int, ...]|None:
++  # (private memory bytes, full regs, half regs, shared memory bytes) of an a650 IR3 shader, else None
 +  if type(renderer).__name__ != "IR3Renderer" or renderer.target.arch.split(",")[0] != "a650": return None
 +  from tinygrad.runtime.support.compiler_mesa import IR3Compiler
 +  try: v = IR3Compiler.unpack_lib(prg.src[-1].arg)[0]
 +  except Exception: return None
-+  return v.pvtmem_size, v.info.max_reg + 1, v.info.max_half_reg + 1
++  return v.pvtmem_size, v.info.max_reg + 1, v.info.max_half_reg + 1, v.shared_size
 +
-+def _s20_bad(i:tuple[int, int, int]|None) -> bool:
++def _s20_bad(i:tuple[int, ...]|None) -> bool:
 +  # the a650 hung on private memory (register spill) and on a kernel with 48 full + 33 half registers,
 +  # while kernels with fewer ran; S20_REG_LIMIT caps full + half/2 (default 64)
 +  import os
-+  return i is not None and (i[0] > 0 or i[1] + (i[2] + 1) // 2 > int(os.environ.get("S20_REG_LIMIT", 64)))
++  # shared memory: the a6xx has 32 KiB and SP_CS_CNTL_1.SHARED_SIZE has 5 bits (1 KiB units); tinygrad allowed 48 KiB
++  return i is not None and (i[0] > 0 or i[1] + (i[2] + 1) // 2 > int(os.environ.get("S20_REG_LIMIT", 64)) or
++                            (len(i) > 3 and i[3] > 32 * 1024))
 +
 +def _s20_to_program(ast:UOp, renderer:Renderer) -> UOp:
 +  prg = do_to_program(ast, renderer)
@@ -250,10 +252,18 @@ index adc1b3d..54f3e58 100644
 +      continue
      yield max(map(unwrap, pm_exec.rewrite(c:=linear.src[0].without_after, ctx)[isinstance(c.arg.aux, HCQInfo):]))
 diff --git a/tinygrad/runtime/ops_qcom.py b/tinygrad/runtime/ops_qcom.py
-index 53804bd..96cd0ab 100644
+index 53804bd..2415d0f 100644
 --- a/tinygrad/runtime/ops_qcom.py
 +++ b/tinygrad/runtime/ops_qcom.py
-@@ -141,25 +141,26 @@ class QCOMComputeQueue(HWQueue):
+@@ -8,6 +8,7 @@ from tinygrad.runtime.support.system import FileIOInterface, System
+ from tinygrad.runtime.autogen import kgsl, mesa, libc
+ from tinygrad.renderer.cstyle import QCOMCLRenderer
+ from tinygrad.renderer.nir import IR3Renderer
++IR3Renderer.shared_max = 32 * 1024  # s20: a6xx shared memory is 32 KiB (the default 48 KiB comes from CUDA); BEAM hung the a650
+ from tinygrad.helpers import getenv, mv_address, round_up, ceildiv, prod, is_image_shape, next_power2, flatten, to_name, PROFILE, IMAGE
+ from tinygrad.dtype import dtypes, AddrSpace
+ from tinygrad.uop.ops import Ops, UOp, UPat, PatternMatcher, KernelInfo, uopfunc
+@@ -141,25 +142,26 @@ class QCOMComputeQueue(HWQueue):
  
      self.reg(mesa.REG_A6XX_SP_CS_NDRANGE_0,
               qreg.a6xx_sp_cs_ndrange_0(kerneldim=3, localsizex=local_size[0] - 1, localsizey=local_size[1] - 1, localsizez=local_size[2] - 1),
@@ -285,7 +295,7 @@ index 53804bd..96cd0ab 100644
      # image_size is in bytes, but INSTR_SIZE is measured in units of instruction groups (16 instructions, 8 bytes each)
      # https://elixir.bootlin.com/mesa/mesa-26.1.5/source/src/freedreno/ir3/ir3_shader.h#L719-L723
      self.reg(mesa.REG_A6XX_SP_CS_INSTR_SIZE, qreg.a6xx_sp_cs_instr_size(ceildiv(data.image_size, 128)))
-@@ -186,7 +187,7 @@ class QCOMComputeQueue(HWQueue):
+@@ -186,7 +188,7 @@ class QCOMComputeQueue(HWQueue):
      if data.NIR:
        self.reg(mesa.REG_A6XX_SP_CS_CONST_CONFIG_0,
                 qreg.a6xx_sp_cs_const_config_0(wgidconstid=data.wgid, wgsizeconstid=data.wgsz, wgoffsetconstid=0xfc, localidregid=data.lid),
@@ -294,7 +304,7 @@ index 53804bd..96cd0ab 100644
        self.cmd(mesa.CP_EXEC_CS, 0,
                 qreg.cp_exec_cs_1(ngroups_x=global_size[0]), qreg.cp_exec_cs_2(ngroups_y=global_size[1]), qreg.cp_exec_cs_3(_ngroups_z=global_size[2]))
      else: self.cmd(mesa.CP_RUN_OPENCL, 0)
-@@ -225,13 +226,31 @@ class QCOMProgramData:
+@@ -225,13 +227,32 @@ class QCOMProgramData:
  
        self.tex_off, self.ibo_off, self.samp_off = 2048, 2048 + 0x40 * self.tex_cnt, 2048 + 0x40 * (self.tex_cnt + self.ibo_cnt)
        self.fregs, self.hregs = v.info.max_reg + 1, v.info.max_half_reg + 1
@@ -317,6 +327,7 @@ index 53804bd..96cd0ab 100644
 +    # SP_CS_PVT_MEM_STACK_OFFSET.OFFSET is a 19-bit field in 2 KiB units (mesa a6xx.xml shr=11); the raw byte count
 +    # (>= 1 MiB whenever there is private memory) overflows it and points the hardware stack at the private memory
 +    self.hw_stack_offset_reg: int = (self.hw_stack_offset >> int(os.environ.get("S20_STACK_SHR", 11))) if dev.gpu_id[:2] == (6, 5) else self.hw_stack_offset
++    if self.shmem > 32 * 1024: raise RuntimeError(f"s20: {self.shmem} B shared memory, the a6xx has 32 KiB")
      self.shared_size: int = max(1, (self.shmem - 1) // 1024)
 -    self.max_threads = min(1024, ((384 * 32) // (max(1, (self.fregs + round_up(self.hregs, 2) // 2)) * 128)) * 128)
 +    if dev.gpu_id[:2] == (6, 5):
@@ -330,7 +341,7 @@ index 53804bd..96cd0ab 100644
      self.kernargs_alloc_size = round_up(2048 + (self.tex_cnt + self.ibo_cnt) * 0x40 + len(self.samplers) * 4, 0x100)
  
    def _parse_lib(self, lib):
-@@ -293,6 +312,11 @@ class QCOMAllocator(Allocator['QCOMDevice']):
+@@ -293,6 +314,11 @@ class QCOMAllocator(Allocator['QCOMDevice']):
      self.dev._gpu_free(storage)
    def _offset(self, buf:int, size:int, offset:int) -> int: return buf + offset
  
@@ -342,7 +353,7 @@ index 53804bd..96cd0ab 100644
  def flag(nm, val): return (val << getattr(kgsl, f"{nm}_SHIFT")) & getattr(kgsl, f"{nm}_MASK")
  
  Compiled.pm_encode += PatternMatcher([
-@@ -371,6 +395,17 @@ class QCOMDevice(Compiled):
+@@ -371,6 +397,17 @@ class QCOMDevice(Compiled):
        ts = kgsl.IOCTL_KGSL_CMDSTREAM_READTIMESTAMP_CTXTID(self.fd, context_id=self.ctx, type=kgsl.KGSL_TIMESTAMP_QUEUED).timestamp
        with contextlib.suppress(OSError, RuntimeError):
          kgsl.IOCTL_KGSL_DEVICE_WAITTIMESTAMP_CTXTID(self.fd, context_id=self.ctx, timestamp=ts, timeout=int(timeout or self.wait_timeout_ms))
