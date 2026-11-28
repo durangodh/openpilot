@@ -10,6 +10,7 @@ import numpy as np
 from openpilot.cereal import messaging, log
 from openpilot.common.params import Params
 from s20.ui.settings_bridge import SettingsBridge
+from s20.thermal import read_max
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.orientation import rot_from_euler
 from openpilot.common.transformations.camera import view_frame_from_device_frame
@@ -73,7 +74,7 @@ def main():
   sm = messaging.SubMaster(["modelV2", "carState", "selfdriveState", "radarState", "extrinsicsCalibration", "deviceState",
                             "narrowRoadCameraState", "pandaStates", "carParams"], ignore_alive=True)
   params = Params()
-  info, t_info = {}, 0.0
+  info, t_info, phone_temp = {}, 0.0, (0.0, 0.0)
   settings, settings_vals, t_settings, seen_cmd = SettingsBridge(params, os.path.join(SHARE, "cmd")), {}, 0.0, None
   view_from_calib = view_frame_from_device_frame.copy()
   tmp = OUT + ".tmp"
@@ -89,6 +90,8 @@ def main():
     m, cs, ss, rs = sm["modelV2"], sm["carState"], sm["selfdriveState"], sm["radarState"]
     if time.monotonic() - t_info > 5.0:
       info, t_info = offroad_info(params), time.monotonic()
+      if not (sm.seen["deviceState"] and sm.alive["deviceState"]):  # demo mode: no hardwared, read the phone directly
+        phone_temp = read_max()
     ds = sm["deviceState"]
     # settings screen of the app: apply its commands, report the values (like the comma 3X settings panels)
     settings.poll(engaged=ss.enabled)
@@ -103,7 +106,9 @@ def main():
            "engageable": ss.engageable, "alert": [ss.alertText1, ss.alertText2], "alert_status": str(ss.alertStatus),
            "calib": str(calib.calStatus) if sm.seen["extrinsicsCalibration"] else "none",
            "model_ok": sm.seen["modelV2"] and sm.alive["modelV2"], "lanes": [], "edges": [], "path": [], "lead": None,
-           "cpu_temp": max(ds.cpuTempC) if len(ds.cpuTempC) else 0,
+           "cpu_temp": max(ds.cpuTempC) if len(ds.cpuTempC) else phone_temp[0],
+           "gpu_temp": max(ds.gpuTempC) if len(ds.gpuTempC) else phone_temp[1],
+           "max_temp": ds.maxTempC if sm.seen["deviceState"] else max(phone_temp),
            # home screen (offroad) like the comma 3: started comes from hardwared (ignition), demo mode has only the model
            "mode": os.getenv("S20_MODE", "manager"), "started": ds.started, "onroad": bool(ds.started or model_alive),
            "thermal": str(ds.thermalStatus) if sm.seen["deviceState"] else "", "mem": ds.memoryUsagePercent,

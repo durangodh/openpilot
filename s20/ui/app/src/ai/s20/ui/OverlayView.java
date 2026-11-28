@@ -145,10 +145,12 @@ final class OverlayView extends View {
     c.drawRoundRect(settingsBtn, 60, 60, box);
     centered(c, "⚙  설정", sw / 2f, 112, 40, Color.WHITE);
     if (comma != null) c.drawBitmap(comma, null, new RectF(sw / 2 - 30, 170, sw / 2 + 30, 230), bmp);
+    // openpilot's thermal status (ok / overheated / critical, from hardwared) and the hottest sensor
     String thermal = u.optString("thermal");
-    double temp = u.optDouble("cpu_temp");
-    int tc = thermal.equals("green") ? GOOD : thermal.equals("yellow") ? WARN : thermal.isEmpty() ? GREY : BAD;
-    String tv = thermal.equals("green") ? "좋음" : thermal.equals("yellow") ? "보통" : thermal.isEmpty() ? "–" : "높음";
+    double temp = u.optDouble("max_temp", u.optDouble("cpu_temp"));
+    if (thermal.isEmpty() && temp > 0) thermal = temp < 80 ? "ok" : temp < 90 ? "overheated" : "critical";  // demo mode
+    int tc = thermal.equals("ok") ? GOOD : thermal.equals("overheated") ? WARN : thermal.isEmpty() ? GREY : BAD;
+    String tv = thermal.equals("ok") ? "좋음" : thermal.equals("overheated") ? "높음" : thermal.isEmpty() ? "–" : "과열";
     if (temp > 0) tv += String.format(Locale.US, "  %.0f°C", temp);
     String panda = u.optString("panda");
     boolean ign = u.optBoolean("ignition");
@@ -316,8 +318,8 @@ final class OverlayView extends View {
 
     // status line (developer: UI debug mode)
     if (!debug) return;
-    String st = String.format(Locale.US, "%s  calib:%s  model:%s  cam %.0f fps  CPU %.0f°C", u.optString("state"), u.optString("calib"),
-        u.optBoolean("model_ok") ? "ok" : "–", cam.fps, u.optDouble("cpu_temp"));
+    String st = String.format(Locale.US, "%s  calib:%s  model:%s  cam %.0f fps  CPU %.0f°C  GPU %.0f°C", u.optString("state"),
+        u.optString("calib"), u.optBoolean("model_ok") ? "ok" : "–", cam.fps, u.optDouble("cpu_temp"), u.optDouble("gpu_temp"));
     text.setTextSize(28); text.setColor(Color.argb(200, 255, 255, 255)); text.setTextAlign(Paint.Align.LEFT);
     c.drawText(st, 40, H - 24, text);
   }

@@ -46,6 +46,8 @@
 - master 코드를 고친 곳은 아래 목록에 기록한다 (업스트림 갱신 시 충돌 확인용).
 
 ### master 수정 목록
+- `openpilot/common/hardware/pc/hardware.py`: `S20` 이면 `get_thermal_config` 가 폰 온도 센서(`s20/thermal.py`: cpu*, gpu*, ddr*
+  thermal_zone)를 돌려줌. 없으면 오파가 온도를 0 으로 보고 과열 보호가 동작하지 않음
 - `openpilot/system/manager/process_config.py`: 환경변수 `S20` 이 있으면 camerad 대신 `s20.camerad.s20camerad`,
   sensord 대신 `s20.sensord.s20sensord`, ui 대신 `s20.ui.s20uid`(안드로이드 앱용 데이터) 실행.
   S20 에서 끄는 것: soundd·micd(소리는 안드로이드), encoderd·stream_encoderd(하드웨어 인코더 없음),
