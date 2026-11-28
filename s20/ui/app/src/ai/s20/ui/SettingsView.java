@@ -77,7 +77,7 @@ final class SettingsView extends FrameLayout {
     row.addView(right, new LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1));
     banner = text(c, "", 15, Color.WHITE, false);
     banner.setPadding(dp(20), dp(10), dp(20), dp(10));
-    banner.setBackground(round(RED, 12));
+    banner.setBackground(round(Color.rgb(160, 100, 20), 12));
     banner.setVisibility(GONE);
     LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
     blp.setMargins(dp(12), dp(16), dp(24), 0);
@@ -118,7 +118,7 @@ final class SettingsView extends FrameLayout {
       vals = v;
     }
     banner.setVisibility(online ? GONE : VISIBLE);
-    banner.setText("openpilot 이 실행 중이 아니라 openpilot 설정은 바꿀 수 없습니다 (S20 메뉴는 사용 가능)");
+    banner.setText("openpilot 연결 대기 중 — 재시작이나 모드 변경 직후면 20~30초 걸립니다 (S20 메뉴는 사용 가능)");
     JSONObject last = st.optJSONObject("last");
     if (last != null && !lastCmdId.isEmpty() && lastCmdId.equals(last.optString("id"))) {
       String msg = last.optString("msg");
@@ -162,7 +162,9 @@ final class SettingsView extends FrameLayout {
       try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(action.getBytes(StandardCharsets.UTF_8)); }
       tmp.setReadable(true, false); tmp.setWritable(true, false);
       if (!tmp.renameTo(out)) throw new Exception("rename failed");
-      toast(what + " 요청함");
+      toast(what + " 요청함 — 20~30초 뒤 화면이 바뀝니다");
+      // openpilot restarts for a mode change / restart: close the settings so the spinner and then the new screen show
+      if (action.startsWith("mode_") || action.equals("restart")) { setVisibility(GONE); onClose.run(); }
     } catch (Exception e) {
       toast(what + " 실패: " + e.getMessage() + " (PC 에서 autostart.sh restart 후 다시)");
     }
