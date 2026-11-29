@@ -6,6 +6,7 @@ VisionIPC road frames and narrowRoadCameraState / wideRoadCameraState messages, 
 The bridge makes the frames look like comma 3 frames (1928x1208, 2648 px road focal length), so with
 deviceType "pc" and sensor "unknown" openpilot uses its comma 3 camera config. The S20 FE camera runs at a fixed
 30 fps (the HAL ignores a 50 ms frame duration), so frames are picked on a 50 ms grid: 2 of every 3, 20 Hz on average.
+The bridge does that itself now (ring flag "picked", only those frames are copied); an older bridge's rings are picked here.
 """
 import os, sys, time
 import numpy as np
@@ -122,7 +123,7 @@ def main():
       if c.prev_ts is not None and 0 < sensor_ts - c.prev_ts < 200_000_000:
         c.frame_ns = (c.frame_ns * 7 + (sensor_ts - c.prev_ts)) // 8
       c.prev_ts = sensor_ts
-      if not c.picker.take(sensor_ts, c.frame_ns):
+      if not c.ring.picked and not c.picker.take(sensor_ts, c.frame_ns):
         continue
       vipc.send(c.stream, c.to_vipc(nv12), c.frame_id, sensor_ts, sensor_ts + 1_000_000)
       dat = messaging.new_message(c.msg, valid=True)

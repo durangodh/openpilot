@@ -16,7 +16,7 @@ import java.util.Arrays;
  * Little endian. Header (4096 bytes):
  *   0 u32 magic 'S20C'   4 u32 version=1   8 u32 width   12 u32 height   16 u32 frame_size (NV12, w*h*3/2)
  *  20 u32 slots          24 u64 latest frame id (+1, 0 = none yet)
- *  32 f32 focal length of the frame (px)   36 u32 flags (bit0: rotated 180)
+ *  32 f32 focal length of the frame (px)   36 u32 flags (bit0: rotated 180, bit1: already picked at 20 Hz)
  *  64 + 32*i  slot i: u64 seq (frame id + 1 when complete, 0 while writing)  u64 frame id
  *                     u64 sensor timestamp ns (Image.getTimestamp)  u64 written at ns (CLOCK_BOOTTIME)
  * Frames: NV12 (Y plane width*height, then interleaved U,V rows) at 4096 + i*frame_size.
@@ -36,14 +36,15 @@ final class RingWriter {
   private byte[] src, src2;
 
   /** the road frame cut from a larger output of the camera (Split); rotation is in the lookup tables */
-  static RingWriter split(String path, Split sp) throws Exception {
-    RingWriter w = new RingWriter(path, sp.outW, sp.outH, sp.outW, sp.outH, 0, 0, sp.focal, false);
+  static RingWriter split(String path, Split sp, boolean picked) throws Exception {
+    RingWriter w = new RingWriter(path, sp.outW, sp.outH, sp.outW, sp.outH, 0, 0, sp.focal, false, picked);
     w.split = sp;
     return w;
   }
 
-  RingWriter(String path, int width, int height, int capW, int capH, int offX, int offY, float focal, boolean flip)
-      throws Exception {
+  /** picked: only the frames the model gets (Picker) are written; s20camerad then sends every one */
+  RingWriter(String path, int width, int height, int capW, int capH, int offX, int offY, float focal, boolean flip,
+             boolean picked) throws Exception {
     this.width = width; this.height = height; this.capW = capW; this.capH = capH;
     this.flip = flip;
     // rotated 180 degrees: the image also moves to the mirrored position in the frame
@@ -74,7 +75,7 @@ final class RingWriter {
     buf.putInt(16, frameSize);
     buf.putInt(20, SLOTS);
     buf.putFloat(32, focal);
-    buf.putInt(36, flip ? 1 : 0);
+    buf.putInt(36, (flip ? 1 : 0) | (picked ? 2 : 0));
     buf.putInt(0, MAGIC);
     f.setReadable(true, false);
   }

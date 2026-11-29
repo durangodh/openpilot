@@ -12,6 +12,7 @@ class Ring:
     assert magic == MAGIC and ver == 1, f"{path}: not an s20cam ring (magic {magic:#x} version {ver})"
     self.focal, flags = struct.unpack_from("<fI", self.mm, 32)
     self.flipped = bool(flags & 1)
+    self.picked = bool(flags & 2)  # the bridge already wrote only the 20 Hz frames the model gets
 
   def latest_id(self) -> int:
     return struct.unpack_from("<Q", self.mm, 24)[0] - 1  # -1: nothing yet

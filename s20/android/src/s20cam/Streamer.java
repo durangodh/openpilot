@@ -31,13 +31,15 @@ final class Streamer {
   private final CameraManager cm;
   private final List<Spec> specs;
   private final int fps;
+  private final int pickFps;  // >0: write only the frames on this rate's grid (Picker)
   private final boolean ctrlOff;  // CONTROL_MODE_OFF: some HALs only honour SENSOR_FRAME_DURATION with all 3A off
   private final boolean manualTemplate;  // TEMPLATE_MANUAL instead of TEMPLATE_RECORD
   private final Range<Integer> aeRange;  // also send this AE fps range with manual exposure (HAL may clamp to it)
   private final Handler handler;
   private final Executor executor;
 
-  Streamer(CameraManager cm, List<Spec> specs, int fps, boolean ctrlOff, boolean manualTemplate, Range<Integer> aeRange) {
+  Streamer(CameraManager cm, List<Spec> specs, int fps, int pickFps, boolean ctrlOff, boolean manualTemplate, Range<Integer> aeRange) {
+    this.pickFps = pickFps;
     this.ctrlOff = ctrlOff;
     this.manualTemplate = manualTemplate;
     this.aeRange = aeRange;
@@ -60,6 +62,7 @@ final class Streamer {
   private final class Cam {
     final Spec s; final Plan pl; final CameraCharacteristics ch; final RingWriter ring; final ImageReader reader;
     RingWriter ring2; ImageReader reader2;  // Spec.split: the road frame, written on its own thread
+    final Picker picker;  // null: every frame is written
     CameraCaptureSession session; CaptureRequest.Builder rb;
     Exposure ae;  // null: the camera's AE runs at an exact [fps, fps] range
     long t0 = System.nanoTime(), n0 = 0, m0 = 0;
@@ -67,17 +70,21 @@ final class Streamer {
 
     Cam(Spec s) throws Exception {
       this.s = s; this.pl = s.plan; this.ch = Cam.this.chars();
-      ring = new RingWriter(s.file, pl.outW, pl.outH, pl.capW, pl.capH, pl.offX, pl.offY, pl.focal, s.flip);
+      picker = pickFps > 0 ? new Picker(pickFps) : null;
+      ring = new RingWriter(s.file, pl.outW, pl.outH, pl.capW, pl.capH, pl.offX, pl.offY, pl.focal, s.flip, picker != null);
       reader = ImageReader.newInstance(pl.capW, pl.capH, ImageFormat.YUV_420_888, 4);
       reader.setOnImageAvailableListener(r -> {
         Image img = r.acquireLatestImage();
         if (img == null) return;
         int luma;
-        try { luma = ring.write(img); } finally { img.close(); }
+        try {
+          if (picker != null && !picker.take(img.getTimestamp())) return;
+          luma = ring.write(img);
+        } finally { img.close(); }
         if (ae != null && ae.update(luma)) repeat();
         long now = System.nanoTime();
         if (now - t0 > 5_000_000_000L) {
-          Log.i("camera " + pl.id + ": " + String.format("%.1f fps, luma %d", (ring.frames() - n0) * 1e9 / (now - t0), luma)
+          Log.i("camera " + pl.id + ": " + String.format("%.1f fps written" + (picker != null ? " (of 30, picked for the model)" : "") + ", luma %d", (ring.frames() - n0) * 1e9 / (now - t0), luma)
               + (ae != null ? ", " + ae : "")
               + String.format(", HAL frame %.1f ms exp %.2f ms", lastFrameDuration / 1e6, lastExposure / 1e6)
               + (ring2 != null ? String.format(", road frame %.1f fps", (ring2.frames() - m0) * 1e9 / (now - t0)) : ""));
@@ -85,14 +92,14 @@ final class Streamer {
         }
       }, handler);
       if (s.split != null) {
-        ring2 = RingWriter.split(s.splitFile, s.split);
+        ring2 = RingWriter.split(s.splitFile, s.split, picker != null);
         reader2 = ImageReader.newInstance(s.split.srcW, s.split.srcH, ImageFormat.YUV_420_888, 4);
         HandlerThread t2 = new HandlerThread("s20cam-road");
         t2.start();
         reader2.setOnImageAvailableListener(r -> {
           Image img = r.acquireLatestImage();
           if (img == null) return;
-          try { ring2.write(img); } finally { img.close(); }
+          try { if (picker == null || picker.take(img.getTimestamp())) ring2.write(img); } finally { img.close(); }
         }, new Handler(t2.getLooper()));
       }
     }

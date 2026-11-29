@@ -75,7 +75,8 @@ public final class Main {
         String[] r = o.get("aerange").split("-");
         aeRange = new android.util.Range<>(Integer.parseInt(r[0]), Integer.parseInt(r[1]));
       }
-      new Streamer(cm, specs, fps, o.getOrDefault("ctrl", "auto").equals("off"),
+      // pick=20 (default): only the frames the model gets are written (the S20 FE runs at 30); pick=0 writes all
+      new Streamer(cm, specs, fps, Integer.parseInt(o.getOrDefault("pick", "20")), o.getOrDefault("ctrl", "auto").equals("off"),
                    o.getOrDefault("tmpl", "record").equals("manual"), aeRange).start();
       Looper.loop();
     } else {
