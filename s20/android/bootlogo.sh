@@ -50,9 +50,20 @@ case "$1" in
       chroot $ROOTFS /usr/bin/env -i HOME=/root PATH=/usr/bin:/bin python3 /root/openpilot/s20/tools/jpeg_cut.py \
         /s20share/bootlogo/orig < $BK/$name.orig.img 2>&1 | tail -n 60
     fi
+    # partitions (names only) that could hold boot pictures
+    echo "---- partitions: $(ls /dev/block/by-name 2>/dev/null | tr '\n' ' ')"
+    # Android's own charger screen (off-mode charging): its pictures and how this boot started
+    echo "---- android charger: ro.bootmode=$(getprop ro.bootmode) ro.boot.mode=$(getprop ro.boot.mode) $(ls /system/bin/charger /vendor/bin/charger 2>/dev/null | tr '\n' ' ')"
+    mkdir -p $OUT/orig/charger
+    for d in /system/etc/res /system/system_ext/etc/res /product/etc/res /vendor/etc/res /odm/etc/res /res /system/core/res; do
+      for f in $(find $d -path '*charger*' -type f 2>/dev/null); do
+        echo "  $f ($(stat -c %s $f) bytes)"; cp -f $f $OUT/orig/charger/$(echo $f | tr '/' '_' | sed 's/^_//') 2>/dev/null
+      done
+    done
     # a copy of the pictures where the phone's gallery / file manager sees them
-    mkdir -p /sdcard/Download/s20bootlogo && rm -f /sdcard/Download/s20bootlogo/*.jpg
-    cp -f $OUT/orig/*.jpg /sdcard/Download/s20bootlogo/ 2>/dev/null && echo "pictures also in Download/s20bootlogo"
+    mkdir -p /sdcard/Download/s20bootlogo && rm -f /sdcard/Download/s20bootlogo/*
+    cp -f $OUT/orig/*.jpg $OUT/orig/*.png $OUT/orig/*.bmp $OUT/orig/charger/* /sdcard/Download/s20bootlogo/ 2>/dev/null
+    echo "pictures also in Download/s20bootlogo: $(ls /sdcard/Download/s20bootlogo 2>/dev/null | wc -l) files"
     echo "$name" > $OUT/partition
     chmod -R a+rX $OUT; chmod 600 $BK/$name.orig.img
     ;;
