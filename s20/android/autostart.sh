@@ -168,6 +168,9 @@ cmdloop() {
             dmesg 2>/dev/null | grep -E "init: .*(took [0-9]{3,}ms|took [0-9]+\.[0-9]+s|[Ww]ait|processing action \((early-fs|fs|post-fs|post-fs-data|zygote-start|late-fs|boot)\))|starting service '(surfaceflinger|bootanim|zygote|vold|apexd)'|[Mm]agisk" | head -n 60
             echo "---- filesystems (what mount_all spent its time on)"
             dmesg 2>/dev/null | grep -iE "fs_mgr|fsck|f2fs|e2fsck|EXT4-fs \(|quota|checkpoint|wait_for_file|Waiting for|timed out" | head -n 40
+            echo "---- vold / keys / fsck (logcat, seconds after boot)"
+            logcat -d -b main,system,crash -v monotonic 2>/dev/null | grep -iE "vold|keymaster|keymint|fsck|fs_mgr|f2fs|MetadataCrypt|KeyStorage|secure_element|qsee|Waiting for|timed out" | awk '$1+0 < 25' | head -n 60
+            echo "---- kernel log lines dropped (ratelimit)"; dmesg 2>/dev/null | grep -c "suppressed"
             echo "---- fstab (late)"; grep -vE "^#|^$" /vendor/etc/fstab.qcom 2>/dev/null | grep -iE "latemount|/data|sdcard|wait" | head -n 15
             echo "---- magisk (log)"; grep -iE "post-fs-data|late_start|module|timeout|blocking" /cache/magisk.log 2>/dev/null | head -n 20
             ls /data/adb/modules 2>/dev/null | tr '\n' ' '; echo; ls /data/adb/post-fs-data.d 2>/dev/null | tr '\n' ' '; echo
