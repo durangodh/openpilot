@@ -33,7 +33,8 @@ final class RingWriter {
   private final byte[] row, urow, vrow;
   private long frameId = 0;
   private Split split;  // set: the frame is cut and scaled from the image (road frame from the ultra-wide)
-  private byte[] src, src2;
+  private byte[] src;
+  private int[] ha, hb, ua, ub, va, vb;  // writeSplit: two horizontally scaled source rows per plane
 
   /** the road frame cut from a larger output of the camera (Split); rotation is in the lookup tables */
   static RingWriter split(String path, Split sp, boolean picked) throws Exception {
@@ -129,7 +130,10 @@ final class RingWriter {
     buf.putLong(24, id + 1);
   }
 
-  /** nearest-neighbour cut + scale (Split); an output row is computed once per source row and repeated */
+  /**
+   * bilinear cut + scale (Split): each source row is scaled horizontally once (into ha / hb, x256) and kept while the
+   * output rows between it and the next one are blended from the pair
+   */
   private int writeSplit(Image img) {
     Split m = split;
     long id = frameId++;
@@ -138,51 +142,70 @@ final class RingWriter {
     buf.putLong(meta, 0);  // writing
     int base = HEADER + slot * frameSize;
     Image.Plane[] p = img.getPlanes();
+    int cw = width / 2;
+    if (ha == null) { ha = new int[width]; hb = new int[width]; ua = new int[cw]; ub = new int[cw]; va = new int[cw]; vb = new int[cw]; }
+    // luma
     ByteBuffer ys = p[0].getBuffer();
     int yrs = p[0].getRowStride(), yps = p[0].getPixelStride();
-    int n = (m.x1 - m.x0) * yps + 1;
-    if (src == null || src.length < n) src = new byte[n];
-    int prev = -2;
+    int ra = -1, rb = -1;
     for (int y = 0; y < height; y++) {
-      int sy = m.ymap[y];
-      if (sy != prev) {
-        prev = sy;
-        if (sy < 0) Arrays.fill(row, 0, width, (byte) 16);
-        else {
-          int off = sy * yrs + m.x0 * yps;
-          ys.position(off); ys.get(src, 0, Math.min(n, ys.capacity() - off));
-          for (int x = 0; x < width; x++) { int ix = m.xmap[x]; row[x] = ix < 0 ? 16 : src[(ix - m.x0) * yps]; }
+      int sy = m.yi[y];
+      if (sy < 0) Arrays.fill(row, 0, width, (byte) 16);
+      else {
+        if (ra != sy) {
+          if (rb == sy) { int[] t = ha; ha = hb; hb = t; rb = ra; }
+          else hrow(ys, yrs, yps, sy, m.xi, m.xf, m.x0, m.x1, ha, 16);
+          ra = sy;
         }
+        if (rb != sy + 1) { hrow(ys, yrs, yps, sy + 1, m.xi, m.xf, m.x0, m.x1, hb, 16); rb = sy + 1; }
+        int f = m.yf[y], g = 256 - f;
+        for (int x = 0; x < width; x++) row[x] = (byte) ((ha[x] * g + hb[x] * f + 32768) >> 16);
       }
       put(base + y * width, row, width);
     }
+    // chroma: U and V planes, interleaved into NV12 rows
     ByteBuffer u = p[1].getBuffer(), v = p[2].getBuffer();
     int urs = p[1].getRowStride(), ups = p[1].getPixelStride(), vrs = p[2].getRowStride(), vps = p[2].getPixelStride();
-    int un = (m.cx1 - m.cx0) * ups + 1, vn = (m.cx1 - m.cx0) * vps + 1;
-    if (src.length < un) src = new byte[un];
-    if (src2 == null || src2.length < vn) src2 = new byte[vn];
-    int uvBase = base + width * height, cw = width / 2;
-    prev = -2;
+    int uvBase = base + width * height;
+    ra = -1; rb = -1;
     for (int y = 0; y < height / 2; y++) {
-      int sy = m.cymap[y];
-      if (sy != prev) {
-        prev = sy;
-        if (sy < 0) Arrays.fill(row, 0, width, (byte) 128);
-        else {
-          int uo = sy * urs + m.cx0 * ups, vo = sy * vrs + m.cx0 * vps;
-          u.position(uo); u.get(src, 0, Math.min(un, u.capacity() - uo));
-          v.position(vo); v.get(src2, 0, Math.min(vn, v.capacity() - vo));
-          for (int x = 0; x < cw; x++) {
-            int ix = m.cxmap[x];
-            row[2 * x] = ix < 0 ? (byte) 128 : src[(ix - m.cx0) * ups];
-            row[2 * x + 1] = ix < 0 ? (byte) 128 : src2[(ix - m.cx0) * vps];
-          }
+      int sy = m.cyi[y];
+      if (sy < 0) Arrays.fill(row, 0, width, (byte) 128);
+      else {
+        if (ra != sy) {
+          if (rb == sy) { int[] t = ua; ua = ub; ub = t; t = va; va = vb; vb = t; rb = ra; }
+          else { hrow(u, urs, ups, sy, m.cxi, m.cxf, m.cx0, m.cx1, ua, 128); hrow(v, vrs, vps, sy, m.cxi, m.cxf, m.cx0, m.cx1, va, 128); }
+          ra = sy;
+        }
+        if (rb != sy + 1) {
+          hrow(u, urs, ups, sy + 1, m.cxi, m.cxf, m.cx0, m.cx1, ub, 128);
+          hrow(v, vrs, vps, sy + 1, m.cxi, m.cxf, m.cx0, m.cx1, vb, 128);
+          rb = sy + 1;
+        }
+        int f = m.cyf[y], g = 256 - f;
+        for (int x = 0; x < cw; x++) {
+          row[2 * x] = (byte) ((ua[x] * g + ub[x] * f + 32768) >> 16);
+          row[2 * x + 1] = (byte) ((va[x] * g + vb[x] * f + 32768) >> 16);
         }
       }
       put(uvBase + y * width, row, width);
     }
     done(meta, id, img);
     return 0;
+  }
+
+  /** one source row scaled horizontally into out (values x256); columns outside the image get `black` */
+  private void hrow(ByteBuffer b, int rs, int ps, int sy, int[] xi, int[] xf, int lo, int hi, int[] out, int black) {
+    int n = (hi - lo) * ps + 1, off = sy * rs + lo * ps;
+    if (src == null || src.length < n) src = new byte[n];
+    b.position(off);
+    b.get(src, 0, Math.min(n, b.capacity() - off));
+    for (int x = 0; x < out.length; x++) {
+      int i = xi[x];
+      if (i < 0) { out[x] = black << 8; continue; }
+      int j = (i - lo) * ps, f = xf[x];
+      out[x] = (src[j] & 0xff) * (256 - f) + (src[j + ps] & 0xff) * f;
+    }
   }
 
   // reverse a row in units of `unit` bytes (1 for Y, 2 for UV pairs)
