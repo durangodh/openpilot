@@ -149,6 +149,11 @@ ACC/VIS/E2E, LIMIT/CAM/구간/BUMP), 왼쪽 위 카메라·구간 표지판 / �
 시계, 오른쪽 아래 내비 패널(안내문, 회전 그림 + 거리, 도착 예정·남은 거리, 도로명 / 안전 안내), 상자 없는 경고 문구.
 TPMS 는 `s20tpmsd` 가 CAN 의 TPMS11(0x593)에서 읽음 (psi, 31 미만 빨강). 없는 데이터: 주행모드(→ 주행 성향), 지도 그림, NOO, B-CAN 깜빡이, 학습 문구.
 
+### 설정 기억 (params_keys.h)
+내비·허드 설정(params_extra, EonClusterHud*)은 `openpilot/common/params_keys.h` 에 PERSISTENT 키로 등록돼 있어야 함:
+manager 의 clear_all 이 시작·온로드/오프로드 전환마다 키에 없는 파일을 지움(재부팅하면 기본값으로 돌아가던 원인).
+새 설정을 넣으면 여기에도 추가. tests: `s20/tests/test_params_keys.py`.
+
 ### S20 허드 연동 (g_blinker remote HUD, 설정 → 내비 → "S20 허드 연동", 기본 꺼짐)
 `s20/hud/remote_hud.py`: 이온이 S9 에 보내던 것과 같은 텔레메트리 v6 (UDP 7210 JSON 10 Hz, 앱이 "HUD1" 로 답하면 그
 주소로 유니캐스트, HUDNAV1 = 허드 앱의 내비 버튼 → S20NaviApp) 와 그림 서버 TCP 7211 (MAP1/TBT1/TBT2/TBT3/XRD1/LANE/SIG1).
