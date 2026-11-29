@@ -134,7 +134,9 @@ powerloop() {
     if [ $drive = 1 ]; then off_since=0; elif [ $off_since = 0 ]; then off_since=$now; fi
     on=$drive
     [ $drive = 0 ] && [ $fast = 1 ] && [ $((now - off_since)) -lt 30 ] && on=1
-    cam=$on
+    # the camera starts only for driving (demo, preview); the 30 s after driving only keeps a running camera on
+    cam=$drive
+    [ $on = 1 ] && alive camloop && cam=1
     [ -f $SHARE/preview ] && [ $((now - $(stat -c %Y $SHARE/preview))) -lt 15 ] && cam=1  # the app touches it while previewing
     if [ $cam = 1 ] && ! alive camloop; then
       setsid sh $SELF camloop > /dev/null 2>&1 & echo $! > $RUN/camloop.pid

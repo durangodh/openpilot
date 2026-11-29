@@ -165,9 +165,11 @@ final class OverlayView extends View {
     JSONObject nj = net;
     String ssid = nj.optString("ssid");
     int rssi = nj.optInt("rssi");
-    String nv = !nj.optBoolean("wifi") ? "꺼짐" : ssid.isEmpty() ? "연결 안됨" : (ssid.length() > 8 ? ssid.substring(0, 8) + "…" : ssid);
+    // the address to reach the phone (APM / SSH), not the Wi-Fi name: Wi-Fi IP, else the hotspot's
+    String ipAddr = nj.optString("ip").isEmpty() ? nj.optString("hotspot_ip") : nj.optString("ip");
+    String nv = !nj.optBoolean("wifi") && ipAddr.isEmpty() ? "꺼짐" : ipAddr.isEmpty() ? "연결 안됨" : ipAddr;
     int nc = !nj.optBoolean("wifi") ? GREY : ssid.isEmpty() ? ORANGE : rssi > -75 ? GOOD : WARN;
-    card(c, pad, y, sw - pad, y + ch, "네트워크", nv, nc);
+    card(c, pad, y, sw - pad, y + ch, "네트워크", nv, nc, Math.min(64, ch * 0.45f) + 18);
     if (nj.optBoolean("wifi") && !ssid.isEmpty()) {  // the phone's Wi-Fi icon at the right of the card
       float is = Math.min(64, ch * 0.45f), ix = sw - pad - 18 - is, iy = y + ch * 0.80f - is * 0.85f;
       Drawable wi = WifiIcon.get(getContext(), WifiIcon.level(rssi), WifiIcon.band(nj.optInt("freq")));
@@ -263,12 +265,20 @@ final class OverlayView extends View {
   }
 
   private void card(Canvas c, float l, float t, float r, float b, String title, String value, int color) {
+    card(c, l, t, r, b, title, value, color, 0);
+  }
+
+  /** reserve: room kept free at the right of the value (e.g. for an icon); the value text shrinks to fit */
+  private void card(Canvas c, float l, float t, float r, float b, String title, String value, int color, float reserve) {
     box.setStyle(Paint.Style.FILL); box.setColor(PANEL);
     c.drawRoundRect(new RectF(l, t, r, b), 20, 20, box);
     box.setColor(color); c.drawRoundRect(new RectF(l, t, l + 14, b), 7, 7, box);
     text.setTextAlign(Paint.Align.LEFT);
     text.setTextSize(30); text.setColor(GREY); c.drawText(title, l + 40, t + (b - t) * 0.42f, text);
-    text.setTextSize(38); text.setColor(Color.WHITE); c.drawText(value, l + 40, t + (b - t) * 0.78f, text);
+    text.setTextSize(38); text.setColor(Color.WHITE);
+    float room = r - l - 60 - reserve, w = text.measureText(value);
+    if (w > room && room > 0) text.setTextSize(Math.max(22, 38 * room / w));
+    c.drawText(value, l + 40, t + (b - t) * 0.78f, text);
   }
 
   /** draws word-wrapped text (c == null: only measures); returns the height used */
