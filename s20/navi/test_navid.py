@@ -24,12 +24,40 @@ def ws_send(s, obj):
   s.sendall(hdr + mask + masked)
 
 
+def ws_send_bin(s, data):
+  mask = os.urandom(4)
+  masked = bytes(b ^ mask[i % 4] for i, b in enumerate(data))
+  n = len(data)
+  hdr = struct.pack("!BB", 0x82, 0x80 | n) if n < 126 else struct.pack("!BBH", 0x82, 0x80 | 126, n)
+  s.sendall(hdr + mask + masked)
+
+
+def cnv2(mtype, fmt, body, w=760, h=720):
+  return navid.BINARY_HEADER.pack(b"CNV2", navid.PROTOCOL_VERSION, mtype, fmt, 0, navid.BINARY_HEADER.size, 0, 1, 0,
+                                  len(body), w, h) + body
+
+
+def wait_file(path, cond=lambda d: True, timeout=3):
+  end = time.monotonic() + timeout
+  while time.monotonic() < end:
+    try:
+      d = open(path, "rb").read()
+      if cond(d):
+        return d
+    except OSError:
+      pass
+    time.sleep(0.05)
+  return None
+
+
 class TestNavid(unittest.TestCase):
   def setUp(self):
     self.tmp = tempfile.TemporaryDirectory()
     params_extra._dir = self.tmp.name
     navid.STATE_FILE = os.path.join(self.tmp.name, "route.json")
     navid.GUIDE_FILE = os.path.join(self.tmp.name, "guide.json")
+    navid.MAP_FILE = os.path.join(self.tmp.name, "map.jpg")
+    navid.OVERLAY_FILES = {k: os.path.join(self.tmp.name, os.path.basename(v)) for k, v in navid.OVERLAY_FILES.items()}
     self.state = navid.NaviState()
     self.server = socket.socket(); self.server.bind(("127.0.0.1", 0)); self.server.listen(4)
     self.port = self.server.getsockname()[1]
@@ -93,6 +121,41 @@ class TestNavid(unittest.TestCase):
     g = self.wait_guide(lambda g: "route" in g)
     self.assertNotIn("polyline", g["route"])
     self.assertEqual(len(json.load(open(navid.STATE_FILE))["route"]["polyline"]), 50)
+
+
+  def test_manifest_pictures_only_with_hud(self):
+    off = {x["name"] for x in navid.manifest("s", 1)["streams"] if x["enabled"] and x["kind"] != "json"}
+    self.assertFalse(off & ({"map_main"} | set(navid.OVERLAY_FILES)))
+    params_extra.put_int("S20Hud", 1)
+    on = {x["name"]: x for x in navid.manifest("s", 1, navid.hud_pictures())["streams"] if x["enabled"]}
+    self.assertIn("map_main", on)
+    self.assertEqual(on["map_main"]["params"]["codec"], "jpeg")
+    self.assertIn("tbt_current_full", on)
+
+  def test_map_and_turn_pictures(self):
+    jpeg = b"\xff\xd8" + b"map" * 10 + b"\xff\xd9"
+    png = b"\x89PNG\r\n\x1a\n" + b"turn" * 10
+    st = ws_connect(self.port, "/api/navi/ws/v2/render/naver/map_main")
+    ws_send_bin(st, cnv2(1, 2, jpeg))
+    time.sleep(0.3)
+    self.assertFalse(os.path.exists(navid.MAP_FILE))  # S20Hud off: nothing written
+    params_extra.put_int("S20Hud", 1)
+    ws_send_bin(st, cnv2(1, 2, jpeg))
+    self.assertEqual(wait_file(navid.MAP_FILE), jpeg)
+    ov = ws_connect(self.port, "/api/navi/ws/v2/image/naver/tbt_current_full")
+    ws_send(ov, {"type": "item_update", "name": "tbt_current_full", "value": {"data": base64.b64encode(png).decode()}})
+    target = navid.OVERLAY_FILES["tbt_current_full"]
+    self.assertEqual(wait_file(target), png)
+    ws_send_bin(ov, cnv2(4, 0, b"", 0, 0))  # cleared by the app
+    end = time.monotonic() + 3
+    while os.path.exists(target) and time.monotonic() < end:
+      time.sleep(0.05)
+    self.assertFalse(os.path.exists(target))
+
+  def test_bad_frames_ignored(self):
+    self.assertIsNone(navid.binary_payload(cnv2(1, 2, b"abc")[:-1]))  # length mismatch
+    self.assertIsNone(navid.binary_payload(cnv2(4, 0, b"x")))  # clear with a body
+    self.assertEqual(navid.binary_payload(b"\xff\xd8raw")[3], b"\xff\xd8raw")
 
 
 class TestDiscovery(unittest.TestCase):

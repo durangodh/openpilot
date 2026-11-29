@@ -54,3 +54,13 @@ def put_int(key: str, value: int, d: str | None = None) -> None:
 
 def values(d: str | None = None) -> dict:
   return {k: get_int(k, d) for k in DEFAULTS}
+
+
+def get_raw_int(key: str, default: int, lo: int, hi: int, d: str | None = None) -> int:
+  """any plain param file (e.g. the HUD's EonClusterHud* settings), clamped; default when missing"""
+  try:
+    with open(os.path.join(d or params_dir(), key)) as f:
+      v = int(float(f.read().strip()))
+  except (OSError, ValueError):
+    v = default
+  return max(lo, min(hi, v))

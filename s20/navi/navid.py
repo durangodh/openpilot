@@ -34,6 +34,59 @@ WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 PROTOCOL_VERSION = 2
 STATE_WRITE_INTERVAL_S = 0.20
 SOURCES = {1: "tmap", 2: "naver", 3: "kakao"}
+# pictures for the S20 HUD (s20/hud/remote_hud.py forwards these files unchanged), only subscribed with S20Hud on
+MAP_FILE = os.path.join(SHM, "carrot_navi_map.jpg")
+OVERLAY_FILES = {
+  "tbt_current_compact": os.path.join(SHM, "carrot_navi_tbt_current_compact.png"),
+  "tbt_current_full": os.path.join(SHM, "carrot_navi_tbt_current_full.png"),
+  "crossroad_expanded": os.path.join(SHM, "carrot_navi_crossroad.png"),
+  "tbt_next": os.path.join(SHM, "carrot_navi_tbt_next.png"),
+  "lane_bottom": os.path.join(SHM, "carrot_navi_lane_bottom.png"),
+  "traffic_signal": os.path.join(SHM, "carrot_navi_traffic_signal.png"),
+}
+BINARY_HEADER = struct.Struct(">4sBBBBIIQQIHH")
+MAX_MAP_FRAME_BYTES, MAX_LANE_FRAME_BYTES = 2 * 1024 * 1024, 512 * 1024
+MAP_RENDER_WIDTH, MAP_RENDER_HEIGHT, MAP_WRITE_GATE_RATIO = 760, 720, 0.7
+
+
+def hud_pictures() -> bool:
+  return params_extra.get_int("S20Hud") == 1
+
+
+def map_fps() -> int:
+  return params_extra.get_raw_int("EonClusterHudMapFps", 3, 2, 5)
+
+
+def binary_payload(packet: bytes):
+  """(message type, format, sequence, image) of a CNV2 frame (or a raw image), None when invalid"""
+  if len(packet) >= BINARY_HEADER.size and packet[:4] == b"CNV2":
+    try:
+      (_m, ver, mtype, fmt, _fl, _h, _r, seq, _ts, plen, w, h) = BINARY_HEADER.unpack_from(packet)
+    except struct.error:
+      return None
+    body = packet[BINARY_HEADER.size:]
+    if ver != PROTOCOL_VERSION or plen != len(body):
+      return None
+    if mtype == 4:
+      return (mtype, fmt, seq, b"") if not body and w == 0 and h == 0 else None
+    return (mtype, fmt, seq, body) if mtype == 1 else None
+  return 1, 0, -1, packet
+
+
+def write_atomic(path, data):
+  try:
+    with open(path + ".tmp", "wb") as f:
+      f.write(data)
+    os.replace(path + ".tmp", path)
+  except OSError:
+    pass
+
+
+def remove(path):
+  try:
+    os.unlink(path)
+  except OSError:
+    pass
 
 
 def accept_json_envelope(message, name, session_id, revision, sequences, legacy_sequences):
@@ -67,13 +120,21 @@ def accept_json_envelope(message, name, session_id, revision, sequences, legacy_
   return True
 
 
-def manifest(session_id, revision):
+def manifest(session_id, revision, pictures=False):
   streams, handle = [], 1
   for kind, names in (("json", JSON_NAMES), ("image", IMAGE_NAMES), ("render", RENDER_NAMES)):
     for name in names:
-      params = {"delivery_mode": "on_change_with_heartbeat", "interval_ms": 500, "stale_timeout_ms": 30000} if kind == "json" else {}
+      if kind == "json":
+        enabled, params = name in ENABLED, {"delivery_mode": "on_change_with_heartbeat", "interval_ms": 500, "stale_timeout_ms": 30000}
+      elif kind == "image":
+        enabled, params = pictures and name in OVERLAY_FILES, {"format": "png", "max_fps": 2}
+      else:  # the map for the S20 HUD, as g_blinker asked for it
+        enabled, params = pictures and name == "map_main", {
+          "composition": "map_route_vehicle", "width": MAP_RENDER_WIDTH, "height": MAP_RENDER_HEIGHT, "dpi": 160,
+          "fps": map_fps(), "codec": "jpeg", "jpeg_quality": 65, "camera_mode": "app_sync", "map_theme": "auto",
+          "stale_timeout_ms": 3000}
       streams.append({"kind": kind, "name": name, "schema_version": 1, "stream_handle": handle,
-                      "enabled": kind == "json" and name in ENABLED, "params": params})
+                      "enabled": enabled, "params": params})
       handle += 1
   return {"type": "subscription_manifest", "protocol_version": PROTOCOL_VERSION, "session_id": session_id,
           "revision": revision, "metrics_enabled": False, "streams": streams}
@@ -88,6 +149,7 @@ class NaviState:
     self.control_conn, self.control_send_lock = None, threading.Lock()
     self.session_id, self.manifest_revision, self.json_sequences = uuid.uuid4().hex, 1, {}
     self.active_source = None
+    self.last_map_write, self.map_digest, self.overlay_digests = 0.0, None, {}
     if write:
       threading.Thread(target=self._writer_loop, daemon=True).start()
 
@@ -107,6 +169,8 @@ class NaviState:
         self.active_source = want
         self.values.clear(); self.updated_at.clear()
         self.dirty = True; self.cond.notify()
+        for p in [MAP_FILE, *OVERLAY_FILES.values()]:
+          remove(p)
     return source == want
 
   def update(self, source, name, value, envelope=None, legacy_sequences=None):
@@ -164,6 +228,57 @@ class NaviState:
       if isinstance(route, dict) and ("polyline" in route or "polyline_near" in route):
         out = dict(out, route={k: v for k, v in route.items() if k not in ("polyline", "polyline_near")})
       self._write_json(GUIDE_FILE, out)
+
+  def update_map(self, source, payload):
+    if not hud_pictures() or not self.accepts(source) or not payload or len(payload) > MAX_MAP_FRAME_BYTES:
+      return
+    parsed = binary_payload(payload)
+    if parsed is None:
+      return
+    mtype, fmt, _seq, body = parsed
+    if mtype == 4:  # the app cleared its map (route ended)
+      remove(MAP_FILE)
+      return
+    if fmt not in (0, 2):
+      return
+    a, b = body.find(b"\xff\xd8"), body.rfind(b"\xff\xd9")
+    if a < 0 or b < a:
+      return
+    image, now = body[a:b + 2], time.monotonic()
+    if now < self.last_map_write + MAP_WRITE_GATE_RATIO / map_fps():
+      return
+    digest = hashlib.sha1(image).digest()
+    if digest == self.map_digest and os.path.exists(MAP_FILE):
+      return  # the app re-sends a still map; remote_hud has its own keepalive
+    with self.lock:
+      if source != self.active_source:
+        return
+    write_atomic(MAP_FILE, image)
+    self.last_map_write, self.map_digest = now, digest
+
+  def update_overlay(self, source, name, payload):
+    target = OVERLAY_FILES.get(name)
+    if not hud_pictures() or target is None or not self.accepts(source) or not payload or len(payload) > MAX_LANE_FRAME_BYTES:
+      return
+    parsed = binary_payload(payload)
+    if parsed is None:
+      return
+    mtype, _fmt, _seq, body = parsed
+    if mtype == 4:
+      remove(target)
+      return
+    p, j = body.find(b"\x89PNG\r\n\x1a\n"), body.find(b"\xff\xd8")
+    if p >= 0:
+      image = body[p:]
+    elif j >= 0 and body.rfind(b"\xff\xd9") >= j:
+      image = body[j:body.rfind(b"\xff\xd9") + 2]
+    else:
+      return
+    digest = hashlib.sha1(image).digest()
+    if self.overlay_digests.get(name) == digest and os.path.exists(target):
+      return
+    write_atomic(target, image)
+    self.overlay_digests[name] = digest
 
   def control_connected(self, conn):
     with self.lock:
@@ -250,6 +365,7 @@ def client_loop(conn, state: NaviState):
   path = websocket_handshake(conn)
   source, is_control = source_of(path), "/control/" in path
   stream_name = None if is_control else path.rstrip("/").split("/")[-1]
+  picture_socket = not is_control and ("/image/" in path or "/render/" in path)
   if is_control:
     state.control_connected(conn)
   legacy = {}
@@ -264,7 +380,13 @@ def client_loop(conn, state: NaviState):
         with state.control_send_lock:
           send_frame(conn, payload, 10)
         continue
-      if opcode != 1:  # binary (map pictures): not used on the S20
+      if opcode == 2:  # pictures (S20 HUD only): named overlay sockets first, other NAVER / Kakao binaries are maps
+        if not is_control and stream_name in OVERLAY_FILES:
+          state.update_overlay(source, stream_name, payload)
+        elif not is_control and (stream_name == "map_main" or source in ("naver", "kakao")):
+          state.update_map(source, payload)
+        continue
+      if opcode != 1:
         continue
       try:
         message = json.loads(payload.decode("utf-8"))
@@ -276,9 +398,26 @@ def client_loop(conn, state: NaviState):
       if is_control and kind in ("requirements_query", "catalog_query"):
         with state.lock:
           sid, rev = state.session_id, state.manifest_revision
-        state.send_control(manifest(sid, rev))
+        state.send_control(manifest(sid, rev, hud_pictures()))
       elif not is_control and kind == "item_update":
         name = message.get("name", stream_name)
+        value = message.get("value") if message.get("present", True) else None
+        if picture_socket and (name == "map_main" or name in OVERLAY_FILES):
+          if name == "map_main" and value is None:
+            remove(MAP_FILE)
+          elif value is None:
+            remove(OVERLAY_FILES[name])
+          else:
+            enc = value.get("data") if isinstance(value, dict) else value
+            if isinstance(enc, str):
+              if enc.startswith("data:") and "," in enc:
+                enc = enc.split(",", 1)[1]
+              try:
+                img = base64.b64decode(enc)
+              except ValueError:
+                continue
+              state.update_map(source, img) if name == "map_main" else state.update_overlay(source, name, img)
+          continue
         if name in JSON_NAMES:
           state.update(source, name, message.get("value") if message.get("present", True) else None, message, legacy)
   finally:
