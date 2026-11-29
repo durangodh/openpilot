@@ -188,6 +188,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"MapTurnSpeedFactor", {PERSISTENT, INT, "90"}},
     {"AutoCurveSpeedLowerLimit", {PERSISTENT, INT, "30"}},
     {"AutoCurveSpeedDecelRate", {PERSISTENT, INT, "0"}},
+    {"LatOffsetCm", {PERSISTENT, INT, "0"}},
     {"BtRemoteDevice", {PERSISTENT, STRING}},
     {"BtRemoteMapping", {PERSISTENT, STRING}},
     {"BtRemoteStatus", {PERSISTENT, STRING}},

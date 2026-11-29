@@ -323,6 +323,9 @@ final class SettingsView extends FrameLayout {
 
   /** g_blinker lane changes: lane change assist, NOO, the Bluetooth remote and the DH B-CAN ESP32 blinker (s20/glb) */
   private void lanes() {
+    section("차로 안 위치");
+    extraStepper("LatOffsetCm", "좌우 오프셋", "차로 안에서 달리는 위치 (+ 왼쪽, - 오른쪽, 드래곤파일럿과 같은 방식). 폰이 앞유리 가운데가 "
+        + "아니게 달려 차가 한쪽으로 치우치면 그 반대로 맞추세요. ±5 cm 부터 조금씩. 1초 안에 반영.", 1, " cm", -15, 15);
     section("차로변경");
     extraToggle("LaneChangeEnabled", "차로변경 보조", "깜빡이와 핸들 입력으로 차로변경을 돕습니다 (g_blinker 방식, 끄면 콤마 기본). "
         + "리모컨·NOO 차로변경도 이 설정이 켜져 있어야 합니다. 주변은 운전자가 확인하세요.");

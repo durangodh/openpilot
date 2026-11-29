@@ -51,7 +51,8 @@ BIG_MODEL_TIMEOUT = 60
 
 
 def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.ModelDataV2.Action,
-                          lat_action_t: float, long_action_t: float, v_ego: float) -> log.ModelDataV2.Action:
+                          lat_action_t: float, long_action_t: float, v_ego: float,
+                          lat_offset_cm: int = 0) -> log.ModelDataV2.Action:
   if 'action' not in model_output:
     plan = model_output['plan'][0]
     desired_accel = get_accel_from_plan(plan[:,Plan.VELOCITY][:,0],
@@ -66,6 +67,9 @@ def get_action_from_model(model_output: dict[str, np.ndarray], prev_action: log.
   else:
     desired_accel = model_output['action'][0,1]
     desired_curvature = model_output['action'][0,0] / (max(2.5, v_ego))**2
+  if lat_offset_cm:  # s20: dragonpilot's position offset (+ left), before smoothing so it does not build up
+    from s20.controls.lat_offset import curvature_bias
+    desired_curvature += curvature_bias(lat_offset_cm)
   stop = should_stop(v_ego, desired_accel)
   desired_accel = smooth_value(desired_accel, prev_action.desiredAcceleration, LONG_SMOOTH_SECONDS)
   if v_ego > MIN_LAT_CONTROL_SPEED:
@@ -348,6 +352,8 @@ def main(demo=False):
   # s20: g_blinker's DesireHelper (lane change assist, remote / NOO lane changes, NOO turns) when turned on
   from s20.glb.modeld_hook import S20DesireHelper
   DH = S20DesireHelper(DesireHelper)
+  from s20.controls.lat_offset import LatOffset
+  lat_offset = LatOffset()  # s20: LatOffsetCm (dragonpilot dp_lat_offset_cm)
 
   while True:
     # Keep receiving frames until we are at least 1 frame ahead of previous extra frame
@@ -453,7 +459,7 @@ def main(demo=False):
 
       if not sm['carControl'].latActive:
         prev_action.desiredCurvature = sm['controlsState'].curvature
-      action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego)
+      action = get_action_from_model(model_output, prev_action, lat_action_t, long_action_t, v_ego, lat_offset.get())
       prev_action = action
       fill_model_msg(modelv2_send, model_output, action,
                      publish_state, meta_main.frame_id, meta_extra.frame_id, frame_id,

@@ -142,6 +142,9 @@
   openpilot 은 chroot 의 tmux 세션 `comma` 에서 돌아서 (EON 처럼) **APM 의 tmux log** = `tmux capture-pane` 에 빌드·실행 출력이
   보임. SSH 로 직접 보기: `tmux a -t comma`. tmux 가 없으면 설치를 시도하고, 안 되면 예전처럼 tmux 없이 실행
   설정 → 장치 → **전체 재빌드**: 다음 시작 때 `scons -c` 후 처음부터 빌드 (`/root/.s20_clean_build`, autostart "rebuild")
+- **좌우 오프셋** (설정 → 차로 → 차로 안 위치, `LatOffsetCm` -15~15 cm, + 왼쪽, 기본 0): 드래곤파일럿 dp_lat_offset_cm 과 같은
+  곡률 보정 2×오프셋/900 (30 m 앞에서 그 거리만큼) 을 modeld 의 모델 곡률에 더함 (`s20/controls/lat_offset.py`). 폰이 가운데가
+  아니게 달려 차가 치우칠 때. 드래곤파일럿은 평활화·정차 유지 뒤에 더해 정차 중 쌓이는데, 여기선 그 전에 더함
 - **통합 테스트 (판다·차 없이, 실제 프로세스 코드)**: `s20/tests/test_mad_card.py` (card + DH 인터페이스 + opendbc 패치: 안전 플래그,
   레이더 SCC11 메인, SET/RES/취소, s20Mad, 버스 1 HUD 프레임), `test_mad_selfdrived.py` (selfdrived 인게이지 규칙),
   `test_mad_controlsd.py` (longActive 는 SET/RES 뒤에만). msgq 빌드가 있어야 돌고, 없으면 건너뜀. PC 에서:
