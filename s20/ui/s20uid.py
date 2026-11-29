@@ -73,6 +73,37 @@ def offroad_info(params: Params) -> dict:
 NAVI_DIR = os.getenv("S20_NAVI_DIR", "/dev/shm")
 
 
+def route_summary(root: dict):
+  """The bottom-right navi panel of g_blinker's EON screen: instruction, turn, distance, ETA, road / safety text."""
+  times = root.get("stream_updated_at_ms") or {}
+  g = root.get("guidance_current") if isinstance(root.get("guidance_current"), dict) else {}
+  r = root.get("route") if isinstance(root.get("route"), dict) else {}
+  v = root.get("vehicle") if isinstance(root.get("vehicle"), dict) else {}
+  sp = root.get("speed") if isinstance(root.get("speed"), dict) else {}
+  if not g or time.time() - float(times.get("guidance_current", 0)) / 1000 > 35:
+    return None
+  def num(d, k):
+    try:
+      return float(d.get(k))
+    except (TypeError, ValueError):
+      return -1.0
+  return {"title": g.get("main_text") or g.get("road_name") or "경로 안내", "turn_type": int(num(g, "turn_type")),
+          "turn_text": g.get("main_text") or "", "dist": num(g, "distance_m"), "remain_time": num(r, "remain_time_sec"),
+          "remain_dist": num(r, "remain_distance_m"), "road": sp.get("sdi_description") or v.get("road_name") or "",
+          "sdi": bool(sp.get("sdi_description"))}
+
+
+def lead_box(T, lead, path, z_off):
+  """g_blinker lead frame: projected points 1.2 m left / right of the lead at the path height."""
+  idx = int(np.searchsorted(path[:, 0], lead.dRel).clip(0, len(path) - 1))
+  z = path[idx, 2] + z_off
+  p = project(T, np.array([[lead.dRel, -lead.yRel - 1.2, z], [lead.dRel, -lead.yRel + 1.2, z]]))
+  if len(p) < 2:
+    return None
+  return {"xl": int(min(p[0, 0], p[1, 0])), "xr": int(max(p[0, 0], p[1, 0])), "y": int((p[0, 1] + p[1, 1]) / 2),
+          "d": round(lead.dRel, 1), "v": round(lead.vRel, 1), "radar": bool(lead.radar)}
+
+
 def navi_status() -> dict:
   """The phone nav app link (s20navid guide file) and what the speed control acts on (planner_hook ctrl file)."""
   out = {"conn": False, "source": "", "road_limit": 0, "cam": None}
@@ -82,6 +113,7 @@ def navi_status() -> dict:
       with open(g) as f:
         root = json.load(f)
       out["conn"], out["source"] = True, root.get("source") or ""
+      out["route"] = route_summary(root)
   except (OSError, ValueError):
     pass
   try:
@@ -98,7 +130,8 @@ def navi_status() -> dict:
 
 def main():
   sm = messaging.SubMaster(["modelV2", "carState", "selfdriveState", "radarState", "extrinsicsCalibration", "deviceState",
-                            "narrowRoadCameraState", "pandaStates", "carParams"], ignore_alive=True)
+                            "narrowRoadCameraState", "pandaStates", "carParams", "longitudinalPlan", "liveTorqueParameters",
+                            "liveParameters"], ignore_alive=True)
   params = Params()
   info, t_info, phone_temp = {}, 0.0, (0.0, 0.0)
   settings, settings_vals, t_settings, seen_cmd = SettingsBridge(params, os.path.join(SHARE, "cmd")), {}, 0.0, None
@@ -150,6 +183,22 @@ def main():
                         "car": cp.carFingerprint if sm.seen["carParams"] else "",
                         "calib_perc": calib.calPerc if sm.seen["extrinsicsCalibration"] else 0,
                         "calib_rpy": [round(float(np.degrees(x)), 1) for x in calib.rpyCalib] if len(calib.rpyCalib) == 3 else []}}
+    lp, lt, lpar = sm["longitudinalPlan"], sm["liveTorqueParameters"], sm["liveParameters"]
+    flags = int(cp.flags) if sm.seen["carParams"] else 0
+    out["hud"] = {
+      # g_blinker EON screen (selfdrive/ui/qt/onroad.cc): path colour, plan source, gear, blind spots, device row, top line
+      "accel": float(lp.accels[0]) if sm.seen["longitudinalPlan"] and len(lp.accels) else 0.0,
+      "plan_src": str(lp.longitudinalPlanSource) if sm.seen["longitudinalPlan"] else "",
+      "gear": str(cs.gearShifter), "bsm": [bool(cs.leftBlindspot), bool(cs.rightBlindspot)],
+      "brake": bool(cs.brakePressed), "gas": bool(cs.gasPressed),
+      "cpu_use": round(float(np.mean(ds.cpuUsagePercent))) if len(ds.cpuUsagePercent) else 0,
+      "alert_size": str(ss.alertSize), "personality": ss.personality.raw,
+      "lt": [round(lt.latAccelFactorFiltered, 2), round(lt.frictionCoefficientFiltered, 3)] if sm.seen["liveTorqueParameters"] else None,
+      "sr": [round(cp.steerRatio, 2), round(lpar.steerRatio, 2) if sm.seen["liveParameters"] else 0.0] if sm.seen["carParams"] else None,
+      "scc_bus": (2 if flags & 8 else 0) if sm.seen["carParams"] and cp.brand == "hyundai" else -1,  # HyundaiFlags.CAMERA_SCC
+      "long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
+      "lead1": None, "lead2": None, "vision_d": 0.0, "path_l": [], "path_r": [],
+    }
     if sm.seen["modelV2"] and len(m.position.x):
       path = np.array([m.position.x, m.position.y, m.position.z]).T
       max_x = float(np.clip(path[-1, 0], MIN_DIST, MAX_DIST))
@@ -157,6 +206,15 @@ def main():
       if lead is not None and lead.status:
         max_x = float(np.clip(lead.dRel * 2.0 - min(lead.dRel * 0.7, 10.0), 0.0, max_x))
       out["path"] = line_polygon(T, path, 0.9, z_off, max_x)
+      # g_blinker draws the path as two bands (0-45 % and 55-100 % of its width) with a gap in the middle
+      for key, side in (("path_l", -1), ("path_r", 1)):
+        out["hud"][key] = line_polygon(T, path + np.array([0, side * 0.495, 0]), 0.405, z_off, max_x)
+      if sm.seen["radarState"]:
+        for key, ld in (("lead1", rs.leadOne), ("lead2", rs.leadTwo)):
+          if ld.status:
+            out["hud"][key] = lead_box(T, ld, path, z_off)
+      if len(m.leadsV3) and m.leadsV3[0].prob > 0.5 and len(m.leadsV3[0].x):
+        out["hud"]["vision_d"] = round(float(m.leadsV3[0].x[0]), 1)
       for i, ll in enumerate(m.laneLines):
         prob = float(m.laneLineProbs[i]) if i < len(m.laneLineProbs) else 0.0
         out["lanes"].append({"p": round(prob, 2), "poly": line_polygon(T, np.array([ll.x, ll.y, ll.z]).T, 0.025 * prob + 0.01, 0, MAX_DIST)})
