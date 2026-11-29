@@ -48,7 +48,19 @@ rotate() {  # rotate <file>: keep one old copy above 2 MB
   [ -f "$1" ] && [ "$(stat -c %s "$1" 2>/dev/null || echo 0)" -gt 2000000 ] && mv -f "$1" "$1.1"
 }
 
-alive() { [ -f "$RUN/$1.pid" ] && kill -0 "$(cat $RUN/$1.pid)" 2>/dev/null; }
+# a loop is alive when its pid file names a running "autostart.sh <name>" process. Checking the command line matters:
+# pid files stay on /data across a reboot and the number may belong to another process by then (that once left the
+# app-request loop not started, so every button and APM's reboot waited forever)
+alive() {
+  _p=$(cat "$RUN/$1.pid" 2>/dev/null)
+  [ -n "$_p" ] && kill -0 "$_p" 2>/dev/null && tr '\0' ' ' < /proc/$_p/cmdline 2>/dev/null | grep -q "autostart.sh $1"
+}
+
+# first run after a phone boot: every pid file is from the previous boot
+BOOT=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
+if [ -n "$BOOT" ] && [ "$(cat $RUN/pids.boot 2>/dev/null)" != "$BOOT" ]; then
+  rm -f $RUN/*.pid; echo "$BOOT" > $RUN/pids.boot
+fi
 
 mode() { cat $MODE_FILE 2>/dev/null || echo manager; }
 
@@ -335,7 +347,7 @@ update_result() {
 
 update() {
   # one at a time (a second press while one runs is ignored); a stuck network gets 90 s, then the result says so
-  if [ -f $RUN/update.pid ] && kill -0 "$(cat $RUN/update.pid)" 2>/dev/null; then say "update: already running"; return 0; fi
+  if alive update; then say "update: already running"; return 0; fi
   echo $$ > $RUN/update.pid
   say "update: checking"
   update_result "확인 중..."
