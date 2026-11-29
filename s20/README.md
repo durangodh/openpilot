@@ -114,6 +114,14 @@
   올라가기 전에는 버스 1 을 연결하지 말 것. 빌드 확인: `scons board/obj/panda_h7.bin.signed` (opendbc 패치 포함, -Werror 통과).
   pandad 가 서명이 다르면 자동으로 다시 씀. `tests/panda_check.sh` 가 버스 1 속도(100)를 확인. M-CAN 은 저속 고장허용 CAN 이라
   g_blinker 처럼 변환기(CANBridge-LS)를 거쳐 연결. 판다 쪽 MISRA 검사는 여기서 못 돌림 (cppcheck 모듈 없음)
+- **통합 테스트 (판다·차 없이, 실제 프로세스 코드)**: `s20/tests/test_mad_card.py` (card + DH 인터페이스 + opendbc 패치: 안전 플래그,
+  레이더 SCC11 메인, SET/RES/취소, s20Mad, 버스 1 HUD 프레임), `test_mad_selfdrived.py` (selfdrived 인게이지 규칙),
+  `test_mad_controlsd.py` (longActive 는 SET/RES 뒤에만). msgq 빌드가 있어야 돌고, 없으면 건너뜀. PC 에서:
+  `pip install comma-deps-capnproto comma-deps-acados comma-deps-ffmpeg comma-deps-zstd comma-deps-json11 comma-deps-eigen
+  comma-deps-ncurses comma-deps-libusb comma-deps-bootstrap-icons comma-deps-imgui comma-deps-raylib nanobind sympy Cython scons`,
+  `git submodule update --init rednose_repo teleoprtc_repo`, `bash s20/apply_patches.sh`,
+  `scons -j16 msgq_repo/ openpilot/common/ openpilot/cereal/ openpilot/selfdrive/controls/ openpilot/selfdrive/locationd/ openpilot/selfdrive/pandad/`,
+  `PYTHONPATH=.:opendbc_repo:msgq_repo:rednose_repo:tinygrad_repo pytest s20` (144 개 + 콤마 selfdrived/controls 테스트 통과)
 - **순정 HUD 회전 안내 (M-CAN)**, 설정 → 허드 → "순정 HUD 회전 안내" (기본 꺼짐, g_blinker McanHudTbt): `s20/hud/mcan_hud.py` =
   g_blinker mcan_hud.py 그대로 (AVN 로그로 맞춘 0x115 회전·거리·교차로 모양, 0x123 거리 막대, 0x1E5 과속카메라 원, 0x4A9 방면 글자
   ISO-TP, 톨게이트·지하차도·회전교차로·유턴·고속도로 출구·도착, 시계·도착시각·신호시간·앞차출발·카메라 거리 글자). 내비 상태는
