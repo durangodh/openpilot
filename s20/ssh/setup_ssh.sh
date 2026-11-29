@@ -23,6 +23,7 @@ chmod 755 $OP/selfdrive/apilot.py 2>/dev/null || true
 
 ln -sf $OP/s20/ssh/s20camlist /usr/local/bin/s20camlist  # camera list from SSH (wide camera work)
 ln -sf $OP/s20/ssh/s20bootlogo /usr/local/bin/s20bootlogo  # Samsung boot screen pictures (up_param), read only
+ln -sf $OP/s20/ssh/s20boottime /usr/local/bin/s20boottime  # boot stage times, read only
 for c in reboot:reboot s20restart:restart; do
   name=${c%%:*}; action=${c##*:}
   cat > /usr/local/sbin/$name <<EOS

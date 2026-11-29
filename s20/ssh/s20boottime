@@ -1,0 +1,20 @@
+#!/bin/bash
+# How long each boot stage took (read only): asks the Android side (autostart.sh cmdloop, word "boottime") for the
+# ro.boottime.* properties (when each service started, ns after the kernel started) and prints them in seconds, sorted.
+rm -f /s20share/boottime.txt
+mkdir -p /s20share/rootcmd && echo boottime > /s20share/rootcmd/$(date +%s%N).cmd
+for i in $(seq 1 100); do [ -f /s20share/boottime.txt ] && break; sleep 0.1; done
+[ -f /s20share/boottime.txt ] || { echo "s20boottime: no answer (is autostart.sh cmdloop running?)"; exit 1; }
+python3 - <<'PY'
+import re
+rows, other = [], []
+for l in open("/s20share/boottime.txt"):
+  m = re.match(r"\[ro\.boottime\.(.+?)\]: \[(\d+)\]", l.strip())
+  if m: rows.append((int(m.group(2)) / 1e9, m.group(1)))
+  else: other.append(l.rstrip())
+print("seconds after the kernel started (the SAMSUNG logo stays until the boot animation, 'bootanim'):")
+for t, n in sorted(rows):
+  mark = "   <- boot animation" if "bootanim" in n else "   <- screen (surfaceflinger)" if n == "surfaceflinger" else ""
+  print(f"  {t:7.2f}  {n}{mark}")
+print("\n".join(other))
+PY

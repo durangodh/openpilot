@@ -162,6 +162,10 @@ cmdloop() {
           sh $S20/android/s20cam.sh list > $SHARE/camlist.tmp 2>&1; chmod 644 $SHARE/camlist.tmp; mv -f $SHARE/camlist.tmp $SHARE/camlist.txt ;;
         bootlogo_list)  # Samsung boot screen pictures (up_param) for `s20bootlogo` in SSH: backup + list, read only
           sh $S20/android/bootlogo.sh list > $SHARE/bootlogo.tmp 2>&1; chmod 644 $SHARE/bootlogo.tmp; mv -f $SHARE/bootlogo.tmp $SHARE/bootlogo.txt ;;
+        boottime)  # boot stage times (ro.boottime.*, ns after the kernel started) for `s20boottime` in SSH, read only
+          { echo "uptime $(cut -d' ' -f1 /proc/uptime)"; getprop | grep -E "ro\.boottime\.|boot_completed|bootanim|ro\.bootmode"
+            echo "---- kernel log (first lines, times in s)"; dmesg 2>/dev/null | grep -m 12 -iE "Booting Linux|Run /init|init first stage|Freeing unused|switch_root|second stage|surfaceflinger|bootanim"
+          } > $SHARE/boottime.tmp 2>&1; chmod 644 $SHARE/boottime.tmp; mv -f $SHARE/boottime.tmp $SHARE/boottime.txt ;;
         bootwarn_on) bootwarn on >> $LOG/autostart.log 2>&1 ;;
         bootwarn_off) bootwarn off >> $LOG/autostart.log 2>&1 ;;
         wifi_on) cmd wifi set-wifi-enabled enabled ;;
