@@ -17,3 +17,4 @@ openpilot/common/hardware/comma/updater filter=lfs diff=lfs merge=lfs -text
 
 # s20 screen app pictures: small, stored in git directly (not LFS) so the APK builds from a plain clone
 s20/ui/app/hud/*.png -filter -diff -merge binary
+s20/ui/charger/*.png -filter -diff -merge binary
