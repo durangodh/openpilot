@@ -152,6 +152,22 @@ class TestNavid(unittest.TestCase):
       time.sleep(0.05)
     self.assertFalse(os.path.exists(target))
 
+  def test_discovery_wide_map_and_scales(self):
+    navid.LAYOUT_FILE = os.path.join(self.tmp.name, "layout")
+    m = navid.discovery_message("192.168.43.2", self.state)
+    self.assertEqual((m["ip"], m["hud_wide_map"], m["hud_map_scale_tmap"]), ("192.168.43.2", 0, 70))
+    params_extra.put_int("S20Hud", 1)
+    params_extra.put_int("EonClusterHudNaviLayout", 2)
+    params_extra.put_int("EonClusterHudMapScaleNaver", 50)
+    self.assertEqual(navid.discovery_message("x", self.state)["hud_wide_map"], 0)  # not guiding
+    with self.state.lock:
+      self.state.values["route"] = {"remain_distance_m": 3000}
+      self.state.updated_at["route"] = int(time.time() * 1000)
+    m = navid.discovery_message("x", self.state)
+    self.assertEqual((m["hud_wide_map"], m["hud_map_scale_naver"]), (1, 50))
+    open(navid.LAYOUT_FILE, "w").write("0")  # the HUD sender's layout wins while fresh
+    self.assertEqual(navid.discovery_message("x", self.state)["hud_wide_map"], 0)
+
   def test_bad_frames_ignored(self):
     self.assertIsNone(navid.binary_payload(cnv2(1, 2, b"abc")[:-1]))  # length mismatch
     self.assertIsNone(navid.binary_payload(cnv2(4, 0, b"x")))  # clear with a body

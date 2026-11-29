@@ -81,6 +81,10 @@ class TestSettingsBridge(unittest.TestCase):
     self.assertEqual(self.b.values()["S20NaviSpeedCtrl"], 1)
     self.assertFalse(self.send({"op": "put_extra", "key": "AutoNaviSpeedBumpSpeed", "value": 200})["ok"])
     self.assertFalse(self.send({"op": "put_extra", "key": "DongleId", "value": 1})["ok"])
+    self.assertTrue(self.send({"op": "put_extra", "key": "EonClusterHudTheme", "value": 2})["ok"])  # HUD panel
+    self.assertEqual(self.b.values()["EonClusterHudTheme"], 2)
+    self.assertTrue(self.send({"op": "put_extra", "key": "EonClusterHudViewPitch", "value": -30})["ok"])
+    self.assertFalse(self.send({"op": "put_extra", "key": "EonClusterHudMapScaleTmap", "value": 10})["ok"])
 
   def test_bad_file_is_dropped(self):
     with open(os.path.join(self.b.cmd_dir, "bad.json"), "w") as f:

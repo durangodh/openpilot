@@ -37,21 +37,48 @@ REMOTE_LAYOUT = {  # g_blinker remote_hud.py: element offsets the app reads; rpm
   "tbt1Dx": 0, "tbt1Dy": 0, "tbt1Scale": 1.0, "tbt2Dx": 0, "tbt2Dy": 0, "tbt2Scale": 1.0,
   "laneDx": 0, "laneDy": 0, "laneScale": 1.0, "rpmRedline": 6500,
 }
-# app settings riding in every packet: (packet key, param, default, min, max), as remote_hud_s9.py
-HUD_PARAMS = (
-  ("hudFps", "EonClusterHudFps", 10, 0, 15), ("hudMapFps", "EonClusterHudMapFps", 3, 2, 5),
-  ("hudBrightness", "EonClusterHudBrightness", 0, 0, 100), ("hudDayBrightness", "EonClusterHudDayBrightness", 65, 1, 100),
-  ("hudNightBrightness", "EonClusterHudNightBrightness", 35, 1, 100), ("hudJpegQuality", "EonClusterHudJpegQuality", 55, 20, 95),
-  ("hudScreenMode", "EonClusterHudScreenMode", 1, 1, 3), ("hudInfoBox", "EonClusterHudInfoBox", 1, 1, 3),
-  ("hudTheme", "EonClusterHudTheme", 0, 0, 2), ("hudOrientation", "EonClusterHudOrientation", 0, 0, 2),
-  ("hudMirror", "EonClusterHudMirror", 0, 0, 1), ("hudLanguage", "EonClusterHudLanguage", 0, 0, 1),
-  ("hudRadarInfo", "EonClusterHudRadarInfo", 4, 0, 4), ("hudRoadZ", "EonClusterHudRoadZ", 100, -300, 300),
-  ("hudNavRoute", "EonClusterHudNavRoute", 1, 0, 1), ("hudPitchDyn", "EonClusterHudPitchDyn", 60, 0, 200),
-  ("hudOutputMode", "EonClusterHudOutputMode", 1, 1, 3), ("hudLayoutMode", "EonClusterHudLayoutMode", 1, 1, 2),
-  ("hudNaviLayout", "EonClusterHudNaviLayout", 0, 0, 2), ("hudGuardrail", "EonClusterHudGuardrail", 1, 0, 1),
-  ("hudHaze", "EonClusterHudHaze", 55, 0, 100), ("hudTmapIcon", "EonClusterHudTmapIcon", 0, 0, 1),
-  ("hudJunction", "EonClusterHudJunction", 2, 0, 2),
-)
+# app settings riding in every packet: (packet key, param, default, min, max), as remote_hud_s9.py; the values live in
+# params_extra.HUD_DEFAULTS (settings app / APM). hudNaviLayout is the layout in effect (NaviLayout), not the setting.
+_PACKET_KEYS = ("Fps", "MapFps", "Brightness", "DayBrightness", "NightBrightness", "JpegQuality", "ScreenMode", "InfoBox",
+                "Theme", "Orientation", "Mirror", "Language", "RadarInfo", "RoadZ", "NavRoute", "PitchDyn", "OutputMode",
+                "LayoutMode", "Guardrail", "Haze", "TmapIcon", "Junction")
+HUD_PARAMS = tuple(("hud" + k, "EonClusterHud" + k, *params_extra.HUD_DEFAULTS["EonClusterHud" + k]) for k in _PACKET_KEYS)
+LAYOUT_FILE = os.path.join(SHM, "hud_navi_layout")  # navid tells the nav modules to capture a wide map (hud_wide_map)
+AUTO_RELEASE_S = 5.0
+
+
+class NaviLayout:
+  """g_blinker navi_layout.NaviLayout: 0 driving, 1 navi mode (map 8 : drive 2); setting 2 = navi mode while guiding,
+  back 5 s after the guidance ends (so a reroute does not flip it)."""
+  def __init__(self):
+    self.active, self.last_guiding, self.last_written, self.last_write_time = False, 0.0, None, 0.0
+
+  def update(self, setting, guiding, now=None):
+    now = time.monotonic() if now is None else now
+    if guiding:
+      self.last_guiding = now
+    if setting == 1:
+      self.active = True
+    elif setting == 2:
+      self.active = guiding or (self.active and now - self.last_guiding < AUTO_RELEASE_S)
+    else:
+      self.active = False
+    return 1 if self.active else 0
+
+  def publish(self, value, now=None):
+    now = time.monotonic() if now is None else now
+    if value == self.last_written and now - self.last_write_time < 1.0:
+      return
+    try:
+      with open(LAYOUT_FILE + ".tmp", "w") as fh:
+        fh.write(str(value))
+      os.replace(LAYOUT_FILE + ".tmp", LAYOUT_FILE)
+      self.last_written, self.last_write_time = value, now
+    except OSError:
+      pass
+
+
+_navi_layout = NaviLayout()
 _raw_cache: dict = {}
 
 
@@ -341,6 +368,10 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     pkt["applySpeed"], pkt["applySource"] = int(round(fin(ctrl.get("cap_kph")))), str(ctrl.get("source") or "")[:8]
   for key, param, d, lo, hi in HUD_PARAMS:
     pkt[key] = raw_int(param, d, lo, hi)
+  navi = pkt.get("navi")
+  pkt["hudNaviLayout"] = _navi_layout.update(raw_int("EonClusterHudNaviLayout", 0, 0, 2),
+                                             isinstance(navi, dict) and bool(navi.get("active", False)))
+  _navi_layout.publish(pkt["hudNaviLayout"])
   trip.update(time.monotonic(), bool(f(ds, "started", default=False)), fin(f(cs, "vEgo")), fin(f(cs, "aEgo")), enabled,
               fin(f(ctl, "curvature")))
   pkt["trip"] = trip.snapshot()

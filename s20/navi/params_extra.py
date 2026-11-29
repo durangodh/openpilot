@@ -1,6 +1,6 @@
 """Settings openpilot's Params does not know (navigation speed control etc.), kept as plain files in the params
-directory like any param, so APM (`echo > /data/params/d/<name>`) and the S20 settings app can set them without
-adding keys to params_keys.h. Names follow g_blinker where the setting came from there."""
+directory like any param, so APM (`echo > /data/params/d/<name>`) and the S20 settings app can set them. Each must also
+be a PERSISTENT key in openpilot/common/params_keys.h, or manager's clear_all deletes it (s20/tests/test_params_keys.py). Names follow g_blinker where the setting came from there."""
 import os
 
 DEFAULTS = {
@@ -15,9 +15,27 @@ DEFAULTS = {
   "AutoNaviSpeedReleaseDist": 0,     # m before a camera where its limit stops (0: at the camera)
   "S20Hud": 0,                       # send openpilot's data to the S20 HUD phone's Remote HUD app (s20/hud)
 }
+# the Remote HUD app's settings, names / defaults / ranges as g_blinker (selfdrive/apilot.json group S20HUD); they ride in
+# every HUD packet (s20/hud/remote_hud.py), the map scales and the navi layout in navid's discovery broadcast
+HUD_DEFAULTS = {
+  "EonClusterHudFps": (10, 0, 15), "EonClusterHudMapFps": (3, 2, 5),
+  "EonClusterHudBrightness": (0, 0, 100), "EonClusterHudDayBrightness": (65, 1, 100),
+  "EonClusterHudNightBrightness": (35, 1, 100), "EonClusterHudJpegQuality": (55, 20, 95),
+  "EonClusterHudOutputMode": (1, 1, 3), "EonClusterHudLayoutMode": (1, 1, 2), "EonClusterHudNaviLayout": (0, 0, 2),
+  "EonClusterHudMapScaleTmap": (70, 30, 200), "EonClusterHudMapScaleKakao": (70, 30, 200),
+  "EonClusterHudMapScaleNaver": (70, 30, 200),
+  "EonClusterHudGuardrail": (1, 0, 1), "EonClusterHudHaze": (55, 0, 100), "EonClusterHudRoadZ": (100, -300, 300),
+  "EonClusterHudPitchDyn": (60, 0, 200), "EonClusterHudViewPitch": (0, -50, 50), "EonClusterHudTmapIcon": (0, 0, 1),
+  "EonClusterHudJunction": (2, 0, 2), "EonClusterHudScreenMode": (1, 1, 3), "EonClusterHudInfoBox": (1, 1, 2),
+  "EonClusterHudTheme": (0, 0, 2), "EonClusterHudOrientation": (0, 0, 2), "EonClusterHudMirror": (0, 0, 1),
+  "EonClusterHudPathFlip": (0, 0, 1), "EonClusterHudLanguage": (0, 0, 1), "EonClusterHudRadarInfo": (4, 0, 4),
+  "EonClusterHudNavRoute": (1, 0, 1),
+}
 RANGES = {"S20NaviApp": (0, 4), "S20NaviSpeedCtrl": (0, 1), "AutoNaviSpeedCtrlEnd": (3, 20), "AutoNaviSpeedBumpTime": (1, 10),
           "AutoNaviSpeedBumpSpeed": (10, 60), "AutoNaviSpeedSafetyFactor": (80, 120), "AutoNaviSectionBoost": (0, 30),
           "AutoNaviSpeedDecelRate": (20, 300), "AutoNaviSpeedReleaseDist": (0, 100), "S20Hud": (0, 1)}
+for _k, (_d, _lo, _hi) in HUD_DEFAULTS.items():
+  DEFAULTS[_k], RANGES[_k] = _d, (_lo, _hi)
 
 _dir = None
 

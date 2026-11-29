@@ -44,6 +44,8 @@ class TestRemoteHud(unittest.TestCase):
     for k in ("GUIDE_FILE", "CTRL_FILE", "TPMS_FILE", "STATUS_FILE"):
       setattr(rh, k, os.path.join(self.tmp.name, k.lower()))
     rh.ASSET_DIR = self.tmp.name
+    rh.LAYOUT_FILE = os.path.join(self.tmp.name, "layout")
+    rh._navi_layout = rh.NaviLayout()
 
   def tearDown(self):
     self.tmp.cleanup()
@@ -60,6 +62,24 @@ class TestRemoteHud(unittest.TestCase):
     self.assertTrue(pkt["enabled"])
     self.assertEqual(pkt["hudFps"], 10)
     json.dumps(pkt)
+
+  def test_hud_settings_in_packet(self):
+    for k, v in (("EonClusterHudMirror", "1"), ("EonClusterHudRoadZ", "-100"), ("EonClusterHudViewPitch", "20"),
+                 ("EonClusterHudPathFlip", "1"), ("EonClusterHudJpegQuality", "500")):
+      open(os.path.join(self.tmp.name, k), "w").write(v)
+    pkt = rh.build_packet(SM(SERVICES), None, None, None, rh.TripReport(), 1)
+    self.assertEqual((pkt["hudMirror"], pkt["hudRoadZ"], pkt["hudPathFlip"]), (1, -100, 1))
+    self.assertEqual(pkt["hudJpegQuality"], 95)  # clamped
+    self.assertEqual(pkt["hudNaviLayout"], 0)
+    self.assertEqual(open(rh.LAYOUT_FILE).read(), "0")
+
+  def test_navi_layout_auto(self):
+    nl = rh.NaviLayout()
+    self.assertEqual(nl.update(0, True, 0.0), 0)
+    self.assertEqual(nl.update(1, False, 0.0), 1)
+    self.assertEqual(nl.update(2, True, 10.0), 1)
+    self.assertEqual(nl.update(2, False, 13.0), 1)  # reroute gap: keep navi mode
+    self.assertEqual(nl.update(2, False, 16.0), 0)  # 5 s after the guidance ended
 
   def test_link_with_fake_app(self):
     params_extra.put_int("S20Hud", 1)

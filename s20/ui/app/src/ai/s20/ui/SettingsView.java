@@ -41,7 +41,7 @@ final class SettingsView extends FrameLayout {
   static final File CMD_DIR = new File("/data/s20pilot/share/cmd");
   static final int GREEN = Color.rgb(51, 171, 76), BTN = Color.rgb(57, 57, 57), LINE = Color.rgb(51, 51, 51),
       GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49);
-  private static final String[] PANELS = {"장치", "네트워크", "토글", "내비", "소프트웨어", "개발자", "S20"};
+  private static final String[] PANELS = {"장치", "네트워크", "토글", "내비", "허드", "소프트웨어", "개발자", "S20"};
   static final File SHARE = new File("/data/s20pilot/share");
 
   private final Supplier<JSONObject> ui;
@@ -219,8 +219,9 @@ final class SettingsView extends FrameLayout {
       case 1: network(); break;
       case 2: toggles(); break;
       case 3: navi(); break;
-      case 4: software(); break;
-      case 5: developer(); break;
+      case 4: hud(); break;
+      case 5: software(); break;
+      case 6: developer(); break;
       default: s20(); break;
     }
     for (Runnable r : refreshers) r.run();
@@ -284,8 +285,14 @@ final class SettingsView extends FrameLayout {
     extraStepper("AutoNaviSpeedCtrlEnd", "카메라 도착 여유", "카메라 몇 초 전까지 목표 속도로 줄일지", 1, " 초");
     extraStepper("AutoNaviSpeedDecelRate", "감속 세기", "카메라 앞 감속 (80 = 0.8 m/s²)", 10, "");
     extraStepper("AutoNaviSectionBoost", "구간단속 보상 가속", "구간 평균이 낮을 때 제한보다 더 낼 수 있는 속도 (0 = 끔)", 5, " km/h");
+    note("S20 허드 폰에 g_blinker 내비 모듈(티맵/네이버/카카오 LSPosed)이 있어야 합니다. 같은 와이파이(핫스팟)면 따로 설정할 것은 없습니다. "
+        + "허드 앱 연동과 화면 설정은 '허드' 메뉴에 있습니다.");
+  }
+
+  /** the S20 HUD phone's Remote HUD app (s20/hud/remote_hud.py), settings as g_blinker's S20HUD group */
+  private void hud() {
     extraToggle("S20Hud", "S20 허드 연동",
-        "이온(g_blinker)처럼 S20 허드 폰의 Remote HUD 앱에 속도·설정속도·차선·앞차·카메라 감속·경로 안내를 보냅니다 "
+        "이온(g_blinker)처럼 S20 허드 폰의 Remote HUD 앱에 속도·설정속도·차선·앞차·카메라 감속·경로 안내·지도를 보냅니다 "
             + "(UDP 7210, 그림 TCP 7211). 허드 앱이 자동으로 찾아 붙습니다.");
     textRow("허드 연결", () -> {
       JSONObject n = latestNavi();
@@ -294,8 +301,58 @@ final class SettingsView extends FrameLayout {
       if (h == null || !h.optBoolean("connected")) return "허드 앱을 찾는 중 (같은 와이파이·핫스팟인지, 허드 앱이 켜져 있는지 확인)";
       return "연결됨: " + h.optString("ip");
     });
-    note("S20 허드 폰에 g_blinker 내비 모듈(티맵/네이버/카카오 LSPosed)이 있어야 합니다. 같은 와이파이(핫스팟)면 따로 설정할 것은 없습니다. "
-        + "허드 연동 때는 내비 앱을 '자동' 대신 쓰는 앱으로 골라 두세요 (허드 앱이 그 앱을 띄웁니다).");
+    extraChoice("S20NaviApp", "내비 앱", "허드 앱이 띄우고 오파가 받을 내비 (내비 메뉴와 같은 설정). 허드 연동 때는 '자동' 대신 쓰는 앱을 고르세요.",
+        new String[]{"끔", "티맵", "네이버", "카카오", "자동"}, new int[]{0, 1, 2, 3, 4});
+
+    section("화면 구성");
+    extraChoice("EonClusterHudOutputMode", "출력 모드", "주행·지도·시스템 / 실시간 디버그 / S20 리모트(폰 상태 진단)",
+        new String[]{"주행", "디버그", "리모트"}, new int[]{1, 2, 3});
+    extraChoice("EonClusterHudLayoutMode", "배치", "3분할: 주행 + 지도 + 시스템 정보 / 2분할: 주행 + 지도만 (오른쪽 정보판 숨김, 지도 폭 확장)",
+        new String[]{"3분할", "2분할"}, new int[]{1, 2});
+    extraChoice("EonClusterHudNaviLayout", "네비모드", "주행모드: 위 배치 그대로 / 네비모드: 지도 8 : 주행 2 / 자동: 길안내 중 네비모드, "
+            + "안내가 끝나고 5초 뒤 주행모드. 네비모드에서는 내비 지도도 가로로 넓게 받습니다.",
+        new String[]{"주행", "네비", "자동"}, new int[]{0, 1, 2});
+    extraStepper("EonClusterHudMapScaleTmap", "네비모드 지도 크기 · 티맵", "내비 앱 원본 지도 = 100. 작을수록 넓게, 최대 200. 기본 70", 5, " %", 30, 200);
+    extraStepper("EonClusterHudMapScaleNaver", "네비모드 지도 크기 · 네이버", "내비 앱 원본 지도 = 100. 작을수록 넓게, 최대 200. 기본 70", 5, " %", 30, 200);
+    extraStepper("EonClusterHudMapScaleKakao", "네비모드 지도 크기 · 카카오", "내비 앱 원본 지도 = 100. 작을수록 넓게, 최대 200. 기본 70", 5, " %", 30, 200);
+    extraChoice("EonClusterHudScreenMode", "화면 모드", "자동(길안내 / 주행리포트) / 실시간 디버그 / 주행리포트 고정",
+        new String[]{"자동", "디버그", "리포트"}, new int[]{1, 2, 3});
+    extraChoice("EonClusterHudInfoBox", "정보 박스", "주행패널 오른쪽: HUD 정보(온도·CPU·TPMS·LIMIT) / 주행요약(시간·거리·속도·자동주행·급가감속). "
+            + "경고 팝업은 어느 쪽이든 그 위에 뜹니다.",
+        new String[]{"HUD 정보", "주행요약"}, new int[]{1, 2});
+    extraChoice("EonClusterHudRadarInfo", "앞차 정보", "숨김 / 상대속도 / 거리 + 상대속도",
+        new String[]{"숨김", "상대속도", "거리+속도"}, new int[]{0, 3, 4});
+    extraToggle("EonClusterHudNavRoute", "내비 경로 선", "가까운 거리에서 모델 경로와 맞을 때만 내비 경로를 반투명 선으로 표시합니다.");
+    extraChoice("EonClusterHudJunction", "분기 실사", "티맵 분기 실사 이미지와 도착정보 바: 끔 / 실사만 / 실사 + 도착·분·km 바",
+        new String[]{"끔", "실사", "실사+바"}, new int[]{0, 1, 2});
+    extraToggle("EonClusterHudTmapIcon", "티맵 회전 그림",
+        "끔(기본): 앱 내장 화살표. 켬: 티맵 compact 그림(화살표+거리+도로명 배너라 검은 박스나 중복으로 보일 수 있음).");
+    extraChoice("EonClusterHudLanguage", "언어", "허드 앱 글자", new String[]{"한국어", "English"}, new int[]{0, 1});
+
+    section("밝기·테마");
+    extraStepper("EonClusterHudBrightness", "밝기", "0 = 주야간 자동, 1~100 고정", 5, "", 0, 100);
+    extraStepper("EonClusterHudDayBrightness", "주간 밝기", "자동 밝기(0)일 때 오전 7시 ~ 오후 7시", 5, "", 1, 100);
+    extraStepper("EonClusterHudNightBrightness", "야간 밝기", "자동 밝기(0)일 때 오후 7시 ~ 다음 날 오전 7시", 5, "", 1, 100);
+    extraChoice("EonClusterHudTheme", "테마", "자동: 지도 배경 밝기에 맞춰 전환 (판별 안 되면 시간 기준) / 다크 / 라이트",
+        new String[]{"자동", "다크", "라이트"}, new int[]{0, 1, 2});
+
+    section("주행 화면");
+    extraToggle("EonClusterHudGuardrail", "가드레일", "모델이 인식한 도로 경계 위에만 세웁니다. 경계가 없으면 안 나옵니다.");
+    extraStepper("EonClusterHudHaze", "원경 흐림", "지평선 근처를 배경색으로 흐리는 정도 (0 끔, 기본 55)", 5, " %", 0, 100);
+    extraStepper("EonClusterHudRoadZ", "오르막·내리막 강도", "100 = 모델 그대로, 0 = 평지, 음수 = 위아래 반전 (오르막이 꺼져 보이면 -100)", 10, " %", -300, 300);
+    extraStepper("EonClusterHudPitchDyn", "차체 기울기 반영", "가감속·요철로 차가 기울 때 수평선이 따라 움직이는 정도 (0 끔, 기본 60)", 10, " %", 0, 200);
+    extraStepper("EonClusterHudViewPitch", "수평선 보정", "0.1도 단위. + 면 도로가 아래로, - 면 위로. 정지 상태에서 실제 도로 소실점에 맞추세요.", 1, " ×0.1°", -50, 50);
+
+    section("화면 방향");
+    extraChoice("EonClusterHudOrientation", "회전", "허드 폰 거치 방향", new String[]{"기본", "180도"}, new int[]{0, 2});
+    extraToggle("EonClusterHudMirror", "좌우 미러", "유리 반사용: 화면 전체를 좌우로 뒤집습니다.");
+    extraToggle("EonClusterHudPathFlip", "주행화면 좌우반전", "주행 장면만(경로·차선·차량·배경·가드레일) 뒤집고 글자는 그대로 둡니다.");
+
+    section("성능");
+    extraStepper("EonClusterHudFps", "허드 FPS", "주행정보 송신·허드 렌더링 속도. 권장 10, 0 = 화면 정지(연결 유지)", 1, "", 0, 15);
+    extraStepper("EonClusterHudMapFps", "지도 FPS", "내비 지도 수신·전송 속도. 권장 3, 부하 최소 2, 움직임 우선 5", 1, "", 2, 5);
+    extraStepper("EonClusterHudJpegQuality", "JPEG 품질", "허드 앱이 만드는 화면 품질. 권장 55, 선명도 우선 60", 5, "", 20, 95);
+    note("값은 바로 허드 앱에 반영됩니다 (1초 안). APM 의 S20HUD 항목과 같은 설정입니다.");
   }
 
   private JSONObject latestNavi() {
@@ -332,12 +389,16 @@ final class SettingsView extends FrameLayout {
   }
 
   private void extraStepper(String key, String title, String desc, int step, String unit) {
+    extraStepper(key, title, desc, step, unit, Integer.MIN_VALUE, Integer.MAX_VALUE);
+  }
+
+  private void extraStepper(String key, String title, String desc, int step, String unit, int lo, int hi) {
     LinearLayout r = row(title, desc);
     TextView v = text(getContext(), "", 22, Color.WHITE, true);
     v.setGravity(Gravity.CENTER); v.setMinWidth(dp(150));
     Button minus = button("–", BTN), plus = button("+", BTN);
-    minus.setOnClickListener(x -> { int n = vals.optInt(key) - step; send("put_extra", key, n); v.setText(n + unit); });
-    plus.setOnClickListener(x -> { int n = vals.optInt(key) + step; send("put_extra", key, n); v.setText(n + unit); });
+    minus.setOnClickListener(x -> { int n = Math.max(lo, Math.min(hi, vals.optInt(key) - step)); send("put_extra", key, n); v.setText(n + unit); });
+    plus.setOnClickListener(x -> { int n = Math.max(lo, Math.min(hi, vals.optInt(key) + step)); send("put_extra", key, n); v.setText(n + unit); });
     actions(r, minus, v, plus);
     refreshers.add(() -> {
       minus.setEnabled(online); plus.setEnabled(online);
@@ -726,6 +787,12 @@ final class SettingsView extends FrameLayout {
     int kph = (int) Math.max(40, Math.min(145, Math.round(shown / cv)));
     send("put_int", "InitialCruiseSpeedKph", kph);
     v.setText(speedText(kph));
+  }
+
+  private void section(String s) {  // a heading between groups of rows
+    TextView t = text(getContext(), s, 19, Color.WHITE, true);
+    t.setPadding(0, dp(28), 0, dp(4));
+    content.addView(t);
   }
 
   private void note(String s) {

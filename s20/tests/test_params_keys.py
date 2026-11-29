@@ -35,6 +35,7 @@ class TestParamsKeys(unittest.TestCase):
     k = keys()
     want = dict(params_extra.DEFAULTS)
     want.update({p: d for _, p, d, _, _ in remote_hud.HUD_PARAMS})
+    self.assertTrue(set(want) <= set(params_extra.DEFAULTS))  # one registry: the settings app can set all of them
     for name, default in want.items():
       self.assertIn(name, k, f"{name} missing in params_keys.h: it would be deleted at every start")
       flags, typ, dv = k[name]
@@ -43,7 +44,20 @@ class TestParamsKeys(unittest.TestCase):
       self.assertEqual(typ, "INT", name)
       self.assertEqual(dv, f'"{default}"', name)
 
+  def test_every_setting_read_by_name_is_registered(self):
+    k, src = keys(), []
+    for d, _, files in os.walk(os.path.join(ROOT, "s20")):
+      src += [open(os.path.join(d, f), errors="replace").read() for f in files if f.endswith(".py") and not f.startswith("test_")]
+    for name in set(re.findall(r'(?:raw_int|get_int|get_raw_int)\("(\w+)"', "\n".join(src))):
+      self.assertIn(name, k, f"{name} is read by s20 code but missing in params_keys.h")
+      self.assertIn(name, params_extra.DEFAULTS, f"{name} not in params_extra (settings app can not set it)")
+
   def test_settings_app_and_apm_keys_registered(self):
     k = keys()
     for name in [*apilot_names(), *settings_bridge.BOOL_KEYS, *settings_bridge.INT_KEYS]:
       self.assertIn(name, k, f"{name} missing in params_keys.h")
+
+  def test_every_hud_setting_on_the_settings_screen(self):
+    java = open(os.path.join(ROOT, "s20/ui/app/src/ai/s20/ui/SettingsView.java")).read()
+    for name in [*params_extra.HUD_DEFAULTS, "S20Hud"]:
+      self.assertIn(f'"{name}"', java, f"{name} has no row in the settings app")

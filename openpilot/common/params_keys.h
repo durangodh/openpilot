@@ -178,4 +178,9 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"EonClusterHudHaze", {PERSISTENT, INT, "55"}},
     {"EonClusterHudTmapIcon", {PERSISTENT, INT, "0"}},
     {"EonClusterHudJunction", {PERSISTENT, INT, "2"}},
+    {"EonClusterHudMapScaleTmap", {PERSISTENT, INT, "70"}},
+    {"EonClusterHudMapScaleKakao", {PERSISTENT, INT, "70"}},
+    {"EonClusterHudMapScaleNaver", {PERSISTENT, INT, "70"}},
+    {"EonClusterHudViewPitch", {PERSISTENT, INT, "0"}},
+    {"EonClusterHudPathFlip", {PERSISTENT, INT, "0"}},
 };

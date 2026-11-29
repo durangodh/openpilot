@@ -457,7 +457,49 @@ def broadcast_targets(ip_addr_output: str):
   return out
 
 
-def discovery_loop():
+LAYOUT_FILE = os.path.join(SHM, "hud_navi_layout")  # written by s20/hud/remote_hud.py (the layout in effect)
+LAYOUT_MAX_AGE_S = 5.0
+MAP_SCALES = (("EonClusterHudMapScaleTmap", "hud_map_scale_tmap"), ("EonClusterHudMapScaleKakao", "hud_map_scale_kakao"),
+              ("EonClusterHudMapScaleNaver", "hud_map_scale_naver"))
+
+
+def route_guiding(state, max_age_ms=5000) -> bool:
+  if state is None:
+    return False
+  with state.lock:
+    route, updated = state.values.get("route"), state.updated_at.get("route", 0)
+  try:
+    remain = float(route.get("remain_distance_m", 0) or 0) if isinstance(route, dict) else 0.0
+  except (TypeError, ValueError):
+    remain = 0.0
+  return remain > 0 and 0 <= int(time.time() * 1000) - updated <= max_age_ms
+
+
+def read_wide_map(guiding: bool) -> int:
+  """g_blinker navi_layout.read_wide_map: 1 = the HUD is in navi mode, the nav module captures a wide map. 0 with the
+  HUD link off."""
+  if not hud_pictures():
+    return 0
+  setting = params_extra.get_int("EonClusterHudNaviLayout")
+  if setting == 1:
+    return 1
+  try:
+    if time.time() - os.path.getmtime(LAYOUT_FILE) > LAYOUT_MAX_AGE_S:
+      raise OSError("stale")
+    with open(LAYOUT_FILE) as f:
+      return 1 if f.read().strip() == "1" else 0
+  except (OSError, ValueError):
+    return 1 if setting == 2 and guiding else 0  # before the HUD connects: from the guidance navid has
+
+
+def discovery_message(ip: str, state=None) -> dict:
+  msg = {"ip": ip, "navi_debug": 0, "hud_wide_map": read_wide_map(route_guiding(state))}
+  for key, field in MAP_SCALES:  # navi-mode map size per app, % of the app's own scale
+    msg[field] = params_extra.get_int(key)
+  return msg
+
+
+def discovery_loop(state=None):
   import subprocess
   sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
   sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
@@ -479,7 +521,7 @@ def discovery_loop():
     for ip, brd in targets:
       for dst in {brd, "255.255.255.255"}:
         try:
-          sock.sendto(json.dumps({"ip": ip, "navi_debug": 0, "hud_wide_map": 0}).encode(), (dst, DISCOVERY_PORT))
+          sock.sendto(json.dumps(discovery_message(ip, state), separators=(",", ":")).encode(), (dst, DISCOVERY_PORT))
         except OSError:
           pass
     time.sleep(1)
@@ -487,7 +529,7 @@ def discovery_loop():
 
 def main():
   state = NaviState()
-  threading.Thread(target=discovery_loop, daemon=True).start()
+  threading.Thread(target=discovery_loop, args=(state,), daemon=True).start()
   server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
   server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
   server.bind(("0.0.0.0", PORT))
