@@ -116,3 +116,8 @@
 첫 사용 때 `misc` 앞 1 MB 를 `/data/s20pilot/backup/misc.orig.img` 에 보관. 안드로이드는 `ro.bootmode=qmmi` 로 켜짐.
 안드로이드가 안 켜지면: 리커버리 → adb shell → `dd if=/dev/zero of=/dev/block/by-name/misc bs=8 count=1`.
 2026-11-29 S20 FE (SM-G781N) 확인: 켜고 재부팅 → 잠금 해제 경고 없이 부팅, `ro.bootmode=qmmi`, SSH·홈 화면 정상. 리커버리로 재부팅하면 misc 가 덮여 꺼질 수 있음 (다시 켜면 됨). 경고 화면 대신 잠깐 검은 화면, 로고 화면에 노란 `Set Warranty Bit : Vbmeta/Kernel/Dtbo` (공장 모드 표시, 보증 비트는 잠금 해제 때 이미 설정됨). 홈 화면·충전·데모 모델(OK) 정상.
+
+### 부팅 시간 (`s20boottime`, 2026-11-29)
+커널 시작 후: `mount_all --late` 12.3 s (/data fsck 68 ms + mount 40 ms, 나머지는 암호화 키 준비 — 펌웨어 영역),
+부팅 애니메이션 19.6 s, 안드로이드 부팅 완료 ~28 s. openpilot 을 안드로이드 부팅 완료 전에 시작하도록 바꾼 뒤
+openpilot 준비 36.0 s → **22.8 s**, 화면 앱 33.6 s → 29.3 s.
