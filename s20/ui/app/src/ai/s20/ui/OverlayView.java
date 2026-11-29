@@ -438,10 +438,11 @@ final class OverlayView extends View {
     if (bsm != null && bsm.optBoolean(1)) c.drawRect(W - ey(20), 0, W, H, box);
     if (!onroad) centered(c, "카메라 미리보기 (탭: 돌아가기)", W / 2f, H - 120, 40, Color.WHITE);
 
-    // 2. header gradient
-    fill.setShader(new LinearGradient(0, ey(272), 0, ey(440), Color.argb(115, 0, 0, 0), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP));
+    // 2. header gradient like comma's current UI (hud_renderer.py): black alpha 114 at the top of the view, fading
+    // linearly to nothing over 300 px (the old g_blinker one held full dark down to 272 px)
+    fill.setShader(new LinearGradient(0, ey(20), 0, ey(320), Color.argb(114, 0, 0, 0), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP));
     fill.setStyle(Paint.Style.FILL);
-    c.drawRect(ey(20), ey(20), W - ey(20), ey(440), fill);
+    c.drawRect(ey(20), ey(20), W - ey(20), ey(320), fill);
     fill.setShader(null);
 
     // 3-4. lane lines (alpha prob, max 0.7) and road edges (alpha 1 - std)
