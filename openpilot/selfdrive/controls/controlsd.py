@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import math
+import os
 from numbers import Number
 
 from openpilot.cereal import log
@@ -37,13 +38,15 @@ class Controls:
     from s20.controls.mad import mad_in_car_params
     self.mad = mad_in_car_params(self.CP)  # s20: g_blinker MAD buttons
     self.mad_long_engaged = True
+    from s20.glb.route_steer import NooRouteSteer
+    self.noo_route = NooRouteSteer() if os.getenv("S20") is not None else None
     cloudlog.info("controlsd got CarParams")
 
     self.CI = interfaces[self.CP.carFingerprint](self.CP)
 
     self.sm = messaging.SubMaster(['lateralDelay', 'vehicleParameters', 'lateralTorqueParameters', 'modelV2', 'selfdriveState',
                                    'extrinsicsCalibration', 'deviceMotion', 'longitudinalPlan', 'lateralManeuverPlan', 'carState', 'carOutput',
-                                   'driverMonitoringState', 'onroadEvents', 'driverAssistance', 's20Mad'], poll='selfdriveState')
+                                   'driverMonitoringState', 'onroadEvents', 'driverAssistance', 's20Mad', 's20Noo'], poll='selfdriveState')
     self.pm = messaging.PubMaster(['carControl', 'controlsState'])
 
     self.steer_limited_by_safety = False
@@ -130,6 +133,11 @@ class Controls:
       new_desired_curvature = self.sm['lateralManeuverPlan'].desiredCurvature if CC.latActive else self.curvature
     else:
       new_desired_curvature = model_v2.action.desiredCurvature if CC.latActive else self.curvature
+      if self.noo_route is not None:  # s20: g_blinker NooRouteSteer, the route shape near a NOO turn
+        new_desired_curvature = self.noo_route.apply(
+          new_desired_curvature, CS.vEgo, CC.latActive, CS.steeringPressed,
+          self.sm['s20Noo'] if self.sm.alive['s20Noo'] else None,
+          self.sm["lateralDelay"].lateralDelay + LAT_SMOOTH_SECONDS)
     self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
     lat_delay = self.sm["lateralDelay"].lateralDelay + LAT_SMOOTH_SECONDS
 

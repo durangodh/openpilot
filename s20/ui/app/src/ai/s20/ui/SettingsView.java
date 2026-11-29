@@ -327,6 +327,20 @@ final class SettingsView extends FrameLayout {
     extraToggle("NooTurnPocket", "회전차로 저속 대기", "좌·우회전 차로 준비를 정차 중에도 유지합니다 (10 km/h 이상, 옆 차로·경계·BSD 확인 후 진입).");
     extraStepper("NooHighwayPrepare", "고속도로 출구 준비 거리", "고속도로 분기에서 차로 준비를 시작하는 최대 거리", 100, " m", 0, 2000);
     extraStepper("NooLaneChangeDelay", "NOO 차로변경 대기", "깜빡이 켜고 기다린 뒤 시작 (10 = 1초)", 1, "", 0, 30);
+    extraStepper("NooTurnSpeed", "NOO 회전 속도", "NOO 회전 구간 목표 속도 (모드 '전부'·'감속만', 오파 가감속일 때)", 5, " km/h", 20, 60);
+    extraStepper("NooTurnEndTime", "NOO 회전감속 준비", "회전 몇 초 전까지 목표 속도로 줄일지", 1, " 초", 2, 12);
+    extraToggle("TurnVisionControl", "경로 커브 감속", "NOO 가 켜져 있을 때 내비 경로선의 곡률로 커브 앞에서 감속합니다 (카메라 기반 커브 감속은 아직 없음).");
+    extraStepper("MapTurnSpeedFactor", "경로 커브 속도 비율", "곡률로 계산한 통과 속도에 곱하는 % (작을수록 더 느리게)", 5, " %", 50, 150);
+    extraStepper("AutoCurveSpeedLowerLimit", "커브 최저 속도", "커브 목표 속도가 이 아래로는 안 내려감", 5, " km/h", 5, 80);
+    extraStepper("AutoCurveSpeedDecelRate", "커브 감속 세기", "0 = 카메라 감속 세기와 같게 (×0.01 m/s²)", 10, "", 0, 300);
+    extraChoice("NooRouteSteer", "경로 모양 조향", "회전 60 m 앞, 50 km/h 이하에서 내비 경로선의 모양을 조향에 섞습니다 (20 km/h 이하 최대 60%). "
+        + "핸들을 잡거나 반대로 틀면 바로 꺼짐. 표시만: 섞는 비율만 계산해 보여 줌.",
+        new String[]{"끔", "표시만", "조향"}, new int[]{0, 1, 2});
+    textRow("경로 조향 비율", () -> {
+      JSONObject n = latestNavi();
+      JSONObject r = n != null ? n.optJSONObject("route_steer") : null;
+      return r == null ? "–" : String.format(java.util.Locale.US, "%d%%%s", Math.round(r.optDouble("blend") * 100), r.optInt("mode") == 1 ? " (표시만)" : "");
+    });
     textRow("NOO 상태", () -> {
       JSONObject n = latestNavi();
       return n != null && n.optBoolean("conn") ? "내비 연결됨" : "내비 연결 안 됨 (내비 메뉴 참고)";

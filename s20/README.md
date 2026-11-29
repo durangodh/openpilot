@@ -124,7 +124,16 @@
   켜진 뒤 속도 조절·취소·갭은 리모컨도 됨. 프로세스 `s20btremote` (/dev/input 의 리모컨, 블루투스 켜기·페어링 화면은
   autostart.sh 의 `bt_on`/`bt_settings`), `s20bcanblinker` (ESP32: UDP 7290/7291, S20 허드 폰 핫스팟에 같이 연결).
   리모컨 학습: 설정 → 차로 → 누름 방식 고르고 기능의 "학습" → 리모컨 버튼 (P단 정차 / 시동 끔). 허드 앱 패킷에
-  remote/blinker 상태. 아직 없음: NOO 회전감속(NooMode 0·3 의 감속), 경로 모양 조향(NooRouteSteer, 0.8 lateral planner 전용).
+  remote/blinker 상태.
+  **NOO 회전감속·경로 커브 감속** (`s20/glb/noo_speed.py`, g_blinker cruise_helper 그대로): NOO + NooMode 0·3, 브레이크 안 밟을 때
+  speed_limits_kph(NooTurnSpeed 30, NooTurnEndTime 6 초, 감속 1.2) — 현재·다음 회전 / TurnVisionControl 이면 경로선 곡률
+  커브 속도 (MapTurnSpeedFactor 90 %, 최저 30, AutoCurveSpeedDecelRate). 내비 감속 훅(longitudinal planner)에서 오파 가감속일 때만,
+  감속 하한 -(감속+0.2). g_blinker 의 카메라 기반 커브 감속(vision)은 아직 없음.
+  **경로 모양 조향** (`s20/glb/route_steer.py`, NooRouteSteer 0 끔 / 1 표시만 / 2 조향): master 는 lateral MPC 가 없어 controlsd 에서
+  모델 곡률에 경로선 곡률을 섞음 (g_blinker 는 MPC 기준 경로에 섞음). 같은 함수·한계: NOO 회전 3~60 m 앞, 50 km/h 이하,
+  20 km/h 이하 최대 60 %, 들어갈 때 0.5 초·나올 때 0.25 초, 곡률 0.06·횡가속 2 m/s² 상한, 핸들 터치·반대 조작·경로 이상이면
+  즉시 0. 따라가는 곡률은 v×조향지연 앞 지점 (모델 action 과 같은 방식), controlsd 의 clip_curvature 를 그대로 거침.
+  화면: 설정 → 차로 → "경로 조향 비율". 테스트 `s20/glb/tests/test_noo_speed_steer.py` (실제 경로선 파일).
   NOO 회전조향은 모델에 turnLeft/turnRight desire 로 들어감 (master 모델의 반응은 실차 확인 필요). 테스트:
   `s20/glb/tests/test_s20_integration.py` (실제 모듈: 리모컨 좌 → 깜빡이 먼저 → 1초 뒤 차로변경, 브레이크 취소, ESP32 쪽 메시지)
 - **통합 테스트 (판다·차 없이, 실제 프로세스 코드)**: `s20/tests/test_mad_card.py` (card + DH 인터페이스 + opendbc 패치: 안전 플래그,

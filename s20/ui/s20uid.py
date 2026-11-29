@@ -123,6 +123,13 @@ def navi_status() -> dict:
     out["remote"], out["blinker"] = remote_status(), blinker_status()
   except Exception:
     pass
+  try:  # g_blinker NooRouteSteer share (controlsd, s20/glb/route_steer.py)
+    with open("/dev/shm/s20_route_steer.json") as f:
+      r = json.load(f)
+    if time.time() - r.get("t", 0) < 2:
+      out["route_steer"] = {"mode": int(r.get("mode", 0)), "blend": float(r.get("blend", 0.0))}
+  except (OSError, ValueError):
+    pass
   try:  # S20 HUD phone link (s20/hud/remote_hud.py)
     with open(os.path.join(NAVI_DIR, "s20hud.json")) as f:
       h = json.load(f)

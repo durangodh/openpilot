@@ -28,6 +28,10 @@ GLB_DEFAULTS = {
   "NooHighwayPrepare": (1000, 0, 2000), "NooLaneChangeDelay": (10, 0, 30), "RemoteLaneChangeDelay": (10, 0, 30),
   "BtRemoteEnabled": (0, 0, 1), "CruiseButtonLongDelay": (40, 30, 150),
   "DhBcanBlinker": (0, 0, 1), "DhBcanBlinkerCancel": (0, 0, 1), "DhBcanBlinkerHold": (0, 0, 1),
+  # NOO turn decel / route curve decel / route steering (s20/glb/noo_speed.py, route_steer.py)
+  "NooTurnSpeed": (30, 20, 60), "NooTurnEndTime": (6, 2, 12), "NooRouteSteer": (0, 0, 2),
+  "TurnVisionControl": (0, 0, 1), "MapTurnSpeedFactor": (90, 50, 150), "AutoCurveSpeedLowerLimit": (30, 5, 80),
+  "AutoCurveSpeedDecelRate": (0, 0, 300),
 }
 # the Remote HUD app's settings, names / defaults / ranges as g_blinker (selfdrive/apilot.json group S20HUD); they ride in
 # every HUD packet (s20/hud/remote_hud.py), the map scales and the navi layout in navid's discovery broadcast

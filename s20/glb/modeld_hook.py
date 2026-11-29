@@ -72,3 +72,5 @@ class S20DesireHelper:
     msg.nooRouteLaneCount = int(dh.noo_route_lane_count)
     msg.nooLaneChangeReason = str(dh.noo_reason or "")
     msg.remoteDirection = int(dh.remote_direction)
+    msg.poseTrusted = bool(getattr(dh, "noo_pose_trusted", False))
+    msg.nooDriverCancel = bool(dh.noo_driver_cancel)

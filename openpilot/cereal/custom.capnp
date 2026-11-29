@@ -31,6 +31,8 @@ struct S20Noo @0xaedffd8f31e7b55d {
   nooLaneChangeReason @7 :Text;
   remoteDirection @8 :Int8;           # latched remote lane request
   desire @9 :UInt8;
+  poseTrusted @10 :Bool;              # the nav app's position follows the car (NavigationPoseTrust)
+  nooDriverCancel @11 :Bool;          # opposite torque / blinker, hard cancel or stale guidance
 }
 
 struct CustomReserved2 @0xf35cc4560bbf6ec2 {
