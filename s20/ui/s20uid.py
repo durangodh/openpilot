@@ -140,8 +140,8 @@ def navi_status() -> dict:
 
 def main():
   sm = messaging.SubMaster(["modelV2", "carState", "selfdriveState", "radarState", "extrinsicsCalibration", "deviceState",
-                            "narrowRoadCameraState", "pandaStates", "carParams", "longitudinalPlan", "liveTorqueParameters",
-                            "liveParameters"], ignore_alive=True)
+                            "narrowRoadCameraState", "pandaStates", "carParams", "longitudinalPlan", "lateralTorqueParameters",
+                            "vehicleParameters"], ignore_alive=True)
   params = Params()
   info, t_info, phone_temp = {}, 0.0, (0.0, 0.0)
   settings, settings_vals, t_settings, seen_cmd = SettingsBridge(params, os.path.join(SHARE, "cmd")), {}, 0.0, None
@@ -194,7 +194,7 @@ def main():
                         "car": cp.carFingerprint if sm.seen["carParams"] else "",
                         "calib_perc": calib.calPerc if sm.seen["extrinsicsCalibration"] else 0,
                         "calib_rpy": [round(float(np.degrees(x)), 1) for x in calib.rpyCalib] if len(calib.rpyCalib) == 3 else []}}
-    lp, lt, lpar = sm["longitudinalPlan"], sm["liveTorqueParameters"], sm["liveParameters"]
+    lp, lt, lpar = sm["longitudinalPlan"], sm["lateralTorqueParameters"], sm["vehicleParameters"]
     flags = int(cp.flags) if sm.seen["carParams"] else 0
     out["hud"] = {
       # g_blinker EON screen (selfdrive/ui/qt/onroad.cc): path colour, plan source, gear, blind spots, device row, top line
@@ -204,8 +204,8 @@ def main():
       "brake": bool(cs.brakePressed), "gas": bool(cs.gasPressed),
       "cpu_use": round(float(np.mean(ds.cpuUsagePercent))) if len(ds.cpuUsagePercent) else 0,
       "alert_size": str(ss.alertSize), "personality": ss.personality.raw,
-      "lt": [round(lt.latAccelFactorFiltered, 2), round(lt.frictionCoefficientFiltered, 3)] if sm.seen["liveTorqueParameters"] else None,
-      "sr": [round(cp.steerRatio, 2), round(lpar.steerRatio, 2) if sm.seen["liveParameters"] else 0.0] if sm.seen["carParams"] else None,
+      "lt": [round(lt.latAccelFactorFiltered, 2), round(lt.frictionCoefficientFiltered, 3)] if sm.seen["lateralTorqueParameters"] else None,
+      "sr": [round(cp.steerRatio, 2), round(lpar.steerRatio, 2) if sm.seen["vehicleParameters"] else 0.0] if sm.seen["carParams"] else None,
       "scc_bus": (2 if flags & 8 else 0) if sm.seen["carParams"] and cp.brand == "hyundai" else -1,  # HyundaiFlags.CAMERA_SCC
       "long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
       "lead1": None, "lead2": None, "vision_d": 0.0, "path_l": [], "path_r": [], "tpms": tpms,
@@ -214,7 +214,7 @@ def main():
       path = np.array([m.position.x, m.position.y, m.position.z]).T
       max_x = float(np.clip(path[-1, 0], MIN_DIST, MAX_DIST))
       lead = rs.leadOne if sm.seen["radarState"] else None
-      if lead is not None and lead.status:
+      if lead is not None and lead.present:
         max_x = float(np.clip(lead.dRel * 2.0 - min(lead.dRel * 0.7, 10.0), 0.0, max_x))
       out["path"] = line_polygon(T, path, 0.9, z_off, max_x)
       # g_blinker draws the path as two bands (0-45 % and 55-100 % of its width) with a gap in the middle
@@ -222,7 +222,7 @@ def main():
         out["hud"][key] = line_polygon(T, path + np.array([0, side * 0.495, 0]), 0.405, z_off, max_x)
       if sm.seen["radarState"]:
         for key, ld in (("lead1", rs.leadOne), ("lead2", rs.leadTwo)):
-          if ld.status:
+          if ld.present:
             out["hud"][key] = lead_box(T, ld, path, z_off)
       if len(m.leadsV3) and m.leadsV3[0].prob > 0.5 and len(m.leadsV3[0].x):
         out["hud"]["vision_d"] = round(float(m.leadsV3[0].x[0]), 1)
@@ -232,7 +232,7 @@ def main():
       for i, re in enumerate(m.roadEdges):
         std = float(m.roadEdgeStds[i]) if i < len(m.roadEdgeStds) else 1.0
         out["edges"].append({"std": round(std, 2), "poly": line_polygon(T, np.array([re.x, re.y, re.z]).T, 0.025, 0, MAX_DIST)})
-      if lead is not None and lead.status:
+      if lead is not None and lead.present:
         idx = int(np.searchsorted(path[:, 0], lead.dRel).clip(0, len(path) - 1))
         p = project(T, np.array([[lead.dRel, -lead.yRel, path[idx, 2] + z_off]]))
         if len(p):
