@@ -95,5 +95,14 @@ class TestNavid(unittest.TestCase):
     self.assertEqual(len(json.load(open(navid.STATE_FILE))["route"]["polyline"]), 50)
 
 
+class TestDiscovery(unittest.TestCase):
+  def test_targets(self):
+    out = """1: lo    inet 127.0.0.1/8 scope host lo\\       valid_lft forever
+33: wlan0    inet 192.168.1.7/24 brd 192.168.1.255 scope global wlan0\\       valid_lft forever
+40: rmnet_data0    inet 10.1.2.3/30 scope global rmnet_data0
+41: wlan1    inet 192.168.43.1/24 brd 192.168.43.255 scope global wlan1"""
+    self.assertEqual(navid.broadcast_targets(out), [("192.168.1.7", "192.168.1.255"), ("192.168.43.1", "192.168.43.255")])
+
+
 if __name__ == "__main__":
   unittest.main()

@@ -2,7 +2,8 @@
 """
 Navigation data from the phone nav apps (TMAP / NAVER / Kakao) for the S20 FE, ported from g_blinker's
 carrot_navi_server.py so the same LSPosed modules on the main phone work unchanged:
-  - UDP broadcast {"ip": <this phone>, ...} to 255.255.255.255:7705 every second; the modules find us with it
+  - UDP broadcast {"ip": <this phone>, ...} on every Wi-Fi / hotspot network, port 7705, every second; the nav
+    modules (S20 HUD or main phone) find us with it
   - WebSocket server on TCP 7714: /api/navi/ws/v2/json/<tmap|naver|kakao>/<stream> state sockets and a /control/
     socket (requirements_query / catalog_query -> subscription manifest). Text frames
     {"type":"item_update","name":<stream>,"present":true,"value":{...}} update the state.
@@ -299,27 +300,49 @@ def handle_client(conn, state):
       pass
 
 
-def local_ip():
-  s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-  try:
-    s.connect(("10.255.255.255", 1))  # no packet is sent; picks the interface of the default / Wi-Fi route
-    return s.getsockname()[0]
-  except OSError:
-    return None
-  finally:
-    s.close()
+def broadcast_targets(ip_addr_output: str):
+  """(own ip, broadcast address) per IPv4 network from `ip -o -4 addr show`: Wi-Fi client and this phone's own
+  hotspot alike, so the nav module on the S20 HUD (or the main phone) finds us whichever phone hosts the network.
+  Loopback and mobile data (rmnet / ccmni) are skipped."""
+  out = []
+  for line in ip_addr_output.splitlines():
+    f = line.split()
+    if "inet" not in f:
+      continue
+    ifname = f[1]
+    if ifname == "lo" or ifname.startswith(("rmnet", "ccmni", "dummy", "tun")):
+      continue
+    ip = f[f.index("inet") + 1].split("/")[0]
+    brd = f[f.index("brd") + 1] if "brd" in f else "255.255.255.255"
+    out.append((ip, brd))
+  return out
 
 
 def discovery_loop():
+  import subprocess
   sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
   sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
   while True:
-    ip = local_ip()
-    if ip and not ip.startswith("127."):
+    try:
+      targets = broadcast_targets(subprocess.run(["ip", "-o", "-4", "addr", "show"], capture_output=True, text=True,
+                                                 timeout=2).stdout)
+    except (OSError, subprocess.SubprocessError):
+      targets = []
+    if not targets:  # no iproute2 in the chroot: the interface of the default route
+      t = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
       try:
-        sock.sendto(json.dumps({"ip": ip, "navi_debug": 0, "hud_wide_map": 0}).encode(), ("255.255.255.255", DISCOVERY_PORT))
+        t.connect(("10.255.255.255", 1))
+        targets = [(t.getsockname()[0], "255.255.255.255")]
       except OSError:
         pass
+      finally:
+        t.close()
+    for ip, brd in targets:
+      for dst in {brd, "255.255.255.255"}:
+        try:
+          sock.sendto(json.dumps({"ip": ip, "navi_debug": 0, "hud_wide_map": 0}).encode(), (dst, DISCOVERY_PORT))
+        except OSError:
+          pass
     time.sleep(1)
 
 
