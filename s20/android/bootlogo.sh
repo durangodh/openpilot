@@ -45,20 +45,5 @@ case "$1" in
     echo "$name" > $OUT/partition
     chmod -R a+rX $OUT; chmod 600 $BK/$name.orig.img
     ;;
-  scan)
-    # copies of the partitions that could hold the boot pictures on a Snapdragon Samsung, for s20bootlogo scan to
-    # look into (read only). Partitions with keys or device identifiers are never read: efs, sec_efs, keydata,
-    # keyrefuge, keystore, param, persist, persistent, modem*, fsg, fsc, modemst*, mdm*, metadata, userdata, ...
-    S=$OUT/scan; rm -rf $S; mkdir -p $S
-    for n in abl xbl xbl_config steady dpo multiimgoem multiimgqti toolsfv apdp aop devcfg hyp tz uefisecapp qupfw \
-             bksecapp storsec spunvm imagefv logfs dtbo vbmeta_samsung prism optics omr pad; do
-      d=/dev/block/by-name/$n
-      [ -e $d ] || continue
-      sz=$(blockdev --getsize64 $d 2>/dev/null || echo 0)
-      [ "$sz" -gt 0 ] && [ "$sz" -le 67108864 ] || { echo "$n: skipped ($sz bytes)"; continue; }
-      dd if=$d of=$S/$n.img bs=1048576 2>/dev/null && echo "$n: $sz bytes"
-    done
-    chmod -R a+rX $S
-    ;;
-  *) echo "usage: bootlogo.sh list|scan"; exit 1 ;;
+  *) echo "usage: bootlogo.sh list"; exit 1 ;;
 esac
