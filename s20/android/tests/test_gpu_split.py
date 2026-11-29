@@ -80,23 +80,27 @@ def cpu_warp(t, Y, U, V):
   return y, u, v
 
 
-def gpu(ctx, Y, U, V, flip, warp, interleaved):
+def gpu(ctx, Y, U, V, flip, warp, interleaved, used):
+  """GpuSplit.render: only Split.used goes up (the rest of each texture is garbage here), one NV12 target, one read"""
   prog = ctx.program(vertex_shader="#version 330\nvoid main() {\n"
                      "  vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0);\n"
                      "  gl_Position = vec4(p, 0.0, 1.0);\n}\n", fragment_shader=frag_source())
   ctx.pack_alignment = ctx.unpack_alignment = 1
 
-  def tex(arr, comps):
-    t = ctx.texture((arr.shape[1] // comps, arr.shape[0]), comps, np.ascontiguousarray(arr).tobytes())
+  def tex(arr, comps, rect):
+    w, h = arr.shape[1] // comps, arr.shape[0]
+    t = ctx.texture((w, h), comps, np.full((h, w * comps), 255, np.uint8).tobytes())  # garbage outside the used rect
     t.repeat_x = t.repeat_y = False
+    x, y, rw, rh = rect
+    t.write(np.ascontiguousarray(arr[y:y + rh, x * comps:(x + rw) * comps]).tobytes(), viewport=(x, y, rw, rh))
     return t
-  ty = tex(Y, 1)
+  ty = tex(Y, 1, used[0:4])
   if interleaved:  # Image planes with pixel stride 2: U plane = U,V,U,V...; V plane = V,U,V,U... (NV12 buffer)
     uv = np.stack([U, V], axis=-1).reshape(U.shape[0], -1)
     vu = np.stack([V, U], axis=-1).reshape(V.shape[0], -1)
-    tu, tv = tex(uv, 2), tex(vu, 2)
+    tu, tv = tex(uv, 2, used[4:8]), tex(vu, 2, used[4:8])
   else:
-    tu, tv = tex(U, 1), tex(V, 1)
+    tu, tv = tex(U, 1, used[4:8]), tex(V, 1, used[4:8])
   for i, t in enumerate((ty, tu, tv)):
     t.use(i)
   for name, val in (("tY", 0), ("tU", 1), ("tV", 2), ("srcSize", (SW, SH)), ("outSize", (OW, OH)), ("k", K), ("oc", OC),
@@ -105,15 +109,16 @@ def gpu(ctx, Y, U, V, flip, warp, interleaved):
     if name in prog:
       prog[name].value = val
   vao = ctx.vertex_array(prog, [])
-  out = []
-  for chroma, (w, h) in ((0, (OW // 4, OH)), (1, (OW // 4, OH // 2))):
-    fbo = ctx.framebuffer(color_attachments=[ctx.renderbuffer((w, h), 4)])
-    fbo.use()
-    ctx.viewport = (0, 0, w, h)
+  w = OW // 4
+  fbo = ctx.framebuffer(color_attachments=[ctx.renderbuffer((w, OH * 3 // 2), 4)])
+  fbo.use()
+  for chroma, row0, h in ((0, 0, OH), (1, OH, OH // 2)):
+    ctx.viewport = (0, row0, w, h)
     prog["chroma"].value = chroma
+    prog["rowOff"].value = float(row0)
     vao.render(vertices=3)
-    out.append(np.frombuffer(fbo.read(components=4, alignment=1), np.uint8).reshape(h, w * 4).astype(np.int64))
-  y, uv = out
+  nv12 = np.frombuffer(fbo.read(components=4, alignment=1), np.uint8).reshape(OH * 3 // 2, OW).astype(np.int64)
+  y, uv = nv12[:OH], nv12[OH:]
   return y, uv[:, 0::2], uv[:, 1::2]
 
 
@@ -143,9 +148,11 @@ class TestGpuSplit(unittest.TestCase):
     cls.tmp.cleanup()
 
   def check(self, flip, warp, interleaved=False):
-    t = tables(self.tmp.name, flip, warp)
+    *t, used = tables(self.tmp.name, flip, warp)
     ref = (cpu_warp if warp else cpu_split)(t, self.Y, self.U, self.V)
-    got = gpu(self.ctx, self.Y, self.U, self.V, flip, warp, interleaved)
+    got = gpu(self.ctx, self.Y, self.U, self.V, flip, warp, interleaved, [int(v) for v in used])
+    # only a part of the camera image is uploaded now
+    self.assertLess(used[2] * used[3], 0.6 * SW * SH)
     for name, a, b in zip("YUV", ref, got, strict=True):
       self.assertEqual(a.shape, b.shape, name)
       d = a - b

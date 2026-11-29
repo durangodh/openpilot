@@ -143,10 +143,9 @@ final class RingWriter {
       long id = frameId;
       int slot = (int) (id % SLOTS), meta = 64 + 32 * slot, base = HEADER + slot * frameSize;
       buf.putLong(meta, 0);  // writing
-      ByteBuffer y = buf.duplicate(), uv = buf.duplicate();
-      y.position(base);
-      uv.position(base + width * height);
-      gpu.render(img, y.slice(), uv.slice());
+      ByteBuffer nv12 = buf.duplicate();
+      nv12.position(base);
+      gpu.render(img, nv12.slice());
       frameId++;
       done(meta, id, img);
       return true;

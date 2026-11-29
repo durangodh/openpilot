@@ -6,7 +6,7 @@ import java.lang.reflect.Constructor;
 
 /**
  * test_gpu_split.py: Split's CPU tables for a made-up camera (args: out file, srcW srcH outW outH k ocx ocy flip warp),
- * written as little-endian int32 arrays so the test can redo RingWriter.writeSplit / writeWarp and compare the shader.
+ * and the used source rectangles (Split.used, last), written as little-endian int32 arrays so the test can redo RingWriter.writeSplit / writeWarp and compare the shader.
  * Runs on a desktop JVM (only Split's constructor, no Android calls).
  */
 public final class SplitDump {
@@ -32,8 +32,8 @@ public final class SplitDump {
     Split s = c.newInstance(sw, sh, ow, oh, 1000f, 1000f * k, ocx, ocy, flip, new float[] {g[7], g[8], g[9], g[10], g[11]}, warp);
     try (DataOutputStream o = new DataOutputStream(new FileOutputStream(a[0]))) {
       int[][] arrays = warpOn ? new int[][] {s.wIdx, s.wWt, s.cIdx, s.cWt,
-                                             {s.rx0, s.ry0, s.rw, s.rh, s.crx0, s.cry0, s.crw, s.crh}}
-                              : new int[][] {s.xi, s.xf, s.yi, s.yf, s.cxi, s.cxf, s.cyi, s.cyf};
+                                             {s.rx0, s.ry0, s.rw, s.rh, s.crx0, s.cry0, s.crw, s.crh}, s.used}
+                              : new int[][] {s.xi, s.xf, s.yi, s.yf, s.cxi, s.cxf, s.cyi, s.cyf, s.used};
       for (int[] arr : arrays) {
         o.writeInt(Integer.reverseBytes(arr.length));
         for (int v : arr) o.writeInt(Integer.reverseBytes(v));

@@ -33,6 +33,9 @@ final class Split {
   final float k, ocx, ocy;
   final boolean flip;
   float[] gl;
+  // source pixels the road frame reads, for uploading only those to the GPU: {x, y, w, h} luma then chroma, 2 px of
+  // margin (the GPU's bilinear rounding may touch the neighbour), clamped to the planes
+  final int[] used;
 
   /** source position (continuous luma pixels of the second output) where the undistorted point (x, y) really is */
   interface Warp { void apply(float[] xy); }
@@ -53,6 +56,9 @@ final class Split {
       wIdx = wWt = cIdx = cWt = null;
       rx0 = ry0 = rw = rh = crx0 = cry0 = crw = crh = 0;
       maxShift = 0;
+      int[] ry = range(yi), cry = range(cyi);
+      used = concat(pad(x0, ry[0], x1 - x0 + 1, ry[1] - ry[0] + 1, srcW, srcH),
+                    pad(cx0, cry[0], cx1 - cx0 + 1, cry[1] - cry[0] + 1, srcW / 2, srcH / 2));
       return;
     }
     // luma: positions in source pixels; chroma: the same points in half-size planes
@@ -63,6 +69,19 @@ final class Split {
     int[][] lt = tables(lp, srcW, srcH, lr), ct = tables(cp, srcW / 2, srcH / 2, crr);
     wIdx = lt[0]; wWt = lt[1]; cIdx = ct[0]; cWt = ct[1];
     maxShift = lp[2][0] * k;
+    used = concat(pad(rx0, ry0, rw, rh, srcW, srcH), pad(crx0, cry0, crw, crh, srcW / 2, srcH / 2));
+  }
+
+  /** {x, y, w, h} grown by 2 px on every side, inside a w x h plane */
+  private static int[] pad(int x, int y, int w, int h, int pw, int ph) {
+    int x0 = Math.max(0, x - 2), y0 = Math.max(0, y - 2), x1 = Math.min(pw, x + w + 2), y1 = Math.min(ph, y + h + 2);
+    return new int[] {x0, y0, x1 - x0, y1 - y0};
+  }
+
+  private static int[] concat(int[] a, int[] b) {
+    int[] r = java.util.Arrays.copyOf(a, a.length + b.length);
+    System.arraycopy(b, 0, r, a.length, b.length);
+    return r;
   }
 
   /**
