@@ -174,7 +174,7 @@ final class SettingsView extends FrameLayout {
       else if (action.startsWith("bt_")) toast(what + " 요청함");
       else if (!action.equals("reboot") && !action.equals("poweroff")) toast(what + " 요청함 — 20~30초 뒤 화면이 바뀝니다");
       // openpilot restarts for a mode change / restart: close the settings so the spinner and then the new screen show
-      if (action.startsWith("mode_") || action.startsWith("cam_") || action.equals("restart")) { setVisibility(GONE); onClose.run(); }
+      if (action.startsWith("mode_") || action.startsWith("cam_") || action.equals("restart") || action.equals("rebuild")) { setVisibility(GONE); onClose.run(); }
     } catch (Exception e) {
       toast(what + " 실패: " + e.getMessage() + " (PC 에서 autostart.sh restart 후 다시)");
     }
@@ -234,6 +234,10 @@ final class SettingsView extends FrameLayout {
     textRow("차량", () -> or(st.optString("car"), "인식 안 됨"));
     buttonRow("캘리브레이션 초기화", this::calibDesc, "초기화", true,
         () -> confirm("캘리브레이션 초기화", "캘리브레이션을 초기화할까요?", "초기화", () -> send("reset_calib", null, null)));
+    buttonRow("전체 재빌드", () -> "빌드 결과를 모두 지우고 openpilot 을 처음부터 다시 빌드합니다 (주행 모델 포함, 30~90분). "
+        + "업데이트 뒤에도 이상할 때만 쓰세요. 진행: 시작 화면 퍼센트 / APM tmux log.", "재빌드", false,
+        () -> confirm("전체 재빌드", "빌드 결과를 모두 지우고 처음부터 다시 빌드할까요? 30~90분 걸리고 그동안 openpilot 을 쓸 수 없습니다.", "재빌드",
+            () -> root("전체 재빌드", "rebuild")));
     LinearLayout r = row("재부팅 / 전원 끄기", "폰 전체를 다시 켜거나 끕니다.");
     Button rb = button("재부팅", BTN), off = button("전원 끄기", RED);
     rb.setOnClickListener(v -> confirm("재부팅", "폰을 재부팅할까요?", "재부팅", () -> root("재부팅", "reboot")));
@@ -241,16 +245,24 @@ final class SettingsView extends FrameLayout {
     actions(r, rb, off);
   }
 
+  /** like comma's settings (device.py): mount limits, where the device points now, steering calibration progress */
   private String calibDesc() {
-    StringBuilder d = new StringBuilder("openpilot 은 계속 캘리브레이션하므로 초기화는 거의 필요 없습니다.");
+    StringBuilder d = new StringBuilder("openpilot 은 장치가 좌우 4°, 위 5°, 아래 9° 안으로 달려 있어야 합니다.");
     JSONArray rpy = st.optJSONArray("calib_rpy");
-    if (rpy != null && rpy.length() == 3) {
-      double pitch = rpy.optDouble(1), yaw = rpy.optDouble(2);
-      d.append(String.format(Locale.US, " 지금 장치는 %.1f° %s, %.1f° %s 향해 있습니다.", Math.abs(pitch), pitch > 0 ? "아래" : "위",
-          Math.abs(yaw), yaw > 0 ? "왼쪽" : "오른쪽"));
+    String status = st.optString("calib_status");
+    if (rpy != null && rpy.length() == 3 && !status.isEmpty() && !status.equals("none") && !status.equals("uncalibrated")) {
+      double pitch = rpy.optDouble(1), yaw = rpy.optDouble(2), roll = rpy.optDouble(0);
+      d.append(String.format(Locale.US, " 지금 장치는 %s %.1f°, %s %.1f° 틀어져 있습니다 (기울기 %.1f°).",
+          yaw > 0 ? "왼쪽" : "오른쪽", Math.abs(yaw), pitch > 0 ? "아래" : "위", Math.abs(pitch), roll));
+      if (Math.abs(yaw) > 4 || pitch < -5 || pitch > 9) d.append(" 범위를 넘었습니다: 거치 각도를 고쳐 주세요.");
+    } else {
+      int perc = st.optInt("calib_perc");
+      d.append(perc > 0 ? " 캘리브레이션 중 " + perc + "% (직선 도로를 몇 분 달리면 끝납니다)." : " 아직 캘리브레이션 전입니다.");
     }
-    int perc = st.optInt("calib_perc");
-    if (perc > 0 && perc < 100) d.append(" 진행 ").append(perc).append("%.");
+    int lag = st.optInt("lag_perc", -1), tq = st.optInt("torque_perc", -1);
+    if (lag >= 0) d.append(lag < 100 ? "\n조향 지연 캘리브레이션 " + lag + "%." : "\n조향 지연 캘리브레이션 완료.");
+    if (tq >= 0) d.append(tq < 100 ? " 조향 토크 반응 캘리브레이션 " + tq + "%." : " 조향 토크 반응 캘리브레이션 완료.");
+    d.append("\nopenpilot 은 계속 캘리브레이션하므로 초기화는 거의 필요 없습니다. 초기화하면 시동이 켜져 있을 때 openpilot 이 다시 시작됩니다.");
     return d.toString();
   }
 

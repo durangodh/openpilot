@@ -159,6 +159,9 @@ cmdloop() {
         mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
         mode_demo) setsid sh $SELF mode demo >> $LOG/autostart.log 2>&1 & ;;
         update) setsid sh $SELF update >> $LOG/autostart.log 2>&1 & ;;
+        # full rebuild: launch_s20.sh cleans (scons -c) and builds everything again at the next start
+        rebuild) rm -f /data/s20pilot/rootfs/root/.s20_built; touch /data/s20pilot/rootfs/root/.s20_clean_build
+          setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         # camera choice; modeld picks its inputs when it starts, so the camera bridge and openpilot restart
         cam_main|cam_uw)
           echo "${a#cam_}" > $CAM_FILE; chmod 644 $CAM_FILE

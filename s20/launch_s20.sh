@@ -13,6 +13,11 @@ export S20=1 PYTHONPATH=$PWD S20_MODE=${1:-manager}
 # (op_error.txt) and in this tmux pane (APM "tmux log") until the next update / restart.
 BUILT=/root/.s20_built
 head=$(git rev-parse HEAD 2>/dev/null)
+if [ -f /root/.s20_clean_build ]; then  # settings -> 장치 -> 전체 재빌드
+  echo "launch_s20: $(date '+%F %T') full rebuild: scons -c"
+  S20=1 scons -c > /s20share/log/build_clean.log 2>&1
+  rm -f /root/.s20_clean_build $BUILT
+fi
 if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" != "$head" ]; then
   echo "launch_s20: $(date '+%F %T') building $head (scons -j4; log /s20share/log/build.log)"
   start=$(date +%s)

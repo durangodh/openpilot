@@ -114,6 +114,48 @@ def read_tpms():
     return None
 
 
+_calib_cache: dict = {"t": 0.0, "v": {}}
+
+
+def calib_info(params, live=None) -> dict:
+  """Mount angles and calibration progress like comma's settings (device.py _update_calib_description): the live
+  calibration while openpilot runs, else the stored CalibrationParams; steering delay (LiveDelay) and torque
+  (LiveTorqueParameters) progress. Params read at most every 5 s."""
+  now = time.monotonic()
+  if live is None and now - _calib_cache["t"] < 5.0:
+    return _calib_cache["v"]
+  out = {"calib_status": "none", "calib_perc": 0, "calib_rpy": [], "lag_perc": -1, "torque_perc": -1}
+  try:
+    c = live
+    if c is None:
+      raw = params.get("CalibrationParams")
+      if raw:
+        c = messaging.log_from_bytes(raw, log.Event).extrinsicsCalibration
+    if c is not None:
+      out["calib_status"] = str(c.calStatus)
+      out["calib_perc"] = int(c.calPerc)
+      if len(c.rpyCalib) == 3:
+        out["calib_rpy"] = [round(float(np.degrees(x)), 1) for x in c.rpyCalib]
+  except Exception:
+    pass
+  try:
+    raw = params.get("LiveDelay")
+    if raw:
+      out["lag_perc"] = int(messaging.log_from_bytes(raw, log.Event).lateralDelay.calPerc)
+  except Exception:
+    pass
+  try:
+    raw = params.get("LiveTorqueParameters")
+    if raw:
+      t = messaging.log_from_bytes(raw, log.Event).lateralTorqueParameters
+      if t.useParams:
+        out["torque_perc"] = int(t.calPerc)
+  except Exception:
+    pass
+  _calib_cache.update(t=now, v=out)
+  return out
+
+
 def navi_status() -> dict:
   """The phone nav app link (s20navid guide file) and what the speed control acts on (planner_hook ctrl file)."""
   out = {"conn": False, "source": "", "road_limit": 0, "cam": None, "hud": None, "remote": None, "blinker": None}
@@ -233,8 +275,7 @@ def run():
                         "has_long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
                         "alpha_avail": bool(sm.seen["carParams"] and cp.alphaLongitudinalAvailable),
                         "car": cp.carFingerprint if sm.seen["carParams"] else "",
-                        "calib_perc": calib.calPerc if sm.seen["extrinsicsCalibration"] else 0,
-                        "calib_rpy": [round(float(np.degrees(x)), 1) for x in calib.rpyCalib] if len(calib.rpyCalib) == 3 else []}}
+                        **calib_info(params, calib if sm.seen["extrinsicsCalibration"] else None)}}
     lp, lt, lpar = sm["longitudinalPlan"], sm["lateralTorqueParameters"], sm["vehicleParameters"]
     flags = int(cp.flags) if sm.seen["carParams"] else 0
     out["hud"] = {

@@ -108,3 +108,49 @@ PARAMS_DIR = ""
 
 if __name__ == "__main__":
   unittest.main()
+
+
+class TestCalibInfo(unittest.TestCase):
+  def test_stored_and_live_calibration(self):
+    try:
+      import openpilot.cereal.messaging  # noqa: F401  (s20uid needs msgq built)
+    except ImportError:
+      raise unittest.SkipTest("needs msgq built") from None
+    import math
+    from openpilot.cereal import log
+    import s20.ui.s20uid as u
+
+    def msg(which, fill):
+      e = log.Event.new_message()
+      fill(e.init(which))
+      return e.to_bytes()
+
+    def calib(c):
+      c.calStatus = log.ExtrinsicsCalibration.Status.calibrated
+      c.calPerc = 100
+      c.rpyCalib = [0.0, math.radians(2.5), math.radians(-1.2)]  # 2.5 deg down, 1.2 deg right
+
+    def lag(d):
+      d.calPerc = 40
+
+    def torque(t):
+      t.useParams = True
+      t.calPerc = 100
+
+    stored = {"CalibrationParams": msg("extrinsicsCalibration", calib), "LiveDelay": msg("lateralDelay", lag),
+              "LiveTorqueParameters": msg("lateralTorqueParameters", torque)}
+
+    class P:
+      def get(self, k):
+        return stored.get(k)
+
+    u._calib_cache.update(t=0.0, v={})
+    info = u.calib_info(P())
+    self.assertEqual(info["calib_status"], "calibrated")
+    self.assertEqual(info["calib_rpy"], [0.0, 2.5, -1.2])
+    self.assertEqual((info["lag_perc"], info["torque_perc"]), (40, 100))
+    live = log.Event.new_message().init("extrinsicsCalibration")
+    live.calStatus = log.ExtrinsicsCalibration.Status.uncalibrated
+    live.calPerc = 30
+    info = u.calib_info(P(), live)  # openpilot running: the live values
+    self.assertEqual((info["calib_status"], info["calib_perc"]), ("uncalibrated", 30))
