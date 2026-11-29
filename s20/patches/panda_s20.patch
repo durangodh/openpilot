@@ -1,0 +1,57 @@
+diff --git a/board/drivers/can_common.h b/board/drivers/can_common.h
+index 3633621..d8cb64f 100644
+--- a/board/drivers/can_common.h
++++ b/board/drivers/can_common.h
+@@ -116,7 +116,8 @@ void can_clear(can_ring *q) {
+ // Panda:       Bus 0=CAN1   Bus 1=CAN2   Bus 2=CAN3
+ bus_config_t bus_config[PANDA_CAN_CNT] = {
+   { .bus_lookup = 0U, .can_num_lookup = 0U, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
+-  { .bus_lookup = 1U, .can_num_lookup = 1U, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
++  // s20 (Genesis DH, like g_blinker): bus 1 is a tap on the low-speed M-CAN, 100 kbps, always listen-only (S20_MCAN_BUS)
++  { .bus_lookup = 1U, .can_num_lookup = 1U, .can_speed = S20_MCAN_SPEED, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
+   { .bus_lookup = 2U, .can_num_lookup = 2U, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
+ };
+ 
+diff --git a/board/drivers/drivers.h b/board/drivers/drivers.h
+index cee8070..ad3b8ea 100644
+--- a/board/drivers/drivers.h
++++ b/board/drivers/drivers.h
+@@ -42,6 +42,11 @@ extern uint32_t rx_buffer_overflow;
+ extern can_health_t can_health[PANDA_CAN_CNT];
+ 
+ extern bool can_silent;
++
++// s20: panda bus 1 on the Genesis DH M-CAN (100 kbps, like g_blinker): never ACKs, transmits or sends error frames
++// there, whatever the safety mode, and the host cannot change its speed
++#define S20_MCAN_BUS 1U
++#define S20_MCAN_SPEED 1000U  // 100 kbps
+ extern bool can_loopback;
+ 
+ // ******************* functions prototypes *********************
+diff --git a/board/drivers/fdcan.h b/board/drivers/fdcan.h
+index 10be8b1..09f8e3b 100644
+--- a/board/drivers/fdcan.h
++++ b/board/drivers/fdcan.h
+@@ -16,7 +16,7 @@ static bool can_set_speed(uint8_t can_number) {
+     bus_config[bus_number].can_data_speed,
+     bus_config[bus_number].canfd_non_iso,
+     can_loopback,
+-    can_silent
++    can_silent || (bus_number == S20_MCAN_BUS)  // s20: M-CAN tap, listen-only
+   );
+   return ret;
+ }
+diff --git a/board/main_comms.h b/board/main_comms.h
+index d39b382..c0e0735 100644
+--- a/board/main_comms.h
++++ b/board/main_comms.h
+@@ -246,7 +246,8 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
+     }
+     // **** 0xde: set can bitrate
+     case 0xde:
+-      if ((req->param1 < PANDA_CAN_CNT) && is_speed_valid(req->param2, speeds, sizeof(speeds)/sizeof(speeds[0]))) {
++      // s20: the M-CAN tap (bus 1) stays at 100 kbps
++      if ((req->param1 < PANDA_CAN_CNT) && (req->param1 != S20_MCAN_BUS) && is_speed_valid(req->param2, speeds, sizeof(speeds)/sizeof(speeds[0]))) {
+         bus_config[req->param1].can_speed = req->param2;
+         bool ret = can_init(CAN_NUM_FROM_BUS_NUM(req->param1));
+         UNUSED(ret);

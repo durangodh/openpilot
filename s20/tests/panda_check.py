@@ -65,7 +65,8 @@ def summarize(frames, secs: float, ccan: dict[int, str], mcan: dict[int, str]):
     checks[f"{n} (0x{a:03X}) on bus 0"] = on(0, a)
   checks["M-CAN messages on bus 1"] = sum(hz[1].values()) > 0
   if not hz[1]:
-    lines.append("nothing on bus 1: M-CAN not connected, or its speed differs (M-CAN is often 100 kbps, panda default 500)")
+    lines.append("nothing on bus 1: M-CAN not connected (tap / CANBridge-LS converter?), or the panda firmware is not the S20 one "
+                 "(bus 1 must be 100 kbps listen-only, panda_s20.patch)")
   for k, ok in checks.items():
     lines.append(f"{'OK  ' if ok else 'FAIL'} {k}")
   return lines, checks
@@ -103,6 +104,9 @@ def main():
       for b, cs in enumerate((p.canState0, p.canState1, p.canState2)):
         out.append(f"  bus {b}: {cs.canSpeed} kbps, rx {cs.totalRxCnt}, errors {cs.totalErrorCnt}, busOff {cs.busOff}, "
                    f"last error {cs.lastError}")
+      if p.canState1.canSpeed != 100:
+        out.append(f"  FAIL bus 1 is {p.canState1.canSpeed} kbps, not 100: the panda runs a firmware without panda_s20.patch "
+                   "(M-CAN must stay 100 kbps listen-only). Unplug bus 1 until the S20 firmware is flashed")
   else:
     out.append("no pandaStates: is the panda plugged in, and openpilot (pandad) running?")
   if not frames:
