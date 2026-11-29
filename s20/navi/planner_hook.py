@@ -23,9 +23,12 @@ class NaviPlannerHook:
     self.last_settings = self.last_write = 0.0
     from s20.glb.noo_speed import NooSpeed
     self.noo = NooSpeed()  # g_blinker NOO turn decel / route curve decel
+    from s20.glb.vision_curve import VisionCurveCap
+    self.vision = VisionCurveCap()  # g_blinker camera curve decel (TurnVisionControl)
 
-  def apply(self, v_cruise: float, v_ego: float, op_long: bool, a_cruise_min: float, brake_pressed: bool = False):
-    """-> (v_cruise m/s, cruise accel lower bound m/s^2)"""
+  def apply(self, v_cruise: float, v_ego: float, op_long: bool, a_cruise_min: float, brake_pressed: bool = False,
+            sm=None):
+    """-> (v_cruise m/s, cruise accel lower bound m/s^2); sm: plannerd's SubMaster (modelV2, carState) for the curve"""
     now = time.monotonic()
     if now - self.last_settings > 1.0:
       self.last_settings = now
@@ -49,6 +52,22 @@ class NaviPlannerHook:
       v_cruise = noo_kph / 3.6
       a_cruise_min = min(a_cruise_min, max(-2.5, min(-1.2, -(noo_decel + 0.2))))
       info = dict(info, noo_source=noo_src, noo_kph=round(noo_kph, 1))
+      active = True
+    # g_blinker camera curve decel: the model's path ahead (TurnVisionControl, openpilot longitudinal only)
+    try:
+      if sm is not None:
+        model_ok = bool(sm.valid.get("modelV2", True) and sm.alive.get("modelV2", True))
+        vis_kph, vis_decel = self.vision.cap(sm["modelV2"], model_ok, v_ego, float(sm["carState"].aEgo))
+      else:
+        vis_kph, vis_decel = None, 0.0
+    except Exception:
+      vis_kph, vis_decel = None, 0.0
+    if vis_kph is not None:
+      info = dict(info, vision_kph=round(vis_kph, 1))
+    if op_long and vis_kph is not None and vis_kph / 3.6 < v_cruise:
+      v_cruise = vis_kph / 3.6
+      a_cruise_min = min(a_cruise_min, max(-2.5, min(-1.2, -(vis_decel + 0.2))))
+      info = dict(info, noo_source="vision", noo_kph=round(vis_kph, 1))
       active = True
     if now - self.last_write > 0.25:
       self.last_write = now

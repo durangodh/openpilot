@@ -336,6 +336,14 @@ final class SettingsView extends FrameLayout {
     extraChoice("LaneChangeNeedTorque", "리모컨·NOO 차로변경 시작", "사용 안 함 / 조건이 맞으면 바로 / 핸들을 같은 방향으로 살짝 밀어야 시작",
         new String[]{"안 함", "바로", "핸들 밀기"}, new int[]{-1, 0, 1});
 
+    section("커브 감속");
+    extraToggle("TurnVisionControl", "커브 감속", "카메라(모델)가 보는 앞길의 커브로 미리 감속합니다 (g_blinker 방식, 오파 가감속일 때). "
+        + "NOO 가 켜져 있으면 내비 경로선의 커브도 씁니다. 콤마 기본 커브 감속은 그대로 있고 더 느린 쪽이 적용됩니다.");
+    extraStepper("AutoCurveSpeedFactor", "카메라 커브 민감도", "카메라로 본 커브를 몇 % 로 볼지 (클수록 더 일찍·많이 감속)", 10, " %", 50, 300);
+    extraStepper("MapTurnSpeedFactor", "경로 커브 속도 비율", "내비 경로 곡률로 계산한 통과 속도에 곱하는 % (작을수록 더 느리게)", 5, " %", 50, 150);
+    extraStepper("AutoCurveSpeedLowerLimit", "커브 최저 속도", "커브 목표 속도가 이 아래로는 안 내려감", 5, " km/h", 5, 80);
+    extraStepper("AutoCurveSpeedDecelRate", "커브 감속 세기", "0 = 카메라 감속 세기와 같게 (×0.01 m/s²)", 10, "", 0, 300);
+
     section("NOO (내비 연동 주행)");
     extraToggle("NavigationOnOpenpilot", "NOO", "내비 경로로 회전조향과 분기·권장차로 차로변경을 합니다. 차로변경은 현재 차로·차로 수·도로경계·BSD 가 "
         + "모두 확실할 때만 합니다. 내비(티맵 권장) 연결 필요.");
@@ -347,10 +355,6 @@ final class SettingsView extends FrameLayout {
     extraStepper("NooLaneChangeDelay", "NOO 차로변경 대기", "깜빡이 켜고 기다린 뒤 시작 (10 = 1초)", 1, "", 0, 30);
     extraStepper("NooTurnSpeed", "NOO 회전 속도", "NOO 회전 구간 목표 속도 (모드 '전부'·'감속만', 오파 가감속일 때)", 5, " km/h", 20, 60);
     extraStepper("NooTurnEndTime", "NOO 회전감속 준비", "회전 몇 초 전까지 목표 속도로 줄일지", 1, " 초", 2, 12);
-    extraToggle("TurnVisionControl", "경로 커브 감속", "NOO 가 켜져 있을 때 내비 경로선의 곡률로 커브 앞에서 감속합니다 (카메라 기반 커브 감속은 아직 없음).");
-    extraStepper("MapTurnSpeedFactor", "경로 커브 속도 비율", "곡률로 계산한 통과 속도에 곱하는 % (작을수록 더 느리게)", 5, " %", 50, 150);
-    extraStepper("AutoCurveSpeedLowerLimit", "커브 최저 속도", "커브 목표 속도가 이 아래로는 안 내려감", 5, " km/h", 5, 80);
-    extraStepper("AutoCurveSpeedDecelRate", "커브 감속 세기", "0 = 카메라 감속 세기와 같게 (×0.01 m/s²)", 10, "", 0, 300);
     extraChoice("NooRouteSteer", "경로 모양 조향", "회전 60 m 앞, 50 km/h 이하에서 내비 경로선의 모양을 조향에 섞습니다 (20 km/h 이하 최대 60%). "
         + "핸들을 잡거나 반대로 틀면 바로 꺼짐. 표시만: 섞는 비율만 계산해 보여 줌.",
         new String[]{"끔", "표시만", "조향"}, new int[]{0, 1, 2});

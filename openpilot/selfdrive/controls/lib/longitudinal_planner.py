@@ -119,7 +119,7 @@ class LongitudinalPlanner:
     a_cruise_min = A_CRUISE_MIN
     if self.s20_navi is not None:
       v_cruise, a_cruise_min = self.s20_navi.apply(v_cruise, v_ego, self.CP.openpilotLongitudinalControl, a_cruise_min,
-                                                   sm['carState'].brakePressed)
+                                                   sm['carState'].brakePressed, sm)
     self.a_cruise = get_cruise_accel(v_cruise, v_ego, self.a_cruise, self.output_a_target, self.dt, a_cruise_min)
     cruise_should_stop = should_stop(v_ego, self.a_cruise)
 

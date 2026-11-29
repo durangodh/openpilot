@@ -4,8 +4,8 @@ hook (s20/navi/planner_hook.py):
   - NOO turn: NavigationOnOpenpilot with NooMode 0 or 3, not while braking: speed_limits_kph(NooTurnSpeed,
     NooTurnEndTime, NOO_TURN_DECEL) for the current and the next maneuver ("noo")
   - route curve: TurnVisionControl with NOO on: cached_map_curve_speed_kph(MapTurnSpeedFactor,
-    AutoCurveSpeedLowerLimit, AutoCurveSpeedDecelRate) from the route polyline ("route"). g_blinker's camera based
-    vision curve speed is not part of this.
+    AutoCurveSpeedLowerLimit, AutoCurveSpeedDecelRate) from the route polyline ("route"). The camera (model
+    path) curve decel of the same setting is s20/glb/vision_curve.py.
 The functions are g_blinker's NavigationRouteData (s20/glb/navigation_route.py) unchanged.
 """
 import time

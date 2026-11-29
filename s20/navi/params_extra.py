@@ -31,7 +31,7 @@ GLB_DEFAULTS = {
   # NOO turn decel / route curve decel / route steering (s20/glb/noo_speed.py, route_steer.py)
   "NooTurnSpeed": (30, 20, 60), "NooTurnEndTime": (6, 2, 12), "NooRouteSteer": (0, 0, 2),
   "TurnVisionControl": (0, 0, 1), "MapTurnSpeedFactor": (90, 50, 150), "AutoCurveSpeedLowerLimit": (30, 5, 80),
-  "AutoCurveSpeedDecelRate": (0, 0, 300),
+  "AutoCurveSpeedDecelRate": (0, 0, 300), "AutoCurveSpeedFactor": (120, 50, 300),
   "LatOffsetCm": (0, -15, 15),  # dragonpilot dp_lat_offset_cm: + left (s20/controls/lat_offset.py)
 }
 # the Remote HUD app's settings, names / defaults / ranges as g_blinker (selfdrive/apilot.json group S20HUD); they ride in
