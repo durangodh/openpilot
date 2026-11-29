@@ -21,7 +21,8 @@ import java.util.Set;
  *   list                                       print every camera: facing, focal length, sensor, intrinsics, YUV sizes
  *   auto [road=0] [wide=none|2] [dir=...] [fps=20] [flip=1] [dry]
  *                                              stream the road and wide cameras into ring files as comma-like frames
- *   auto road=2 wide=2 [srcf=900]              both frames from the ultra-wide alone (road = its middle, scaled up)
+ *   auto road=2 wide=2 [srcf=900] [undistort=1] both frames from the ultra-wide alone (road = its middle, scaled up,
+ *                                              corrected for the lens distortion)
  */
 public final class Main {
   private Main() {}
@@ -59,7 +60,10 @@ public final class Main {
         CameraCharacteristics ch = Cam.chars(cm, wide);
         Plan wp = Plan.make(wide, ch, ow, oh, widef);
         // srcf: least focal length (px) the road frame's middle is cut at; the model sees the road frame at ~910 px
-        Split sp = Split.make(wp, ch, ow, oh, roadf, Float.parseFloat(o.getOrDefault("srcf", "900")), Math.max(fps, 30), flip);
+        // undistort=1 (default): the road frame is corrected for the lens distortion the camera reports (LENS_DISTORTION);
+        // the wide frame is not (the comma 3 wide camera is a distorted lens too and the model learned it that way)
+        Split sp = Split.make(wp, ch, ow, oh, roadf, Float.parseFloat(o.getOrDefault("srcf", "900")), Math.max(fps, 30), flip,
+                              !o.getOrDefault("undistort", "1").equals("0"));
         specs.add(new Streamer.Spec(wp, dir + "/wide.ring", flip, true, sp, dir + "/road.ring"));
         Log.i("plan " + sp);
       } else {

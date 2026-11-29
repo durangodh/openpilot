@@ -21,7 +21,19 @@ final class Split {
   final int[] xi, xf, yi, yf, cxi, cxf, cyi, cyf;
   final int x0, x1, cx0, cx1;  // range of source columns read (luma, chroma), both ends included
 
-  private Split(int srcW, int srcH, int outW, int outH, float srcFocal, float focal, float ocx, float ocy, boolean flip) {
+  // lens distortion correction (warp != null): radial + tangential distortion is not separable by rows and columns, so
+  // every output pixel gets its own source position: an index into a compact copy of the source rectangle that is read
+  // (luma: rx0, ry0, rw x rh; chroma per plane: crx0, cry0, crw x crh) and two weights packed as (wx << 9) | wy, 0..256
+  final float[] dist;  // LENS_DISTORTION k1, k2, k3, p1, p2 (null: none)
+  final int[] wIdx, wWt, cIdx, cWt;
+  final int rx0, ry0, rw, rh, crx0, cry0, crw, crh;
+  final float maxShift;  // largest correction in road frame pixels
+
+  /** source position (continuous luma pixels of the second output) where the undistorted point (x, y) really is */
+  interface Warp { void apply(float[] xy); }
+
+  private Split(int srcW, int srcH, int outW, int outH, float srcFocal, float focal, float ocx, float ocy, boolean flip,
+                float[] dist, Warp warp) {
     this.srcW = srcW; this.srcH = srcH; this.outW = outW; this.outH = outH; this.srcFocal = srcFocal; this.focal = focal;
     float k = focal / srcFocal;  // output pixels per source pixel
     int[][] x = map(outW, srcW, ocx, k, flip), y = map(outH, srcH, ocy, k, flip);
@@ -30,6 +42,73 @@ final class Split {
     int[] r = range(xi), cr = range(cxi);
     range(yi);
     x0 = r[0]; x1 = r[1]; cx0 = cr[0]; cx1 = cr[1];
+    this.dist = warp != null ? dist : null;
+    if (warp == null) {
+      wIdx = wWt = cIdx = cWt = null;
+      rx0 = ry0 = rw = rh = crx0 = cry0 = crw = crh = 0;
+      maxShift = 0;
+      return;
+    }
+    // luma: positions in source pixels; chroma: the same points in half-size planes
+    float[][] lp = positions(outW, outH, ocx, ocy, k, flip, 1, warp), cp = positions(outW / 2, outH / 2, ocx, ocy, k, flip, 2, warp);
+    int[] lr = rect(lp, srcW, srcH), crr = rect(cp, srcW / 2, srcH / 2);
+    rx0 = lr[0]; ry0 = lr[1]; rw = lr[2]; rh = lr[3];
+    crx0 = crr[0]; cry0 = crr[1]; crw = crr[2]; crh = crr[3];
+    int[][] lt = tables(lp, srcW, srcH, lr), ct = tables(cp, srcW / 2, srcH / 2, crr);
+    wIdx = lt[0]; wWt = lt[1]; cIdx = ct[0]; cWt = ct[1];
+    maxShift = lp[2][0] * k;
+  }
+
+  /**
+   * where output pixel (i, j) samples the source, in that plane's continuous pixels (sub = 1 luma, 2 chroma), as
+   * {xs, ys, {largest shift}}; NaN outside the source image
+   */
+  private static float[][] positions(int w, int h, float ocx, float ocy, float k, boolean flip, int sub, Warp warp) {
+    float[] xs = new float[w * h], ys = new float[w * h], xy = new float[2];
+    float shift = 0;
+    for (int j = 0; j < h; j++) {
+      for (int i = 0; i < w; i++) {
+        float u = (i + 0.5f - w / 2f) * sub / k, v = (j + 0.5f - h / 2f) * sub / k;  // in luma source pixels
+        xy[0] = flip ? ocx - u : ocx + u; xy[1] = flip ? ocy - v : ocy + v;
+        float ux = xy[0], uy = xy[1];
+        warp.apply(xy);
+        shift = Math.max(shift, (float) Math.hypot(xy[0] - ux, xy[1] - uy));
+        xs[j * w + i] = xy[0] / sub; ys[j * w + i] = xy[1] / sub;
+      }
+    }
+    return new float[][] {xs, ys, {shift}};
+  }
+
+  /** {x0, y0, width, height} of the source pixels the positions read (each blends pixel i, i+1 and row j, j+1) */
+  private static int[] rect(float[][] p, int sw, int sh) {
+    int xlo = Integer.MAX_VALUE, ylo = Integer.MAX_VALUE, xhi = -1, yhi = -1;
+    for (int n = 0; n < p[0].length; n++) {
+      int[] c = cell(p[0][n], p[1][n], sw, sh);
+      if (c == null) continue;
+      xlo = Math.min(xlo, c[0]); ylo = Math.min(ylo, c[1]); xhi = Math.max(xhi, c[0] + 1); yhi = Math.max(yhi, c[1] + 1);
+    }
+    if (xhi < 0) throw new IllegalStateException("road frame falls outside the camera image");
+    return new int[] {xlo, ylo, xhi - xlo + 1, yhi - ylo + 1};
+  }
+
+  /** top-left pixel of the 2x2 blend and the weights of the right / lower pixels (0..256); null outside the image */
+  private static int[] cell(float xs, float ys, int sw, int sh) {
+    if (!(xs >= 0 && xs < sw && ys >= 0 && ys < sh)) return null;
+    float px = Math.max(0f, Math.min(sw - 1f, xs - 0.5f)), py = Math.max(0f, Math.min(sh - 1f, ys - 0.5f));
+    int ix = Math.min((int) px, sw - 2), iy = Math.min((int) py, sh - 2);
+    return new int[] {ix, iy, Math.round((px - ix) * 256), Math.round((py - iy) * 256)};
+  }
+
+  private static int[][] tables(float[][] p, int sw, int sh, int[] r) {
+    int n = p[0].length;
+    int[] idx = new int[n], wt = new int[n];
+    for (int q = 0; q < n; q++) {
+      int[] c = cell(p[0][q], p[1][q], sw, sh);
+      if (c == null) { idx[q] = -1; continue; }
+      idx[q] = (c[1] - r[1]) * r[2] + (c[0] - r[0]);
+      wt[q] = (c[2] << 9) | c[3];
+    }
+    return new int[][] {idx, wt};
   }
 
   /** out pixel i -> source position; the source optical center lands in the middle; rotated 180 when flip */
@@ -60,7 +139,7 @@ final class Split {
    * looks at the road frame at about 910 px), or the sharpest one there is.
    */
   static Split make(Plan wide, CameraCharacteristics c, int outW, int outH, float wantFocal, float minSrcFocal, int fps,
-                    boolean flip) {
+                    boolean flip, boolean undistort) {
     Rect act = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
     float[] in = Plan.intrinsics(c);
     float fx = in[0], cx = act.left + in[1], cy = act.top + in[2];  // sensor coordinates, like the crop region
@@ -85,11 +164,35 @@ final class Split {
     }
     if (best == null) throw new IllegalStateException("camera " + wide.id + ": no YUV size at " + fps + " fps for the road frame");
     float per = best.getWidth() / bestW;  // source pixels per sensor pixel
-    return new Split(best.getWidth(), best.getHeight(), outW, outH, bestF, wantFocal, (cx - bestL) * per, (cy - bestT) * per, flip);
+    float[] d = undistort ? c.get(CameraCharacteristics.LENS_DISTORTION) : null;
+    Warp warp = null;
+    if (d != null && d.length >= 5 && (d[0] != 0 || d[1] != 0 || d[2] != 0 || d[3] != 0 || d[4] != 0)) {
+      // Camera2 LENS_DISTORTION: for a corrected (pinhole) point x_i, y_i the camera image has it at
+      //   x_c = x_i (1 + k1 r^2 + k2 r^4 + k3 r^6) + 2 p1 x_i y_i + p2 (r^2 + 2 x_i^2), y_c likewise (p1 <-> p2)
+      // with x, y relative to the optical center and scaled so the farther sensor edge is 1 (each axis on its own),
+      // in the coordinates of the intrinsics (the pre-correction active array)
+      Rect pre = c.get(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE);
+      if (pre == null) pre = act;
+      float pcx = pre.left + in[1], pcy = pre.top + in[2];
+      float nx = Math.max(in[1], pre.width() - in[1]), ny = Math.max(in[2], pre.height() - in[2]);
+      final float k1 = d[0], k2 = d[1], k3 = d[2], p1 = d[3], p2 = d[4], L = bestL, T = bestT;
+      warp = xy -> {
+        float xi = ((xy[0] / per + L) - pcx) / nx, yi = ((xy[1] / per + T) - pcy) / ny;  // source px -> sensor -> normalized
+        float r2 = xi * xi + yi * yi, rad = 1 + r2 * (k1 + r2 * (k2 + r2 * k3));
+        float xc = xi * rad + 2 * p1 * xi * yi + p2 * (r2 + 2 * xi * xi);
+        float yc = yi * rad + 2 * p2 * xi * yi + p1 * (r2 + 2 * yi * yi);
+        xy[0] = (pcx + xc * nx - L) * per; xy[1] = (pcy + yc * ny - T) * per;
+      };
+    }
+    return new Split(best.getWidth(), best.getHeight(), outW, outH, bestF, wantFocal, (cx - bestL) * per, (cy - bestT) * per, flip,
+        d, warp);
   }
 
   @Override public String toString() {
     return String.format("road frame cut from a %dx%d output (%.0f px focal there, columns %d..%d), scaled x%.2f (bilinear) to %dx%d, focal %.1f px",
-        srcW, srcH, srcFocal, x0, x1, focal / srcFocal, outW, outH, focal);
+        srcW, srcH, srcFocal, x0, x1, focal / srcFocal, outW, outH, focal)
+        + (dist != null ? String.format(", lens distortion corrected (k1 %.4f k2 %.4f k3 %.4f p1 %.5f p2 %.5f, up to %.1f px at the edges)",
+                                         dist[0], dist[1], dist[2], dist[3], dist[4], maxShift)
+                        : ", no lens distortion correction");
   }
 }

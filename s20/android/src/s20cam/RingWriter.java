@@ -35,6 +35,7 @@ final class RingWriter {
   private Split split;  // set: the frame is cut and scaled from the image (road frame from the ultra-wide)
   private byte[] src;
   private int[] ha, hb, ua, ub, va, vb;  // writeSplit: two horizontally scaled source rows per plane
+  private byte[] wy, wu, wv;  // writeWarp: compact copies of the source rectangle per plane
 
   /** the road frame cut from a larger output of the camera (Split); rotation is in the lookup tables */
   static RingWriter split(String path, Split sp, boolean picked) throws Exception {
@@ -85,7 +86,7 @@ final class RingWriter {
 
   /** Writes the frame; returns its mean luma (0..255, sampled every 16 px) for the exposure loop. */
   int write(Image img) {
-    if (split != null) return writeSplit(img);
+    if (split != null) return split.wIdx != null ? writeWarp(img) : writeSplit(img);
     long id = frameId++;
     int slot = (int) (id % SLOTS);
     int meta = 64 + 32 * slot;
@@ -192,6 +193,69 @@ final class RingWriter {
     }
     done(meta, id, img);
     return 0;
+  }
+
+  /** lens-corrected cut + scale (Split with distortion tables): a per-pixel bilinear lookup in the source rectangle */
+  private int writeWarp(Image img) {
+    Split m = split;
+    long id = frameId++;
+    int slot = (int) (id % SLOTS);
+    int meta = 64 + 32 * slot;
+    buf.putLong(meta, 0);  // writing
+    int base = HEADER + slot * frameSize;
+    Image.Plane[] p = img.getPlanes();
+    if (wy == null) { wy = new byte[m.rw * m.rh]; wu = new byte[m.crw * m.crh]; wv = new byte[m.crw * m.crh]; }
+    copyRect(p[0], m.rx0, m.ry0, m.rw, m.rh, wy);
+    copyRect(p[1], m.crx0, m.cry0, m.crw, m.crh, wu);
+    copyRect(p[2], m.crx0, m.cry0, m.crw, m.crh, wv);
+    int[] idx = m.wIdx, wt = m.wWt;
+    int rw = m.rw;
+    for (int y = 0, q = 0; y < height; y++) {
+      for (int x = 0; x < width; x++, q++) {
+        int i = idx[q];
+        row[x] = i < 0 ? 16 : blend(wy, i, rw, wt[q]);
+      }
+      put(base + y * width, row, width);
+    }
+    idx = m.cIdx; wt = m.cWt;
+    int crw = m.crw, cw = width / 2, uvBase = base + width * height;
+    for (int y = 0, q = 0; y < height / 2; y++) {
+      for (int x = 0; x < cw; x++, q++) {
+        int i = idx[q];
+        row[2 * x] = i < 0 ? (byte) 128 : blend(wu, i, crw, wt[q]);
+        row[2 * x + 1] = i < 0 ? (byte) 128 : blend(wv, i, crw, wt[q]);
+      }
+      put(uvBase + y * width, row, width);
+    }
+    done(meta, id, img);
+    return 0;
+  }
+
+  private static byte blend(byte[] a, int i, int stride, int w) {
+    int wx = w >>> 9, wy = w & 511;
+    int top = (a[i] & 0xff) * (256 - wx) + (a[i + 1] & 0xff) * wx;
+    int bot = (a[i + stride] & 0xff) * (256 - wx) + (a[i + stride + 1] & 0xff) * wx;
+    return (byte) ((top * (256 - wy) + bot * wy + 32768) >> 16);
+  }
+
+  /** the source rectangle of one plane into a compact array (pixel stride removed) */
+  private void copyRect(Image.Plane pl, int x0, int y0, int w, int h, byte[] out) {
+    ByteBuffer b = pl.getBuffer();
+    int rs = pl.getRowStride(), ps = pl.getPixelStride();
+    int n = (w - 1) * ps + 1;
+    if (ps == 1) {
+      for (int y = 0; y < h; y++) {
+        int off = (y0 + y) * rs + x0;
+        b.position(off); b.get(out, y * w, Math.min(w, b.capacity() - off));
+      }
+      return;
+    }
+    if (src == null || src.length < n) src = new byte[n];
+    for (int y = 0; y < h; y++) {
+      int off = (y0 + y) * rs + x0 * ps;
+      b.position(off); b.get(src, 0, Math.min(n, b.capacity() - off));
+      for (int x = 0, o = y * w; x < w; x++) out[o + x] = src[x * ps];
+    }
   }
 
   /** one source row scaled horizontally into out (values x256); columns outside the image get `black` */
