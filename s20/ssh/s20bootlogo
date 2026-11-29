@@ -24,7 +24,7 @@ def jpeg_size_bytes(d):
   return None
 # not a tar archive (Snapdragon "param"): cut out every JPEG (FFD8FF ... FFD9) with its offset in the partition
 part = open("/s20share/bootlogo/partition").read().strip() if os.path.exists("/s20share/bootlogo/partition") else "up_param"
-img = f"/s20share/bootlogo/{part}.orig.img"
+img = f"/s20share/bootlogo/{part}.orig.img"  # only up_param is copied there (param holds the IMEI)
 if os.path.exists(img) and not any(os.path.isfile(f) for f in glob.glob("/s20share/bootlogo/orig/*")):
   d = open(img, "rb").read()
   i = d.find(b"\xff\xd8\xff")

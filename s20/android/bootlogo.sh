@@ -29,7 +29,10 @@ case "$1" in
     fi
     echo "backup md5:  $(md5sum < $BK/$name.orig.img | cut -d' ' -f1)"
     echo "current md5: $(dd if=$dev bs=1048576 2>/dev/null | md5sum | cut -d' ' -f1)"
-    cp -f $BK/$name.orig.img $OUT/$name.orig.img
+    # the shared folder gets a copy only of up_param (pictures); Snapdragon "param" holds the IMEI and serial number,
+    # so its backup stays root-only in $BK
+    rm -f $OUT/param.orig.img
+    [ "$name" = up_param ] && cp -f $BK/$name.orig.img $OUT/$name.orig.img
     rm -rf $OUT/orig && mkdir -p $OUT/orig
     echo "format: $(dd if=$BK/$name.orig.img bs=1 skip=257 count=5 2>/dev/null | tr -cd 'a-z') (ustar = tar archive)"
     if tar -tf $BK/$name.orig.img > /dev/null 2>&1; then
@@ -40,7 +43,7 @@ case "$1" in
       echo "---- $name is not a tar archive: s20bootlogo looks for JPEG pictures inside it"
     fi
     echo "$name" > $OUT/partition
-    chmod -R a+rX $OUT; chmod 644 $OUT/$name.orig.img
+    chmod -R a+rX $OUT; chmod 600 $BK/$name.orig.img
     ;;
   *) echo "usage: bootlogo.sh list"; exit 1 ;;
 esac

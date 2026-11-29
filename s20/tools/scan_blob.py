@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What is inside a partition backup (read only): known file signatures with their offsets, readable strings
+"""What is inside a partition backup (read only; mind that param holds the IMEI / serial number: do not share the output): known file signatures with their offsets, readable strings
 (file names like logo.jpg show up here) and how much of it is empty.
   python3 s20/tools/scan_blob.py /s20share/bootlogo/param.orig.img [more strings: 1]"""
 import re, sys, zlib, struct
