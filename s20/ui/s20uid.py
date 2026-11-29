@@ -283,6 +283,7 @@ def run():
            "steer": cs.steeringAngleDeg, "state": str(ss.state), "enabled": ss.enabled, "active": ss.active,
            "engageable": ss.engageable, "alert": [ss.alertText1, ss.alertText2], "alert_status": str(ss.alertStatus),
            "alert_sound": alert_sound(sm), "alert_volume": int(settings_vals.get("S20AlertVolume", 80)),
+           "alert_critical": bool(settings_vals.get("S20AlertCritical", 0)),
            "calib": str(calib.calStatus) if sm.seen["extrinsicsCalibration"] else "none",
            "model_ok": sm.seen["modelV2"] and sm.alive["modelV2"], "lanes": [], "edges": [], "path": [], "lead": None,
            "cpu_temp": max(ds.cpuTempC) if len(ds.cpuTempC) else phone_temp[0],

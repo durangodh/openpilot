@@ -57,6 +57,11 @@ public class AlertSoundLogic {
 
   private static int loops(String alert) { return (Integer) SOUNDS.get(alert)[1]; }
 
+  /** S20AlertCritical off: the critical sounds (warningSoft / warningImmediateSystem / warningImmediateUser) stay quiet */
+  public static String allowed(String alert, boolean critical) {
+    return !critical && alert != null && CRITICAL_MAX_SOUNDS.containsKey(alert) ? NONE : alert;
+  }
+
   /** soundd update_alert; an unknown name (e.g. "complete", no sound in soundd) counts as none */
   public synchronized void updateAlert(String newAlert, double now) {
     if (newAlert == null || !playable(newAlert)) newAlert = NONE;

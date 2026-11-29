@@ -44,6 +44,12 @@ public class AlertSoundLogicCheck {
     check(R.alert().equals("none"), "stops after its loop");
     R.tick(110.0); check(Math.abs(R.currentVolume - 0.8) < 1e-9, "back to the setting");
     check(AlertSoundLogic.parseWav("version https://git-lfs.github.com/spec/v1\noid sha256:abc\nsize 97120\n".getBytes()) == null, "lfs pointer");
+    check(AlertSoundLogic.allowed("warningImmediateSystem", false).equals("none"), "critical off");
+    check(AlertSoundLogic.allowed("warningSoft", false).equals("none"), "soft critical off");
+    check(AlertSoundLogic.allowed("warningImmediateUser", false).equals("none"), "user critical off");
+    check(AlertSoundLogic.allowed("promptRepeat", false).equals("promptRepeat"), "prompts stay");
+    check(AlertSoundLogic.allowed("engage", false).equals("engage"), "engage stays");
+    check(AlertSoundLogic.allowed("warningImmediateSystem", true).equals("warningImmediateSystem"), "critical on");
     System.out.println("java checks ok");
   }
   static void check(boolean ok, String what) { if (!ok) throw new RuntimeException("FAIL " + what); }
