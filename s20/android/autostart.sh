@@ -128,7 +128,8 @@ pilotloop() {
     m=$(mode)
     say "openpilot start (mode $m)" >> $LOG/openpilot.log
     # own session/process group, so stopping it also stops everything openpilot started in the chroot
-    setsid sh $S20/chroot/enter_chroot.sh "bash /root/openpilot/s20/launch_s20.sh $m" >> $LOG/openpilot.log 2>&1 &
+    # in the chroot's tmux session "comma" (APM "tmux log"); s20/tmux_launch.sh waits while it runs
+    setsid sh $S20/chroot/enter_chroot.sh "bash /root/openpilot/s20/tmux_launch.sh $m" >> $LOG/openpilot.log 2>&1 &
     child=$!
     echo $child > $RUN/openpilot.pid
     while kill -0 $child 2>/dev/null; do sleep 2; done
@@ -305,6 +306,8 @@ stop_child() {
   for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 $p 2>/dev/null || break; sleep 1; done
   kill -KILL -$p 2>/dev/null
   rm -f $RUN/openpilot.pid
+  # openpilot runs in the chroot's tmux session (its own process group): stop that too
+  sh $S20/chroot/enter_chroot.sh "bash /root/openpilot/s20/tmux_launch.sh stop" > /dev/null 2>&1
 }
 
 # ---- commands ----

@@ -23,6 +23,7 @@ if ! python -c "import tinymesa" 2>/dev/null; then
 fi
 python -c "import tinymesa" 2>/dev/null || { echo "FAIL: tinymesa not installed in .venv (see $LOG)"; tail -10 $LOG; exit 1; }
 echo "tinymesa ok in .venv" | tee -a $LOG
+command -v tmux > /dev/null || apt install -y tmux >>$LOG 2>&1  # openpilot runs in tmux (APM "tmux log")
 step "s20 patches"
 bash s20/apply_patches.sh | tee -a $LOG || exit 1
 step "scons (S20=1)"

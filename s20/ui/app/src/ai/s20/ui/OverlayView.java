@@ -133,6 +133,7 @@ final class OverlayView extends View {
 
   // ---- errors (s20uid crash: share/ui_error.json; openpilot stopped: share/op_error.txt from autostart.sh pilotloop) ----
   static final File UI_ERR = new File("/data/s20pilot/share/ui_error.json"), OP_ERR = new File("/data/s20pilot/share/op_error.txt");
+  static final File BUILDING = new File("/data/s20pilot/share/building.txt");  // launch_s20.sh while scons runs
   private volatile JSONObject uiErr;
   private volatile String opErr = "";
   private volatile double opErrT;
@@ -153,6 +154,8 @@ final class OverlayView extends View {
     JSONObject e = uiErr;
     if (e != null && e.optDouble("t") > lastUi && now - e.optDouble("t") < 60)
       return new String[]{"openpilot 화면 데이터 오류 (" + e.optString("where") + ")", e.optString("text")};
+    if (opErrT > lastUi && now - opErrT < 60 && opErr.startsWith("[build]"))  // launch_s20.sh: scons failed
+      return new String[]{"openpilot 빌드 실패 — APM 의 tmux log 또는 log/build.log", opErr};
     if (opErrT > lastUi && now - opErrT < 60 && (System.currentTimeMillis() - t0) > 20000)
       return new String[]{"openpilot 이 멈췄습니다 (다시 시작하는 중)", opErr};
     return null;
@@ -190,8 +193,10 @@ final class OverlayView extends View {
       c.restore();
     }
     long sec = (System.currentTimeMillis() - t0) / 1000;
-    centered(c, "openpilot 시작 중", cx, r.bottom + 90, 46, Color.WHITE);
-    if (sec > 90) centered(c, "오래 걸리면: 로그 /data/s20pilot/share/log  ·  길게 누르기: 설정", cx, r.bottom + 150, 30, GREY);
+    boolean building = BUILDING.exists() && System.currentTimeMillis() - BUILDING.lastModified() < 3 * 3600 * 1000L;
+    centered(c, building ? "업데이트 적용 중 (빌드)" : "openpilot 시작 중", cx, r.bottom + 90, 46, Color.WHITE);
+    if (building) centered(c, "몇 분 걸릴 수 있습니다 · 진행: APM tmux log", cx, r.bottom + 150, 30, GREY);
+    else if (sec > 90) centered(c, "오래 걸리면: 로그 /data/s20pilot/share/log  ·  길게 누르기: 설정", cx, r.bottom + 150, 30, GREY);
   }
 
   /** offroad home screen like the comma 3: sidebar with status cards, the main panel with alerts and the device info */

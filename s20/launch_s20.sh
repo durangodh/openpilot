@@ -7,6 +7,33 @@ source launch_env.sh
 source .venv/bin/activate || { echo "launch_s20: no .venv, run s20/build.sh first"; exit 1; }
 bash s20/apply_patches.sh > /dev/null || echo "launch_s20: WARN s20 patches did not apply"  # after a git pull
 export S20=1 PYTHONPATH=$PWD S20_MODE=${1:-manager}
+
+# Build (scons) after an update: the update button only pulls, and the native parts (params keys, cereal, panda firmware,
+# ...) need it. Skipped when this commit was already built. A failed build stops here: the error stays on the screen
+# (op_error.txt) and in this tmux pane (APM "tmux log") until the next update / restart.
+BUILT=/root/.s20_built
+head=$(git rev-parse HEAD 2>/dev/null)
+if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" != "$head" ]; then
+  echo "launch_s20: $(date '+%F %T') building $head (scons -j4; log /s20share/log/build.log)"
+  date +%s > /s20share/building.txt; chmod 644 /s20share/building.txt
+  set -o pipefail
+  S20=1 scons -j4 2>&1 | tee /s20share/log/build.log  # all of it in the tmux pane too (APM "tmux log")
+  rc=$?
+  set +o pipefail
+  rm -f /s20share/building.txt
+  if [ $rc -ne 0 ] || ! grep -q "scons: done building targets" /s20share/log/build.log; then
+    echo "launch_s20: BUILD FAILED ($head). Last lines of /s20share/log/build.log:"
+    tail -n 40 /s20share/log/build.log
+    while true; do  # keep the error on the app's screen (it shows errors up to 60 s old) until update / restart
+      { date +%s; echo "[build] $head"; grep -E "error|Error" /s20share/log/build.log | tail -n 12; echo "---"; tail -n 20 /s20share/log/build.log; } \
+        > /s20share/op_error.tmp 2>/dev/null
+      chmod 644 /s20share/op_error.tmp; mv -f /s20share/op_error.tmp /s20share/op_error.txt
+      sleep 30
+    done
+  fi
+  echo "$head" > $BUILT
+  echo "launch_s20: build done"
+fi
 export S20_BUS1_MCAN=${S20_BUS1_MCAN:-1}  # this car: panda bus 1 is M-CAN (not radar points); 0 for a stock wiring
 
 # the camera bridge (s20cam, Android side) makes road.ring; s20camerad waits for fresh frames itself

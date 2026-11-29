@@ -136,6 +136,11 @@
   화면: 설정 → 차로 → "경로 조향 비율". 테스트 `s20/glb/tests/test_noo_speed_steer.py` (실제 경로선 파일).
   NOO 회전조향은 모델에 turnLeft/turnRight desire 로 들어감 (master 모델의 반응은 실차 확인 필요). 테스트:
   `s20/glb/tests/test_s20_integration.py` (실제 모듈: 리모컨 좌 → 깜빡이 먼저 → 1초 뒤 차로변경, 브레이크 취소, ESP32 쪽 메시지)
+- **업데이트 후 빌드 + tmux** (`s20/tmux_launch.sh`, `s20/launch_s20.sh`): 업데이트 버튼은 git pull 만 하므로, launch_s20.sh 가
+  커밋이 바뀌었으면 시작 전에 `S20=1 scons -j4` (로그 `/s20share/log/build.log`, 이미 빌드한 커밋은 건너뜀 `/root/.s20_built`).
+  빌드 중 화면: "업데이트 적용 중 (빌드)". 실패하면 멈춰서 화면에 "openpilot 빌드 실패" + 에러 줄 (다음 업데이트/다시 시작까지).
+  openpilot 은 chroot 의 tmux 세션 `comma` 에서 돌아서 (EON 처럼) **APM 의 tmux log** = `tmux capture-pane` 에 빌드·실행 출력이
+  보임. SSH 로 직접 보기: `tmux a -t comma`. tmux 가 없으면 설치를 시도하고, 안 되면 예전처럼 tmux 없이 실행
 - **통합 테스트 (판다·차 없이, 실제 프로세스 코드)**: `s20/tests/test_mad_card.py` (card + DH 인터페이스 + opendbc 패치: 안전 플래그,
   레이더 SCC11 메인, SET/RES/취소, s20Mad, 버스 1 HUD 프레임), `test_mad_selfdrived.py` (selfdrived 인게이지 규칙),
   `test_mad_controlsd.py` (longActive 는 SET/RES 뒤에만). msgq 빌드가 있어야 돌고, 없으면 건너뜀. PC 에서:
