@@ -285,7 +285,7 @@ final class SettingsView extends FrameLayout {
     choiceRow("LongitudinalPersonality", "주행 성향",
         "표준을 추천합니다. 공격적은 앞차를 더 가깝게 따라가고 가감속이 강합니다. 편안함은 앞차와 더 멀리 떨어집니다. "
             + "지원 차량은 핸들의 차간거리 버튼으로도 바꿀 수 있습니다.", new String[]{"공격적", "표준", "편안함"});
-    speedRow();
+    // s20: no 초기 최대 속도 row (MAD sets the speed from SET / RES, g_blinker); speedRow() stays for a revert
     toggleRow("IsLdwEnabled", "차선 이탈 경고", "50 km/h 이상에서 깜빡이 없이 차선을 넘으면 경고합니다.", false);
     toggleRow("IsMetric", "미터법 사용", "속도를 mph 대신 km/h 로 표시합니다.", false);
     note("운전자 모니터링(실내 카메라)과 마이크 녹음은 S20 에서 쓰지 않아 뺐습니다.");
