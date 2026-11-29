@@ -19,6 +19,7 @@ import base64, json, math, os, socket, struct, threading, time, uuid
 
 from s20.navi import params_extra
 from s20.ui.tune_view import applied_tune
+from s20.ui.glb_alerts import words
 
 PORT, MAP_PORT = 7210, 7211
 SHM = os.getenv("S20_NAVI_DIR", "/dev/shm")
@@ -164,6 +165,7 @@ def gear(cs):
 
 def alert(ss):
   t1, t2 = str(f(ss, "alertText1", default="") or ""), str(f(ss, "alertText2", default="") or "")
+  t1, t2 = words(str(f(ss, "alertType", default="") or ""), t1, t2)  # g_blinker's wording, as on the S20 screen
   size = str(f(ss, "alertSize", default=""))
   if not (t1 or t2) or "none" in size.lower():
     return None

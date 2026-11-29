@@ -44,6 +44,8 @@ class SM:
     r.leadTwo.present, r.leadTwo.dRel = True, 50
     c = self.data["extrinsicsCalibration"]; c.rpyCalib = [0.0, 0.0, 0.0]; c.height = [1.22]
     self.data["longitudinalPlan"].accels = [0.3]
+    ss = self.data["selfdriveState"]  # master's alert -> g_blinker's words on the screen
+    ss.alertType, ss.alertText1, ss.alertSize = "laneChange/warning", "Changing Lanes", "small"
 
   def __getitem__(self, k):
     return self.data[k]
@@ -87,6 +89,8 @@ class TestS20uid(unittest.TestCase):
       self.assertTrue(h["path_l"] and h["path_r"])
       self.assertEqual(h["vision_d"], 30.0)
       self.assertEqual(h["tpms"], [35, 36, 30, 34])
+      self.assertEqual(d["alert"], ["차선변경중", ""])
+      self.assertEqual(h["alert_size"], "small")
     finally:
       # put the real modules back: later tests in the same session (openpilot processes) use them
       for k, v in saved.items():

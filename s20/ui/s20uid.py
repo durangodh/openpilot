@@ -12,6 +12,7 @@ from openpilot.common.params import Params
 from s20.ui.settings_bridge import SettingsBridge
 from s20.ui.tune_view import applied_tune
 from s20.ui.alert_sound import alert_sound
+from s20.ui.glb_alerts import words, navi_alert
 from s20.thermal import read_max
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.orientation import rot_from_euler
@@ -245,7 +246,7 @@ def main():
 def run():
   sm = messaging.SubMaster(["modelV2", "carState", "selfdriveState", "radarState", "extrinsicsCalibration", "deviceState",
                             "narrowRoadCameraState", "pandaStates", "carParams", "longitudinalPlan", "lateralTorqueParameters",
-                            "vehicleParameters"], ignore_alive=True)
+                            "vehicleParameters", "carControl"], ignore_alive=True)
   params = Params()
   info, t_info, phone_temp = {}, 0.0, (0.0, 0.0)
   settings, settings_vals, t_settings, seen_cmd = SettingsBridge(params, os.path.join(SHARE, "cmd")), {}, 0.0, None
@@ -276,12 +277,19 @@ def run():
       navi, t_navi = navi_status(), time.monotonic()
       tpms = read_tpms()
     cp = sm["carParams"]
+    # alerts in g_blinker's words, and its speed camera / bump alert when openpilot shows none (s20/ui/glb_alerts.py)
+    alert_text, alert_status, alert_size = words(ss.alertType, ss.alertText1, ss.alertText2), str(ss.alertStatus), str(ss.alertSize)
+    if not (alert_text[0] or alert_text[1]):
+      na = navi_alert(navi.get("cam"), (cs.vEgoCluster or cs.vEgo) * 3.6,
+                      bool(sm.seen["carControl"] and sm["carControl"].longActive))
+      if na:
+        alert_text, alert_status, alert_size = (na, ""), "normal", "small"
     model_alive = sm.seen["modelV2"] and sm.alive["modelV2"]
     pandas = [p for p in sm["pandaStates"] if str(p.pandaType) != "unknown"] if sm.seen["pandaStates"] and sm.alive["pandaStates"] else []
     out = {"t": time.time(), "w": CAM.width, "h": CAM.height, "frame": sm["narrowRoadCameraState"].frameId,
            "v_ego": cs.vEgoCluster or cs.vEgo, "v_cruise": cs.vCruiseCluster, "blink": [cs.leftBlinker, cs.rightBlinker],
            "steer": cs.steeringAngleDeg, "state": str(ss.state), "enabled": ss.enabled, "active": ss.active,
-           "engageable": ss.engageable, "alert": [ss.alertText1, ss.alertText2], "alert_status": str(ss.alertStatus),
+           "engageable": ss.engageable, "alert": list(alert_text), "alert_status": alert_status,
            "alert_sound": alert_sound(sm), "alert_volume": int(settings_vals.get("S20AlertVolume", 80)),
            "alert_critical": bool(settings_vals.get("S20AlertCritical", 0)),
            "alert_warning": bool(settings_vals.get("S20AlertWarning", 0)),
@@ -311,7 +319,7 @@ def run():
       "gear": str(cs.gearShifter), "bsm": [bool(cs.leftBlindspot), bool(cs.rightBlindspot)],
       "brake": bool(cs.brakePressed), "gas": bool(cs.gasPressed),
       "cpu_use": round(float(np.mean(ds.cpuUsagePercent))) if len(ds.cpuUsagePercent) else 0,
-      "alert_size": str(ss.alertSize), "personality": ss.personality.raw,
+      "alert_size": alert_size, "personality": ss.personality.raw,
       # what controlsd applies (s20/ui/tune_view.py), like g_blinker's top right
       "lt": [round(tune["laf"], 2), round(tune["friction"], 3)] if tune["laf"] > 0 else None,
       "sr": [round(tune["sr_base"], 2), round(max(tune["sr_live"], 0.0), 2)] if tune["sr_base"] > 0 else None,
