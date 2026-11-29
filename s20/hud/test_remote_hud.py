@@ -63,6 +63,18 @@ class TestRemoteHud(unittest.TestCase):
     self.assertEqual(pkt["hudFps"], 10)
     json.dumps(pkt)
 
+  def test_steering_wheel_as_g_blinker(self):
+    sm = SM(SERVICES)
+    sm.data["carState"].steeringAngleDeg = -12.34
+    pkt = rh.build_packet(sm, None, None, None, rh.TripReport(), 1)
+    self.assertEqual(pkt["steer"], -12.3)  # the wheel turns with the steering
+    self.assertTrue(pkt["enabled"])        # blue while engaged
+    self.assertFalse(pkt["steerFaultPermanent"] or pkt["steerFaultTemporary"])
+    sm.data["carState"].steerFaultTemporary = True  # MDPS12 ToiUnavail / ToiFlt on master
+    pkt = rh.build_packet(sm, None, None, None, rh.TripReport(), 1)
+    self.assertTrue(pkt["steerFaultPermanent"])  # red, as g_blinker's MDPS fault
+    self.assertFalse(pkt["steerFaultTemporary"])
+
   def test_hud_settings_in_packet(self):
     for k, v in (("EonClusterHudMirror", "1"), ("EonClusterHudRoadZ", "-100"), ("EonClusterHudViewPitch", "20"),
                  ("EonClusterHudPathFlip", "1"), ("EonClusterHudJpegQuality", "500")):

@@ -361,8 +361,11 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "wiperMode": 0, "seatbeltUnlatched": bool(f(cs, "seatbeltUnlatched", default=False)),
     "doors": {k: False for k in ("fl", "fr", "rl", "rr", "trunk", "hood")}, "windows": {k: False for k in ("fl", "fr", "rl", "rr")},
     "parkingBrake": False, "engineWarning": False, "airbagWarning": False, "batteryWarning": False, "oilPressureWarning": False,
-    "absWarning": False, "steerFaultTemporary": bool(f(cs, "steerFaultTemporary", default=False)),
-    "steerFaultPermanent": bool(f(cs, "steerFaultPermanent", default=False)), "stockFcw": bool(f(cs, "stockFcw", default=False)),
+    # the wheel's colour as g_blinker: an MDPS fault is red there (its steerTempUnavailableSilent event; its
+    # steerFaultTemporary stayed False). Master reports the same MDPS12 bits as steerFaultTemporary, so: red
+    "absWarning": False, "steerFaultTemporary": False,
+    "steerFaultPermanent": bool(f(cs, "steerFaultPermanent", default=False) or f(cs, "steerFaultTemporary", default=False)),
+    "stockFcw": bool(f(cs, "stockFcw", default=False)),
     "stockAeb": bool(f(cs, "stockAeb", default=False)), "aebSystemFault": False, "blindSpotSystemFault": False, "lowFuelWarning": False,
     "batteryVoltage": -1, "parkingSensors": {"valid": False},
     "outsideTemp": -1000, "distanceToEmpty": -1, "odometer": -1, "fuelLevel": -1, "rpm": -1,
