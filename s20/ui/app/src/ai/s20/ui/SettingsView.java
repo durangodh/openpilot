@@ -284,7 +284,18 @@ final class SettingsView extends FrameLayout {
     extraStepper("AutoNaviSpeedCtrlEnd", "카메라 도착 여유", "카메라 몇 초 전까지 목표 속도로 줄일지", 1, " 초");
     extraStepper("AutoNaviSpeedDecelRate", "감속 세기", "카메라 앞 감속 (80 = 0.8 m/s²)", 10, "");
     extraStepper("AutoNaviSectionBoost", "구간단속 보상 가속", "구간 평균이 낮을 때 제한보다 더 낼 수 있는 속도 (0 = 끔)", 5, " km/h");
-    note("메인폰에 g_blinker 내비 모듈(티맵/네이버/카카오 LSPosed)이 있어야 합니다. 같은 와이파이(핫스팟)면 따로 설정할 것은 없습니다.");
+    extraToggle("S20Hud", "S20 허드 연동",
+        "이온(g_blinker)처럼 S20 허드 폰의 Remote HUD 앱에 속도·설정속도·차선·앞차·카메라 감속·경로 안내를 보냅니다 "
+            + "(UDP 7210, 그림 TCP 7211). 허드 앱이 자동으로 찾아 붙습니다.");
+    textRow("허드 연결", () -> {
+      JSONObject n = latestNavi();
+      JSONObject h = n != null ? n.optJSONObject("hud") : null;
+      if (vals.optInt("S20Hud") != 1) return "꺼짐";
+      if (h == null || !h.optBoolean("connected")) return "허드 앱을 찾는 중 (같은 와이파이·핫스팟인지, 허드 앱이 켜져 있는지 확인)";
+      return "연결됨: " + h.optString("ip");
+    });
+    note("S20 허드 폰에 g_blinker 내비 모듈(티맵/네이버/카카오 LSPosed)이 있어야 합니다. 같은 와이파이(핫스팟)면 따로 설정할 것은 없습니다. "
+        + "허드 연동 때는 내비 앱을 '자동' 대신 쓰는 앱으로 골라 두세요 (허드 앱이 그 앱을 띄웁니다).");
   }
 
   private JSONObject latestNavi() {

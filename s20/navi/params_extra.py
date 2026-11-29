@@ -13,10 +13,11 @@ DEFAULTS = {
   "AutoNaviSectionBoost": 10,        # km/h allowed above the section limit while the average is low (0 off)
   "AutoNaviSpeedDecelRate": 80,      # deceleration toward a camera, 0.01 m/s^2
   "AutoNaviSpeedReleaseDist": 0,     # m before a camera where its limit stops (0: at the camera)
+  "S20Hud": 0,                       # send openpilot's data to the S20 HUD phone's Remote HUD app (s20/hud)
 }
 RANGES = {"S20NaviApp": (0, 4), "S20NaviSpeedCtrl": (0, 1), "AutoNaviSpeedCtrlEnd": (3, 20), "AutoNaviSpeedBumpTime": (1, 10),
           "AutoNaviSpeedBumpSpeed": (10, 60), "AutoNaviSpeedSafetyFactor": (80, 120), "AutoNaviSectionBoost": (0, 30),
-          "AutoNaviSpeedDecelRate": (20, 300), "AutoNaviSpeedReleaseDist": (0, 100)}
+          "AutoNaviSpeedDecelRate": (20, 300), "AutoNaviSpeedReleaseDist": (0, 100), "S20Hud": (0, 1)}
 
 _dir = None
 

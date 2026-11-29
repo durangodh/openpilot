@@ -301,7 +301,9 @@ class NaviSpeed:
         cap, source, dist, limit = rear_kph, "cam", self.rear.remaining, self.rear.limit
     if cap is not None and cap < MIN_APPLY_KPH:
       cap = None
-    info = {"source": source if cap is not None else "", "dist": round(dist), "limit": limit,
+    rear = bool(source == "cam" and (rear_holding and dist == self.rear.remaining or self.cam_rear_est))
+    info = {"source": source if cap is not None else "", "dist": round(dist), "limit": limit, "rear": rear,
+            "rear_hold": bool(rear_holding and source == "cam" and dist == self.rear.remaining),
             "cap_kph": round(cap, 1) if cap is not None else 0.0, "road_limit_kph": ev.get("road_limit_kph", 0.0),
             "section_avg": round(sec_avg, 1)}
     return cap, (self.decel if cap is not None else 0.0), info

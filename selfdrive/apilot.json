@@ -160,6 +160,26 @@
    "max": 30,
    "default": 10,
    "unit": 5
+  },
+  {
+   "group": "\ub0b4\ube44",
+   "name": "S20Hud",
+   "title": "S20 HUD LINK",
+   "descr": "\ucf1c\uc9d0: S20 \ud5c8\ub4dc \ud3f0\uc758 Remote HUD \uc571\uc5d0 openpilot \uc815\ubcf4\ub97c \ubcf4\ub0c4 (\uc774\uc628 g_blinker \ubc29\uc2dd)",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "unit": 1
+  },
+  {
+   "group": "\ub0b4\ube44",
+   "name": "EonClusterHudFps",
+   "title": "HUD FPS",
+   "descr": "\ud5c8\ub4dc \uac31\uc2e0 \ud69f\uc218 (0 \uc77c\uc2dc\uc815\uc9c0, 10 \uad8c\uc7a5)",
+   "min": 0,
+   "max": 15,
+   "default": 10,
+   "unit": 1
   }
  ]
 }

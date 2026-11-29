@@ -116,7 +116,14 @@ def read_tpms():
 
 def navi_status() -> dict:
   """The phone nav app link (s20navid guide file) and what the speed control acts on (planner_hook ctrl file)."""
-  out = {"conn": False, "source": "", "road_limit": 0, "cam": None}
+  out = {"conn": False, "source": "", "road_limit": 0, "cam": None, "hud": None}
+  try:  # S20 HUD phone link (s20/hud/remote_hud.py)
+    with open(os.path.join(NAVI_DIR, "s20hud.json")) as f:
+      h = json.load(f)
+    if time.time() - h.get("t", 0) < 3:
+      out["hud"] = {"connected": bool(h.get("connected")), "ip": h.get("ip") or ""}
+  except (OSError, ValueError):
+    pass
   try:
     g = os.path.join(NAVI_DIR, "s20navi_guide.json")
     if time.time() - os.path.getmtime(g) < 5:

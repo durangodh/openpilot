@@ -148,3 +148,9 @@ openpilot 준비 36.0 s → **22.8 s**, 화면 앱 33.6 s → 29.3 s.
 ACC/VIS/E2E, LIMIT/CAM/구간/BUMP), 왼쪽 위 카메라·구간 표지판 / 방지턱 그림 + 거리 + 구간 평균, 맨 위 IP·SCC 버스·LT·SR,
 시계, 오른쪽 아래 내비 패널(안내문, 회전 그림 + 거리, 도착 예정·남은 거리, 도로명 / 안전 안내), 상자 없는 경고 문구.
 TPMS 는 `s20tpmsd` 가 CAN 의 TPMS11(0x593)에서 읽음 (psi, 31 미만 빨강). 없는 데이터: 주행모드(→ 주행 성향), 지도 그림, NOO, B-CAN 깜빡이, 학습 문구.
+
+### S20 허드 연동 (g_blinker remote HUD, 설정 → 내비 → "S20 허드 연동", 기본 꺼짐)
+`s20/hud/remote_hud.py`: 이온이 S9 에 보내던 것과 같은 텔레메트리 v6 (UDP 7210 JSON 10 Hz, 앱이 "HUD1" 로 답하면 그
+주소로 유니캐스트, HUDNAV1 = 허드 앱의 내비 버튼 → S20NaviApp) 와 그림 서버 TCP 7211 (MAP1/TBT1/TBT2/TBT3/XRD1/LANE/SIG1).
+master 에 없는 값(문·창문·램프·연료·RPM·NOO·차로수 등)은 앱의 "모름" 값으로 보냄. TPMS 는 s20tpmsd, 카메라·구간·방지턱은
+내비 감속 로직 값. 아직: 지도/회전 그림(내비 모듈의 그림 스트림 구독), NOO, 차로 위치. tests: `s20/hud/test_remote_hud.py`.
