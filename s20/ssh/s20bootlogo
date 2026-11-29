@@ -1,0 +1,28 @@
+#!/bin/bash
+# Samsung boot screen pictures (up_param partition) from SSH, step 1, read only: asks the Android side
+# (autostart.sh cmdloop, word "bootlogo_list") to back the partition up and unpack a copy, then prints the files and
+# the size of each picture. Copies: /s20share/bootlogo/orig/ ; backup: /data/s20pilot/backup/up_param.orig.img
+rm -f /s20share/bootlogo.txt
+mkdir -p /s20share/rootcmd && echo bootlogo_list > /s20share/rootcmd/$(date +%s%N).cmd
+for i in $(seq 1 300); do [ -f /s20share/bootlogo.txt ] && break; sleep 0.1; done
+[ -f /s20share/bootlogo.txt ] || { echo "s20bootlogo: no answer (is autostart.sh cmdloop running? update + restart first)"; exit 1; }
+cat /s20share/bootlogo.txt
+echo "---- pictures (width x height, bytes):"
+python3 - <<'PY'
+import glob, os, struct
+def jpeg_size(path):
+  d = open(path, "rb").read()
+  if d[:2] != b"\xff\xd8": return None
+  i = 2
+  while i + 9 < len(d):
+    if d[i] != 0xFF: i += 1; continue
+    m = d[i + 1]
+    if m in (0xC0, 0xC1, 0xC2):
+      h, w = struct.unpack(">HH", d[i + 5:i + 9]); return w, h, "progressive" if m == 0xC2 else "baseline"
+    i += 2 + struct.unpack(">H", d[i + 2:i + 4])[0]
+  return None
+for f in sorted(glob.glob("/s20share/bootlogo/orig/**", recursive=True)):
+  if os.path.isfile(f):
+    s = jpeg_size(f)
+    print(f"{os.path.relpath(f, '/s20share/bootlogo/orig'):40s} {f'{s[0]}x{s[1]} {s[2]}' if s else '(not a jpeg)':24s} {os.path.getsize(f)}")
+PY
