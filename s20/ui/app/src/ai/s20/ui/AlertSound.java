@@ -31,7 +31,7 @@ public class AlertSound {
   private Thread thread;
   private volatile boolean running;
   private double nextLoad = 0, lastFresh = 0;
-  private boolean lastEnabled = false, missingWav = false, critical = false;
+  private boolean lastEnabled = false, missingWav = false, critical = false, warning = false;
   private volatile String testAlert = null;
   private volatile double testUntil = 0;
 
@@ -124,6 +124,7 @@ public class AlertSound {
       alert = u.optString("alert_sound", "none");
       logic.setBaseVolume(u.optInt("alert_volume", 80) / 100.0);
       critical = u.optBoolean("alert_critical", false);
+      warning = u.optBoolean("alert_warning", false);
     } else if (lastEnabled && lastFresh > 0) {
       double missing = now - lastFresh;
       if (missing > UI_TIMEOUT && missing - UI_TIMEOUT < 10) alert = "warningImmediateSystem";
@@ -131,7 +132,7 @@ public class AlertSound {
     if (testAlert != null) {
       if (now < testUntil && alert.equals("none")) alert = testAlert; else testAlert = null;
     }
-    logic.updateAlert(AlertSoundLogic.allowed(alert, critical), now);
+    logic.updateAlert(AlertSoundLogic.allowed(alert, critical, warning), now);
   }
 
   /** settings: play one sound at the current volume, e.g. "engage" or "warningImmediateSystem" (2 s) */

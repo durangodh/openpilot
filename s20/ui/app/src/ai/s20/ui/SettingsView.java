@@ -243,6 +243,8 @@ final class SettingsView extends FrameLayout {
     network();
     section("소리");
     extraStepper("S20AlertVolume", "경고음 크기", "openpilot 경고음·효과음 (콤마 소리 그대로). 위급 경고는 4초에 걸쳐 최대로 커집니다.", 10, " %", 20, 100);
+    extraToggle("S20AlertWarning", "일반 경고음", "'핸들을 잡아 주세요' 같은 일반 경고 소리. 끄면 화면 경고만 나옵니다. "
+        + "인게이지·해제·거부 효과음은 그대로 납니다.");
     extraToggle("S20AlertCritical", "위급 경고음", "'즉시 핸들을 잡으세요' 같은 위급 경고 소리. 끄면 화면 경고만 나옵니다 "
         + "(주행 중 openpilot 이 멈췄을 때 소리도 같이 꺼짐).");
     LinearLayout st = row("경고음 시험", "지금 크기로 인게이지 소리와 위급 경고음을 들어 봅니다.");

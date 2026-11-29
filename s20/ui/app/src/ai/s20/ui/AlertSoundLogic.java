@@ -57,9 +57,17 @@ public class AlertSoundLogic {
 
   private static int loops(String alert) { return (Integer) SOUNDS.get(alert)[1]; }
 
-  /** S20AlertCritical off: the critical sounds (warningSoft / warningImmediateSystem / warningImmediateUser) stay quiet */
-  public static String allowed(String alert, boolean critical) {
-    return !critical && alert != null && CRITICAL_MAX_SOUNDS.containsKey(alert) ? NONE : alert;
+  static final java.util.Set<String> WARNING_SOUNDS = new java.util.HashSet<>(
+      java.util.Arrays.asList("prompt", "promptRepeat", "promptDistracted", "preAlert"));
+
+  /** S20AlertCritical off: the critical sounds (warningSoft / warningImmediateSystem / warningImmediateUser) stay quiet;
+   *  S20AlertWarning off: the warning sounds (prompt / promptRepeat / promptDistracted / preAlert) too.
+   *  engage / disengage / refuse always play. */
+  public static String allowed(String alert, boolean critical, boolean warning) {
+    if (alert == null) return NONE;
+    if (!critical && CRITICAL_MAX_SOUNDS.containsKey(alert)) return NONE;
+    if (!warning && WARNING_SOUNDS.contains(alert)) return NONE;
+    return alert;
   }
 
   /** soundd update_alert; an unknown name (e.g. "complete", no sound in soundd) counts as none */
