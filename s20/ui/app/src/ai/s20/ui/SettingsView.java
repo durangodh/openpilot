@@ -472,7 +472,8 @@ final class SettingsView extends FrameLayout {
       if (sp > 0) { try { ts = Long.parseLong(r.substring(0, sp)); msg = r.substring(sp + 1); } catch (Exception ignored) {} }
       ud.setText("새 버전이 있으면 받아서(git pull) 앱을 다시 설치하고 openpilot 을 다시 시작합니다. 없으면 그대로 둡니다."
           + (msg.isEmpty() ? "" : "\n마지막: " + msg));
-      if (asked[0] > 0 && ts >= asked[0] && ts != shownResult[0]) { shownResult[0] = ts; toast(msg); }
+      // "확인 중..." is only the row text; the toast waits for the result
+      if (asked[0] > 0 && ts >= asked[0] && ts != shownResult[0] && !msg.endsWith("...")) { shownResult[0] = ts; toast(msg); }
     });
     LinearLayout r = row("openpilot 다시 시작", "카메라 브리지와 openpilot 을 다시 시작합니다 (git pull 후 등).");
     Button rs = button("다시 시작", BTN);

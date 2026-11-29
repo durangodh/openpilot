@@ -334,8 +334,12 @@ update_result() {
 }
 
 update() {
+  # one at a time (a second press while one runs is ignored); a stuck network gets 90 s, then the result says so
+  if [ -f $RUN/update.pid ] && kill -0 "$(cat $RUN/update.pid)" 2>/dev/null; then say "update: already running"; return 0; fi
+  echo $$ > $RUN/update.pid
   say "update: checking"
-  out=$(sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git fetch -q origin && echo CUR \$(git rev-parse --short HEAD) && echo NEW \$(git rev-parse --short @{u})" 2>&1)
+  update_result "확인 중..."
+  out=$(sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && timeout 90 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch -q origin && echo CUR \$(git rev-parse --short HEAD) && echo NEW \$(git rev-parse --short @{u})" 2>&1)
   cur=$(echo "$out" | sed -n 's/^CUR //p'); new=$(echo "$out" | sed -n 's/^NEW //p')
   if [ -z "$cur" ] || [ -z "$new" ]; then
     update_result "확인 실패 (인터넷 연결 확인): $(echo "$out" | grep -v WARN | tail -1)"; return 1
@@ -343,7 +347,7 @@ update() {
   if [ "$cur" = "$new" ]; then
     update_result "업데이트 없음 — 최신 버전입니다 ($cur)"; return 0
   fi
-  if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git pull -q --ff-only" > /dev/null 2>&1; then
+  if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && timeout 120 git pull -q --ff-only" > /dev/null 2>&1; then
     update_result "업데이트 실패 (git pull): $cur 그대로"; return 1
   fi
   update_result "업데이트 $cur → $new, 적용하고 다시 시작합니다"
