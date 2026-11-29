@@ -457,6 +457,33 @@ final class SettingsView extends FrameLayout {
       wb.setBackground(round(on ? GREEN : Color.rgb(90, 90, 90), 30));
       wb.setEnabled(!st.optBoolean("engaged")); wb.setAlpha(wb.isEnabled() ? 1f : 0.4f);
     });
+    LinearLayout bw = row("언락 경고 건너뛰기 (실험)", " ");
+    TextView bwd = (TextView) bw.getTag();
+    Button bwb = button("", BTN);
+    bwb.setMinWidth(dp(120));
+    bwb.setOnClickListener(v -> {
+      boolean on = readText(new File(SHARE, "bootwarn.txt")).trim().startsWith("on");
+      if (on) confirm("언락 경고 건너뛰기 끄기", "다음 부팅부터 원래대로 잠금 해제 경고가 나옵니다.", "끄기",
+          () -> root("언락 경고 건너뛰기 끄기", "bootwarn_off"));
+      else confirm("언락 경고 건너뛰기 (실험)", "misc 파티션 맨 앞에 'qmmi' 를 써서, 다음 부팅부터 삼성 부트로더가 공장 테스트(QMMI) 모드로 "
+          + "부팅하며 잠금 해제 경고를 건너뜁니다 (엔미러 OS 와 같은 방법). 안드로이드도 그 모드로 켜지므로 처음 한 번은 "
+          + "재부팅해서 화면·openpilot·와이파이가 평소대로인지 확인해 주세요. 이상하면 여기서 끄면 됩니다. "
+          + "안드로이드가 안 켜지면: 리커버리 → adb shell → dd if=/dev/zero of=/dev/block/by-name/misc bs=8 count=1", "켜기",
+          () -> root("언락 경고 건너뛰기 켜기", "bootwarn_on"));
+    });
+    actions(bw, bwb);
+    refreshers.add(() -> {
+      // "<on|off|other> <ro.bootmode> <soc manufacturer>" from autostart.sh
+      String[] f = readText(new File(SHARE, "bootwarn.txt")).trim().split("\\s+");
+      String state = f.length > 0 ? f[0] : "", mode = f.length > 1 ? f[1] : "";
+      boolean on = state.equals("on"), known = on || state.equals("off");
+      bwb.setText(on ? "켜짐" : "꺼짐");
+      bwb.setBackground(round(on ? GREEN : Color.rgb(90, 90, 90), 30));
+      bwb.setEnabled(known); bwb.setAlpha(known ? 1f : 0.4f);
+      bwd.setText("부팅 때 '부트로더 잠금 해제' 경고 화면을 건너뜁니다 (스냅드래곤 삼성폰, 다음 부팅부터). "
+          + (state.equals("other") ? "지금은 misc 에 다른 부팅 명령이 있어 바꿀 수 없습니다. " : state.isEmpty() ? "상태 확인 전 (openpilot 다시 시작 후). " : "")
+          + (mode.isEmpty() ? "" : "이번 부팅 모드: " + mode + (mode.equals("qmmi") ? " (경고 건너뜀)" : "")));
+    });
     LinearLayout u = row("업데이트", " ");
     TextView ud = (TextView) u.getTag();
     Button ub = button("업데이트", BTN);

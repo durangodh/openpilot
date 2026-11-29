@@ -109,3 +109,9 @@
 이 브랜치는 콤마 master 스냅샷(이력 압축) 위에 있다. 갱신할 때:
 1. 새 master를 받아 스냅샷 커밋을 새로 만든다.
 2. `s20/` 커밋들을 그 위로 옮기고, 위 "master 수정 목록"의 파일만 충돌을 확인한다.
+
+### 언락 경고 건너뛰기 (실험, 설정 → S20, 기본 꺼짐)
+삼성 스냅드래곤 부트로더는 `misc` 파티션 맨 앞이 `qmmi` 이면 공장 테스트(QMMI) 모드로 부팅하며 잠금 해제 경고를
+건너뜀 (엔미러 OS 의 "언락 경고 건너뛰기" 와 같은 방법). `autostart.sh` 는 앞 32바이트가 전부 0 ↔ `qmmi`+0 일 때만 바꾸고,
+첫 사용 때 `misc` 앞 1 MB 를 `/data/s20pilot/backup/misc.orig.img` 에 보관. 안드로이드는 `ro.bootmode=qmmi` 로 켜짐.
+안드로이드가 안 켜지면: 리커버리 → adb shell → `dd if=/dev/zero of=/dev/block/by-name/misc bs=8 count=1`.

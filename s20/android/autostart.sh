@@ -69,6 +69,41 @@ mode() { cat $MODE_FILE 2>/dev/null || echo manager; }
 CAM_FILE=/data/s20pilot/camera.mode
 cammode() { [ "$(cat $CAM_FILE 2>/dev/null)" = uw ] && echo uw || echo main; }
 
+# ---- unlock warning (settings -> S20 -> "언락 경고 건너뛰기", experimental, off by default) ----
+# Samsung Snapdragon bootloaders boot in the factory test mode (QMMI) while the misc partition starts with "qmmi", and
+# then skip the "bootloader unlocked" warning (the way nMirrorOS's "언락 경고 건너뛰기" does it on Snapdragon). Only two
+# states are ever written, each only from the other: the first 32 bytes all zero (off) <-> "qmmi" + zeros (on).
+# Android then starts with ro.bootmode=qmmi. Undo without Android: recovery -> adb shell ->
+#   dd if=/dev/zero of=/dev/block/by-name/misc bs=8 count=1
+MISC=/dev/block/by-name/misc
+bootwarn_state() {  # on | off | other (e.g. a recovery command waiting there)
+  dd if=/dev/zero bs=32 count=1 2>/dev/null > $RUN/zero32
+  { printf qmmi; dd if=/dev/zero bs=28 count=1 2>/dev/null; } > $RUN/qmmi32
+  dd if=$MISC bs=32 count=1 2>/dev/null > $RUN/misc32
+  if cmp -s $RUN/misc32 $RUN/qmmi32; then echo on; elif cmp -s $RUN/misc32 $RUN/zero32; then echo off; else echo other; fi
+}
+bootwarn_report() {  # for the app: state, and the mode this boot started in
+  echo "$(bootwarn_state) $(getprop ro.bootmode) $(getprop ro.soc.manufacturer)" > $SHARE/bootwarn.tmp
+  chmod 644 $SHARE/bootwarn.tmp; mv -f $SHARE/bootwarn.tmp $SHARE/bootwarn.txt
+}
+bootwarn() {  # bootwarn on|off
+  case "$(getprop ro.soc.manufacturer)$(getprop ro.hardware)" in *[Qq][Tt][Ii]*|*[Qq]ualcomm*|*qcom*) ;; *)
+    say "bootwarn: not a Snapdragon phone, nothing written"; bootwarn_report; return 1 ;; esac
+  [ -e $MISC ] || { say "bootwarn: no misc partition"; return 1; }
+  mkdir -p /data/s20pilot/backup && chmod 700 /data/s20pilot/backup
+  [ -f /data/s20pilot/backup/misc.orig.img ] || dd if=$MISC of=/data/s20pilot/backup/misc.orig.img bs=4096 count=256 2>/dev/null
+  cur=$(bootwarn_state)
+  if [ "$1" = on ] && [ "$cur" = off ]; then
+    printf qmmi | dd of=$MISC bs=4 count=1 conv=notrunc 2>/dev/null; sync
+  elif [ "$1" = off ] && [ "$cur" = on ]; then
+    dd if=/dev/zero of=$MISC bs=8 count=1 conv=notrunc 2>/dev/null; sync
+  elif [ "$cur" != "$1" ]; then
+    say "bootwarn: misc holds something else ($cur), nothing written"; bootwarn_report; return 1
+  fi
+  say "bootwarn: $1 (misc now $(bootwarn_state), applies from the next boot)"
+  bootwarn_report
+}
+
 # ---- loops (each runs in its own session, started by "start") ----
 
 camloop() {
@@ -125,6 +160,8 @@ cmdloop() {
           sh $S20/android/s20cam.sh list > $SHARE/camlist.tmp 2>&1; chmod 644 $SHARE/camlist.tmp; mv -f $SHARE/camlist.tmp $SHARE/camlist.txt ;;
         bootlogo_list)  # Samsung boot screen pictures (up_param) for `s20bootlogo` in SSH: backup + list, read only
           sh $S20/android/bootlogo.sh list > $SHARE/bootlogo.tmp 2>&1; chmod 644 $SHARE/bootlogo.tmp; mv -f $SHARE/bootlogo.tmp $SHARE/bootlogo.txt ;;
+        bootwarn_on) bootwarn on >> $LOG/autostart.log 2>&1 ;;
+        bootwarn_off) bootwarn off >> $LOG/autostart.log 2>&1 ;;
         wifi_on) cmd wifi set-wifi-enabled enabled ;;
         wifi_off) cmd wifi set-wifi-enabled disabled ;;
         wifi_scan)
@@ -263,6 +300,7 @@ start() {
   input keyevent KEYCODE_WAKEUP 2>/dev/null
   am start -n $PKG/.MainActivity > /dev/null 2>&1
   say "started: openpilot, screen app (camera and full speed while driving)"
+  bootwarn_report 2>/dev/null
   # two vibrations once per phone boot (not on a restart): the phone is up and openpilot is starting
   boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
   if [ -n "$boot_id" ] && [ "$(cat $RUN/boot_id 2>/dev/null)" != "$boot_id" ]; then
@@ -285,6 +323,7 @@ status() {
   for l in powerloop camloop pilotloop cmdloop netloop sshloop; do alive $l && say "$l running" || say "$l NOT running"; done
   pgrep -f s20cam.Main > /dev/null && say "camera bridge (s20cam) running" || say "camera bridge NOT running"
   say "mode: $(mode), camera: $(cammode)"
+  say "unlock warning skip: $(bootwarn_state), this boot: ro.bootmode=$(getprop ro.bootmode)"
   if [ -f /data/s20pilot/share/ui.json ]; then
     age=$(( $(date +%s) - $(stat -c %Y /data/s20pilot/share/ui.json) ))
     say "screen data (ui.json) written ${age}s ago"
