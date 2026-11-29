@@ -84,12 +84,21 @@ public final class Main {
       Log.i("concurrent camera sets: " + conc);
     } catch (Throwable t) { Log.i("concurrent camera sets: n/a (" + t + ")"); }
     List<String> all = new ArrayList<>(Arrays.asList(ids));
-    // hidden physical cameras (e.g. the ultra-wide) are often reachable by id without being listed
-    for (int i = 0; i < 8; i++) if (!all.contains(Integer.toString(i))) all.add(Integer.toString(i));
+    // hidden cameras are often reachable by id without being listed: Samsung keeps logical multi-cameras (one camera
+    // made of several lenses, e.g. main + ultra-wide streaming together) at ids like 20..23 or 50..61
+    for (int i = 0; i < 100; i++) if (!all.contains(Integer.toString(i))) all.add(Integer.toString(i));
+    int missing = 0;
     for (int k = 0; k < all.size(); k++) {
       String id = all.get(k);
       CameraCharacteristics c;
-      try { c = Cam.chars(cm, id); } catch (Throwable t) { Log.i("=== camera " + id + ": not available (" + (t.getCause() != null ? t.getCause() : t) + ")"); continue; }
+      try { c = Cam.chars(cm, id); } catch (Throwable t) { missing++; continue; }
+      int[] caps = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES);
+      boolean logical = false;
+      if (caps != null) for (int cap : caps) logical |= cap == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA;
+      if (logical) {
+        Log.i("=== camera " + id + " is a LOGICAL MULTI-CAMERA, physical ids " + c.getPhysicalCameraIds()
+            + ", sync " + c.get(CameraCharacteristics.LOGICAL_MULTI_CAMERA_SENSOR_SYNC_TYPE));
+      }
       Integer facing = c.get(CameraCharacteristics.LENS_FACING);
       String f = facing == null ? "?" : facing == CameraCharacteristics.LENS_FACING_BACK ? "back"
                : facing == CameraCharacteristics.LENS_FACING_FRONT ? "front" : "external";
@@ -129,5 +138,6 @@ public final class Main {
         Log.i("  YUV_420_888 sizes@maxfps: " + sb);
       }
     }
+    Log.i("(ids 0..99 not available: " + missing + ")");
   }
 }
