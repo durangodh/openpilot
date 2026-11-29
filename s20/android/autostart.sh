@@ -164,7 +164,10 @@ cmdloop() {
           sh $S20/android/bootlogo.sh list > $SHARE/bootlogo.tmp 2>&1; chmod 644 $SHARE/bootlogo.tmp; mv -f $SHARE/bootlogo.tmp $SHARE/bootlogo.txt ;;
         boottime)  # boot stage times (ro.boottime.*, ns after the kernel started) for `s20boottime` in SSH, read only
           { echo "uptime $(cut -d' ' -f1 /proc/uptime)"; getprop | grep -E "ro\.boottime\.|boot_completed|bootanim|ro\.bootmode"
-            echo "---- kernel log (first lines, times in s)"; dmesg 2>/dev/null | grep -m 12 -iE "Booting Linux|Run /init|init first stage|Freeing unused|switch_root|second stage|surfaceflinger|bootanim"
+            echo "---- slow init steps and waits (kernel log, times in s)"
+            dmesg 2>/dev/null | grep -E "init: .*(took [0-9]{3,}ms|took [0-9]+\.[0-9]+s|[Ww]ait|processing action \((early-fs|fs|post-fs|post-fs-data|zygote-start|late-fs|boot)\))|starting service '(surfaceflinger|bootanim|zygote|vold|apexd)'|[Mm]agisk" | head -n 60
+            echo "---- magisk (log)"; grep -iE "post-fs-data|late_start|module|timeout|blocking" /cache/magisk.log 2>/dev/null | head -n 20
+            ls /data/adb/modules 2>/dev/null | tr '\n' ' '; echo; ls /data/adb/post-fs-data.d 2>/dev/null | tr '\n' ' '; echo
           } > $SHARE/boottime.tmp 2>&1; chmod 644 $SHARE/boottime.tmp; mv -f $SHARE/boottime.tmp $SHARE/boottime.txt ;;
         bootwarn_on) bootwarn on >> $LOG/autostart.log 2>&1 ;;
         bootwarn_off) bootwarn off >> $LOG/autostart.log 2>&1 ;;
