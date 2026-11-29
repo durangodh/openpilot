@@ -7,6 +7,11 @@ source launch_env.sh
 source .venv/bin/activate || { echo "launch_s20: no .venv, run s20/build.sh first"; exit 1; }
 bash s20/apply_patches.sh > /dev/null || echo "launch_s20: WARN s20 patches did not apply"  # after a git pull
 export S20=1 PYTHONPATH=$PWD S20_MODE=${1:-manager}
+# comma's alert sounds for the screen app (it plays them, soundd is off): only real wavs, not git-lfs pointers
+mkdir -p /s20share/sounds
+for f in openpilot/selfdrive/assets/sounds/*.wav; do
+  head -c 4 "$f" 2>/dev/null | grep -q RIFF && cp -u "$f" /s20share/sounds/ && chmod 644 "/s20share/sounds/$(basename "$f")"
+done
 
 # Build (scons) after an update: the update button only pulls, and the native parts (params keys, cereal, panda firmware,
 # ...) need it. Skipped when this commit was already built. A failed build stops here: the error stays on the screen

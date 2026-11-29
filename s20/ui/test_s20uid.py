@@ -25,6 +25,8 @@ class SM:
     from openpilot.cereal import log
     self.data = {s: [] if s == "pandaStates" else getattr(log.Event.new_message(**{s: {}}), s) for s in services}
     self.seen = {s: True for s in services}; self.alive = dict(self.seen); self.updated = dict(self.seen)
+    import time
+    self.recv_time = {s: time.monotonic() for s in services}
 
   def update(self, t=0):
     import numpy as np

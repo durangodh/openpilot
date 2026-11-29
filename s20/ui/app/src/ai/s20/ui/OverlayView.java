@@ -46,6 +46,7 @@ final class OverlayView extends View {
   private final CameraRenderer cam;
   private final Consumer<Boolean> showCamera;
   private final Runnable openSettings;
+  private AlertSound alerts;
   private final GestureDetector gestures;
   private volatile JSONObject ui;
   private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG),
@@ -74,6 +75,7 @@ final class OverlayView extends View {
       }
       @Override public void onLongPress(MotionEvent e) { openSettings.run(); }
     });
+    alerts = AlertSound.get(c);
     Thread t = new Thread(() -> {
       long lastMod = 0, lastNet = 0, lastErr = 0;
       while (true) {
@@ -85,6 +87,11 @@ final class OverlayView extends View {
             ui = new JSONObject(new String(Files.readAllBytes(UI.toPath()), StandardCharsets.UTF_8));
             lastMod = m;
           }
+        } catch (Exception ignored) {}
+        // openpilot's alert sounds (soundd is off on the S20), here so they keep going whatever the screen shows
+        try {
+          JSONObject cur = ui;
+          alerts.update(cur, cur != null && System.currentTimeMillis() / 1000.0 - cur.optDouble("t") < 1.0);
         } catch (Exception ignored) {}
         postInvalidate();
         try { Thread.sleep(50); } catch (InterruptedException e) { return; }

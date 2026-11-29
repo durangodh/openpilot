@@ -11,6 +11,7 @@ from openpilot.cereal import messaging, log
 from openpilot.common.params import Params
 from s20.ui.settings_bridge import SettingsBridge
 from s20.ui.tune_view import applied_tune
+from s20.ui.alert_sound import alert_sound
 from s20.thermal import read_max
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.orientation import rot_from_euler
@@ -281,6 +282,7 @@ def run():
            "v_ego": cs.vEgoCluster or cs.vEgo, "v_cruise": cs.vCruiseCluster, "blink": [cs.leftBlinker, cs.rightBlinker],
            "steer": cs.steeringAngleDeg, "state": str(ss.state), "enabled": ss.enabled, "active": ss.active,
            "engageable": ss.engageable, "alert": [ss.alertText1, ss.alertText2], "alert_status": str(ss.alertStatus),
+           "alert_sound": alert_sound(sm), "alert_volume": int(settings_vals.get("S20AlertVolume", 80)),
            "calib": str(calib.calStatus) if sm.seen["extrinsicsCalibration"] else "none",
            "model_ok": sm.seen["modelV2"] and sm.alive["modelV2"], "lanes": [], "edges": [], "path": [], "lead": None,
            "cpu_temp": max(ds.cpuTempC) if len(ds.cpuTempC) else phone_temp[0],

@@ -1,0 +1,15 @@
+engage 30
+none 20
+promptRepeat 25
+none 30
+warningImmediateSystem 12
+none 3
+disengage 4
+prompt 2
+refuse 30
+none 10
+preAlert 5
+warningSoft 6
+promptDistracted 8
+none 40
+complete 5
