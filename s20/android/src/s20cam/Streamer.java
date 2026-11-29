@@ -87,7 +87,7 @@ final class Streamer {
           Log.i("camera " + pl.id + ": " + String.format("%.1f fps written" + (picker != null ? " (of 30, picked for the model)" : "") + ", luma %d", (ring.frames() - n0) * 1e9 / (now - t0), luma)
               + (ae != null ? ", " + ae : "")
               + String.format(", HAL frame %.1f ms exp %.2f ms", lastFrameDuration / 1e6, lastExposure / 1e6)
-              + (ring2 != null ? String.format(", road frame %.1f fps", (ring2.frames() - m0) * 1e9 / (now - t0)) : ""));
+              + (ring2 != null ? String.format(", road frame %.1f fps (%s)", (ring2.frames() - m0) * 1e9 / (now - t0), ring2.mode()) : ""));
           t0 = now; n0 = ring.frames(); m0 = ring2 != null ? ring2.frames() : 0;
         }
       }, handler);

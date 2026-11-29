@@ -36,6 +36,10 @@ final class RingWriter {
   private byte[] src;
   private int[] ha, hb, ua, ub, va, vb;  // writeSplit: two horizontally scaled source rows per plane
   private byte[] wy, wu, wv;  // writeWarp: compact copies of the source rectangle per plane
+  static boolean useGpu = true;  // Main: gpu=0 keeps the road frame on the CPU
+  private GpuSplit gpu;          // the road frame on the GPU (made on the writing thread at its first frame)
+  private boolean gpuFailed;
+  private long cpuNs, cpuN;      // CPU path time, for the log
 
   /** the road frame cut from a larger output of the camera (Split); rotation is in the lookup tables */
   static RingWriter split(String path, Split sp, boolean picked) throws Exception {
@@ -86,7 +90,13 @@ final class RingWriter {
 
   /** Writes the frame; returns its mean luma (0..255, sampled every 16 px) for the exposure loop. */
   int write(Image img) {
-    if (split != null) return split.wIdx != null ? writeWarp(img) : writeSplit(img);
+    if (split != null) {
+      if (useGpu && !gpuFailed && writeGpu(img)) return 0;
+      long t0 = System.nanoTime();
+      int r = split.wIdx != null ? writeWarp(img) : writeSplit(img);
+      cpuNs += System.nanoTime() - t0; cpuN++;
+      return r;
+    }
     long id = frameId++;
     int slot = (int) (id % SLOTS);
     int meta = 64 + 32 * slot;
@@ -121,6 +131,40 @@ final class RingWriter {
     }
     done(meta, id, img);
     return lumaN > 0 ? (int) (lumaSum / lumaN) : 0;
+  }
+
+  /** the road frame on the GPU (GpuSplit); false after a GL failure, and from then on the CPU path is used */
+  private boolean writeGpu(Image img) {
+    try {
+      if (gpu == null) {
+        gpu = new GpuSplit(split);
+        Log.i("road frame on the GPU (" + split.outW + "x" + split.outH + (split.gl != null ? ", lens corrected" : "") + ")");
+      }
+      long id = frameId;
+      int slot = (int) (id % SLOTS), meta = 64 + 32 * slot, base = HEADER + slot * frameSize;
+      buf.putLong(meta, 0);  // writing
+      ByteBuffer y = buf.duplicate(), uv = buf.duplicate();
+      y.position(base);
+      uv.position(base + width * height);
+      gpu.render(img, y.slice(), uv.slice());
+      frameId++;
+      done(meta, id, img);
+      return true;
+    } catch (Throwable t) {
+      Log.w("road frame: GPU failed, back to the CPU: " + t);
+      gpuFailed = true;
+      if (gpu != null) { try { gpu.release(); } catch (Throwable ignored) {} gpu = null; }
+      return false;
+    }
+  }
+
+  /** how the road frame is made, for the log: "gpu 3.1 ms" / "cpu 41.0 ms" (means since the last call) */
+  String mode() {
+    if (split == null) return "";
+    if (gpu != null) return gpu.stats();
+    String s = String.format("cpu %.1f ms", cpuN > 0 ? cpuNs / 1e6 / cpuN : 0.0);
+    cpuNs = 0; cpuN = 0;
+    return s;
   }
 
   private void done(int meta, long id, Image img) {

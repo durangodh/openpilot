@@ -21,8 +21,8 @@ import java.util.Set;
  *   list                                       print every camera: facing, focal length, sensor, intrinsics, YUV sizes
  *   auto [road=0] [wide=none|2] [dir=...] [fps=20] [flip=1] [dry]
  *                                              stream the road and wide cameras into ring files as comma-like frames
- *   auto road=2 wide=2 [srcf=900] [undistort=1] both frames from the ultra-wide alone (road = its middle, scaled up,
- *                                              corrected for the lens distortion)
+ *   auto road=2 wide=2 [srcf=900] [undistort=1] [gpu=1] both frames from the ultra-wide alone (road = its middle,
+ *                                              scaled up, corrected for the lens distortion; on the GPU unless gpu=0)
  */
 public final class Main {
   private Main() {}
@@ -56,6 +56,8 @@ public final class Main {
       String road = o.getOrDefault("road", "0"), wide = o.getOrDefault("wide", "none");
       float roadf = Float.parseFloat(o.getOrDefault("roadf", "2648")), widef = Float.parseFloat(o.getOrDefault("widef", "567"));
       int fps = Integer.parseInt(o.getOrDefault("fps", "20"));
+      // gpu=1 (default): the road frame cut from the ultra-wide is made on the GPU (GpuSplit); 0: on the CPU as before
+      RingWriter.useGpu = !o.getOrDefault("gpu", "1").equals("0");
       if (wide.equals(road)) {
         CameraCharacteristics ch = Cam.chars(cm, wide);
         Plan wp = Plan.make(wide, ch, ow, oh, widef);

@@ -28,6 +28,11 @@ final class Split {
   final int[] wIdx, wWt, cIdx, cWt;
   final int rx0, ry0, rw, rh, crx0, cry0, crw, crh;
   final float maxShift;  // largest correction in road frame pixels
+  // the same mapping for the GPU (GpuSplit): output px per source px, optical center in source luma px, rotated 180,
+  // and the distortion model {per, L, T, pcx, pcy, nx, ny, k1, k2, k3, p1, p2} of make()'s warp (null: none)
+  final float k, ocx, ocy;
+  final boolean flip;
+  float[] gl;
 
   /** source position (continuous luma pixels of the second output) where the undistorted point (x, y) really is */
   interface Warp { void apply(float[] xy); }
@@ -36,6 +41,7 @@ final class Split {
                 float[] dist, Warp warp) {
     this.srcW = srcW; this.srcH = srcH; this.outW = outW; this.outH = outH; this.srcFocal = srcFocal; this.focal = focal;
     float k = focal / srcFocal;  // output pixels per source pixel
+    this.k = k; this.ocx = ocx; this.ocy = ocy; this.flip = flip;
     int[][] x = map(outW, srcW, ocx, k, flip), y = map(outH, srcH, ocy, k, flip);
     int[][] cx = map(outW / 2, srcW / 2, ocx / 2, k, flip), cy = map(outH / 2, srcH / 2, ocy / 2, k, flip);
     xi = x[0]; xf = x[1]; yi = y[0]; yf = y[1]; cxi = cx[0]; cxf = cx[1]; cyi = cy[0]; cyf = cy[1];
@@ -184,8 +190,16 @@ final class Split {
         xy[0] = (pcx + xc * nx - L) * per; xy[1] = (pcy + yc * ny - T) * per;
       };
     }
-    return new Split(best.getWidth(), best.getHeight(), outW, outH, bestF, wantFocal, (cx - bestL) * per, (cy - bestT) * per, flip,
+    Split sp = new Split(best.getWidth(), best.getHeight(), outW, outH, bestF, wantFocal, (cx - bestL) * per, (cy - bestT) * per, flip,
         d, warp);
+    if (warp != null) {
+      Rect pre = c.get(CameraCharacteristics.SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE);
+      if (pre == null) pre = act;
+      float pcx = pre.left + in[1], pcy = pre.top + in[2];
+      sp.gl = new float[] {per, bestL, bestT, pcx, pcy, Math.max(in[1], pre.width() - in[1]), Math.max(in[2], pre.height() - in[2]),
+                           d[0], d[1], d[2], d[3], d[4]};
+    }
+    return sp;
   }
 
   @Override public String toString() {
