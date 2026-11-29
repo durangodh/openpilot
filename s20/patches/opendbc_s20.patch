@@ -1,8 +1,30 @@
+diff --git a/opendbc/car/car.capnp b/opendbc/car/car.capnp
+index 66b8eb8..28f54a8 100644
+--- a/opendbc/car/car.capnp
++++ b/opendbc/car/car.capnp
+@@ -204,6 +204,7 @@ struct CarState {
+   lowSpeedAlert @56 :Bool;  # lost steering control due to a dynamic min steering speed
+   blockPcmEnable @60 :Bool;  # whether to allow PCM to enable this frame
+   carNotReady @61 :Bool;  # car is transiently refusing engagement, used to prevent a fault if engaged
++  s20MdpsNotSteering @62 :Bool;  # s20 Hyundai CAN: torque requested but the MDPS has not taken it for 0.5 s (g_blinker)
+ 
+   # cruise state
+   cruiseState @10 :CruiseState;
 diff --git a/opendbc/car/hyundai/carcontroller.py b/opendbc/car/hyundai/carcontroller.py
-index 16abe2e..1fe313e 100644
+index 16abe2e..dbeb887 100644
 --- a/opendbc/car/hyundai/carcontroller.py
 +++ b/opendbc/car/hyundai/carcontroller.py
-@@ -149,24 +149,36 @@ class CarController(CarControllerBase):
+@@ -79,6 +79,9 @@ class CarController(CarControllerBase):
+       apply_torque = 0
+ 
+     self.apply_torque_last = apply_torque
++    # s20: the steering request really sent to the MDPS this frame (interface.py: MDPS not steering warning); the
++    # high-angle release above does not count
++    self.lkas_request_sent = bool(apply_steer_req) and not (self.CP.flags & HyundaiFlags.CANFD)
+ 
+     # accel + longitudinal
+     accel = float(np.clip(actuators.accel, CarControllerParams.ACCEL_MIN, CarControllerParams.ACCEL_MAX))
+@@ -149,24 +152,36 @@ class CarController(CarControllerBase):
            if (self.frame - self.last_button_frame) * DT_CTRL >= 0.15:
              self.last_button_frame = self.frame
  
@@ -45,7 +67,7 @@ index 16abe2e..1fe313e 100644
  
      return can_sends
 diff --git a/opendbc/car/hyundai/carstate.py b/opendbc/car/hyundai/carstate.py
-index 05fca0b..42519fc 100644
+index 05fca0b..4b1c4f2 100644
 --- a/opendbc/car/hyundai/carstate.py
 +++ b/opendbc/car/hyundai/carstate.py
 @@ -56,6 +56,7 @@ class CarState(CarStateBase):
@@ -56,7 +78,17 @@ index 05fca0b..42519fc 100644
  
      # On some cars, CLU15->CF_Clu_VehicleSpeed can oscillate faster than the dash updates. Sample at 5 Hz
      self.cluster_speed = 0
-@@ -120,6 +121,9 @@ class CarState(CarStateBase):
+@@ -114,12 +115,18 @@ class CarState(CarStateBase):
+     ret.steeringTorque = cp.vl["MDPS12"]["CR_Mdps_StrColTq"]
+     ret.steeringTorqueEps = cp.vl["MDPS12"]["CR_Mdps_OutTq"]
+     ret.steeringPressed = self.update_steering_pressed(abs(ret.steeringTorque) > self.params.STEER_THRESHOLD, 5)
+-    ret.steerFaultTemporary = cp.vl["MDPS12"]["CF_Mdps_ToiUnavail"] != 0 or cp.vl["MDPS12"]["CF_Mdps_ToiFlt"] != 0
++    # s20: g_blinker's MDPS fault fix (aPilot c2): the MDPS12 fault bits (ToiUnavail / ToiFlt) also come on in hard
++    # turns while the MDPS keeps steering; master cut the torque and soft-disabled on them. The request stays and the
++    # MDPS recovers; only an MDPS that really stops taking the request warns (interface.py, s20MdpsNotSteering).
++    ret.steerFaultTemporary = False
+ 
+     # cruise state
      if self.CP.openpilotLongitudinalControl:
        # These are not used for engage/disengage since openpilot keeps track of state using the buttons
        ret.cruiseState.available = cp.vl["TCS13"]["ACCEnable"] == 0
@@ -66,7 +98,7 @@ index 05fca0b..42519fc 100644
        ret.cruiseState.enabled = cp.vl["TCS13"]["ACC_REQ"] == 1
        ret.cruiseState.standstill = False
        ret.cruiseState.nonAdaptive = False
-@@ -178,6 +182,14 @@ class CarState(CarStateBase):
+@@ -178,6 +185,14 @@ class CarState(CarStateBase):
      # save the entire LKAS11 and CLU11
      self.lkas11 = copy.copy(cp_cam.vl["LKAS11"])
      self.clu11 = copy.copy(cp.vl["CLU11"])
@@ -143,10 +175,20 @@ index e325b32..1caa081 100644
    commands = []
  
 diff --git a/opendbc/car/hyundai/interface.py b/opendbc/car/hyundai/interface.py
-index 25503f3..799e58e 100644
+index 25503f3..73c9d81 100644
 --- a/opendbc/car/hyundai/interface.py
 +++ b/opendbc/car/hyundai/interface.py
-@@ -86,6 +86,12 @@ class CarInterface(CarInterfaceBase):
+@@ -15,6 +15,9 @@ Ecu = structs.CarParams.Ecu
+ ENABLE_BUTTONS = (ButtonType.accelCruise, ButtonType.decelCruise, ButtonType.cancel, ButtonType.mainCruise)
+ 
+ 
++MDPS_NOT_STEERING_FRAMES = 50  # s20: 0.5 s at 100 Hz, as g_blinker
++
++
+ class CarInterface(CarInterfaceBase):
+   CarState = CarState
+   CarController = CarController
+@@ -86,6 +89,12 @@ class CarInterface(CarInterfaceBase):
      else:
        # Shared configuration for non CAN-FD cars
        ret.alphaLongitudinalAvailable = not (ret.flags & (HyundaiFlags.LEGACY | HyundaiFlags.UNSUPPORTED_LONGITUDINAL))
@@ -159,7 +201,18 @@ index 25503f3..799e58e 100644
        if 0x58b in fingerprint[0]:
          ret.flags |= HyundaiFlags.HAS_BSM.value
  
-@@ -129,6 +135,8 @@ class CarInterface(CarInterfaceBase):
+@@ -120,6 +129,10 @@ class CarInterface(CarInterfaceBase):
+     if ret.flags & HyundaiFlags.ALT_LIMITS:
+       ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.ALT_LIMITS.value
+ 
++    # s20: Genesis DH steering torque up to 409 (CarControllerParams), g_blinker's limit
++    if candidate == CAR.HYUNDAI_GENESIS:
++      ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.S20_TORQUE_409.value
++
+     if ret.flags & HyundaiFlags.ALT_LIMITS_2:
+       ret.safetyConfigs[-1].safetyParam |= HyundaiSafetyFlags.ALT_LIMITS_2.value
+ 
+@@ -129,6 +142,8 @@ class CarInterface(CarInterfaceBase):
      # Common longitudinal control setup
  
      ret.radarUnavailable = RADAR_START_ADDR not in fingerprint[1] or Bus.radar not in DBC[ret.carFingerprint]
@@ -168,20 +221,49 @@ index 25503f3..799e58e 100644
      ret.openpilotLongitudinalControl = alpha_long and ret.alphaLongitudinalAvailable
      ret.pcmCruise = not ret.openpilotLongitudinalControl
      ret.longitudinalActuatorDelay = 0.5
+@@ -174,3 +189,16 @@ class CarInterface(CarInterfaceBase):
+   def deinit(CP, can_recv, can_send):
+     communication_control = bytes([uds.SERVICE_TYPE.COMMUNICATION_CONTROL, 0x80 | uds.CONTROL_TYPE.ENABLE_RX_ENABLE_TX, uds.MESSAGE_TYPE.NORMAL])
+     CarInterface.init(CP, can_recv, can_send, communication_control)
++
++  def update(self, can_packets):
++    """s20: g_blinker's MDPS fault display. steerFaultTemporary stays False (carstate.py); warn only when steering really
++    stopped: the request was sent (last frame) but the MDPS has not taken it (CF_Mdps_ToiActive 0) for 0.5 s, not while
++    the driver turns the wheel or at standstill"""
++    ret = super().update(can_packets)
++    if getattr(self.CC, "lkas_request_sent", False) and not getattr(self.CS, "steer_state", 1) \
++        and not ret.standstill and not ret.steeringPressed:
++      self.s20_mdps_frames = getattr(self, "s20_mdps_frames", 0) + 1
++    else:
++      self.s20_mdps_frames = 0
++    ret.s20MdpsNotSteering = self.s20_mdps_frames >= MDPS_NOT_STEERING_FRAMES
++    return ret
 diff --git a/opendbc/car/hyundai/values.py b/opendbc/car/hyundai/values.py
-index bcc185b..6e49ea2 100644
+index bcc185b..89c3972 100644
 --- a/opendbc/car/hyundai/values.py
 +++ b/opendbc/car/hyundai/values.py
-@@ -66,6 +66,8 @@ class HyundaiSafetyFlags(IntFlag):
+@@ -50,6 +50,10 @@ class CarControllerParams:
+       self.STEER_DELTA_UP = 2
+       self.STEER_DELTA_DOWN = 3
+ 
++    # s20: Genesis DH: 409, as g_blinker (the panda allows it with S20_TORQUE_409)
++    elif CP.carFingerprint == CAR.HYUNDAI_GENESIS:
++      self.STEER_MAX = 409
++
+     # Default for most HKG
+     else:
+       self.STEER_MAX = 384
+@@ -66,6 +70,9 @@ class HyundaiSafetyFlags(IntFlag):
    CANFD_LKA_STEER_MSG_ALT = 128
    FCEV_GAS = 256
    ALT_LIMITS_2 = 512
 +  S20_MAD = 1024  # s20: g_blinker MAD buttons (legacy car with the SCC harness), set by openpilot's card
 +  S20_MCAN_TX = 2048  # s20: stock HUD turn-by-turn on the M-CAN tap (bus 1), set by openpilot's card
++  S20_TORQUE_409 = 4096  # s20: Genesis DH steering torque limit 409 (g_blinker STEER_MAX), set by the interface
  
  
  # Hyundai/Kia/Genesis SCC (Smart Cruise Control) and steering architecture:
-@@ -224,7 +226,8 @@ class CAR(Platforms):
+@@ -224,7 +231,8 @@ class CAR(Platforms):
        HyundaiCarDocs("Hyundai Genesis 2015-16", min_enable_speed=19 * CV.MPH_TO_MS, car_parts=CarParts.common([CarHarness.hyundai_j])),
        HyundaiCarDocs("Genesis G80 2017", "All", min_enable_speed=19 * CV.MPH_TO_MS, car_parts=CarParts.common([CarHarness.hyundai_j])),
      ],
@@ -192,10 +274,10 @@ index bcc185b..6e49ea2 100644
    )
    HYUNDAI_IONIQ = HyundaiPlatformConfig(
 diff --git a/opendbc/safety/declarations.h b/opendbc/safety/declarations.h
-index e29d33d..6b18cca 100644
+index e29d33d..6f9da2c 100644
 --- a/opendbc/safety/declarations.h
 +++ b/opendbc/safety/declarations.h
-@@ -328,6 +328,13 @@ typedef struct {
+@@ -328,6 +328,14 @@ typedef struct {
    bool honda_fwd_brake;
  
    uint8_t hyundai_last_button_interaction;  // button messages since the user pressed an enable button
@@ -206,6 +288,7 @@ index e29d33d..6b18cca 100644
 +  bool s20_long_allowed;
 +  bool s20_main_on_prev;
 +  bool s20_mcan_tx;  // s20: stock HUD turn-by-turn on the M-CAN tap (bus 1), HUD IDs only
++  bool s20_torque_409;  // s20: Genesis DH steering torque up to 409 (g_blinker STEER_MAX)
  
    bool tesla_stock_aeb;
    // Only rising edges while controls are not allowed are considered for these systems:
@@ -224,7 +307,7 @@ index c812054..04ecfb4 100644
  
  // Safety checks for longitudinal actuation
 diff --git a/opendbc/safety/modes/hyundai.h b/opendbc/safety/modes/hyundai.h
-index d50bbc1..ca6e222 100644
+index d50bbc1..1d9e537 100644
 --- a/opendbc/safety/modes/hyundai.h
 +++ b/opendbc/safety/modes/hyundai.h
 @@ -133,6 +133,17 @@ static uint32_t hyundai_compute_checksum(const CANPacket_t *msg) {
@@ -245,7 +328,7 @@ index d50bbc1..ca6e222 100644
    // SCC12 is on bus 2 for camera-based SCC cars, bus 0 on all others
    if (!safety_setup.hyundai_longitudinal && msg_matches(msg, 0x421U, safety_setup.hyundai_camera_scc ? 2U : 0U)) {
      // 2 bits: 13-14
-@@ -178,6 +189,14 @@ static void hyundai_rx_hook(const CANPacket_t *msg) {
+@@ -178,13 +189,27 @@ static void hyundai_rx_hook(const CANPacket_t *msg) {
    }
  }
  
@@ -260,7 +343,8 @@ index d50bbc1..ca6e222 100644
  static bool hyundai_tx_hook(const CANPacket_t *msg) {
    const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS = HYUNDAI_LIMITS(384, 3, 7);
    const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_ALT = HYUNDAI_LIMITS(270, 2, 3);
-@@ -185,6 +204,11 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
+   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_ALT_2 = HYUNDAI_LIMITS(170, 2, 3);
++  const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_S20 = HYUNDAI_LIMITS(409, 3, 7);  // s20: Genesis DH, as g_blinker
  
    bool tx = true;
  
@@ -272,7 +356,7 @@ index d50bbc1..ca6e222 100644
    // FCA11: Block any potential actuation
    if (msg->addr == 0x38DU) {
      uint8_t CR_VSM_DecCmd = msg->data[1];
-@@ -211,6 +235,10 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
+@@ -211,6 +236,10 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
      if ((aeb_decel_cmd != 0U) || aeb_req || aeb_stop_req) {
        violation = true;
      }
@@ -283,7 +367,17 @@ index d50bbc1..ca6e222 100644
  
      if (violation) {
        tx = false;
-@@ -326,6 +354,10 @@ static safety_config hyundai_init(uint16_t param) {
+@@ -223,7 +252,8 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
+     bool steer_req = GET_BIT(msg, 27U);
+ 
+     const TorqueSteeringLimits limits = safety_setup.hyundai_alt_limits_2 ? HYUNDAI_STEERING_LIMITS_ALT_2 :
+-                                        safety_setup.hyundai_alt_limits ? HYUNDAI_STEERING_LIMITS_ALT : HYUNDAI_STEERING_LIMITS;
++                                        safety_setup.hyundai_alt_limits ? HYUNDAI_STEERING_LIMITS_ALT :
++                                        safety.s20_torque_409 ? HYUNDAI_STEERING_LIMITS_S20 : HYUNDAI_STEERING_LIMITS;
+ 
+     if (steer_torque_cmd_checks(desired_torque, steer_req, limits)) {
+       tx = false;
+@@ -326,6 +356,10 @@ static safety_config hyundai_init(uint16_t param) {
    return ret;
  }
  
@@ -294,7 +388,7 @@ index d50bbc1..ca6e222 100644
  static safety_config hyundai_legacy_init(uint16_t param) {
    // older hyundai models have less checks due to missing counters and checksums
    static const RxCheck hyundai_legacy_rx_checks[] = {
-@@ -333,12 +365,57 @@ static safety_config hyundai_legacy_init(uint16_t param) {
+@@ -333,12 +367,59 @@ static safety_config hyundai_legacy_init(uint16_t param) {
      HYUNDAI_LEGACY_WHL_SPD_TCS_RX_CHECKS
      HYUNDAI_SCC12_ADDR_CHECK(0)
    };
@@ -328,6 +422,7 @@ index d50bbc1..ca6e222 100644
 -  hyundai_common_init(param);
 +  const uint16_t HYUNDAI_PARAM_S20_MAD = 1024;  // s20: g_blinker MAD buttons (SCC harness only)
 +  const uint16_t HYUNDAI_PARAM_S20_MCAN_TX = 2048;  // s20: stock HUD TBT on the M-CAN tap (SCC harness only)
++  const uint16_t HYUNDAI_PARAM_S20_TORQUE_409 = 4096;  // s20: Genesis DH steering torque limit 409 (g_blinker)
 +
 +  hyundai_common_init(param);  // sets hyundai_camera_scc (and, in debug builds, hyundai_longitudinal) from the param
    safety_setup.hyundai_legacy = true;
@@ -336,6 +431,7 @@ index d50bbc1..ca6e222 100644
 -  return BUILD_SAFETY_CFG(hyundai_legacy_rx_checks, HYUNDAI_TX_MSGS);
 +  safety.s20_mad = GET_FLAG(param, HYUNDAI_PARAM_S20_MAD);
 +  safety.s20_mcan_tx = GET_FLAG(param, HYUNDAI_PARAM_S20_MCAN_TX);
++  safety.s20_torque_409 = GET_FLAG(param, HYUNDAI_PARAM_S20_TORQUE_409);
 +  safety.s20_long_allowed = false;
 +  safety.s20_main_on_prev = false;
 +  if (!safety_setup.hyundai_camera_scc) {
@@ -356,7 +452,7 @@ index d50bbc1..ca6e222 100644
  }
  
  static const safety_hooks hyundai_hooks = {
-@@ -350,8 +427,15 @@ static const safety_hooks hyundai_hooks = {
+@@ -350,8 +431,15 @@ static const safety_hooks hyundai_hooks = {
    .compute_checksum = hyundai_compute_checksum,
  };
  
@@ -496,10 +592,10 @@ index e90be4d..9fbe60e 100644
              volkswagen_shared = ('TestVolkswagenMqb', 'TestVolkswagenMlb', 'TestVolkswagenMeb')
              if attr.startswith(volkswagen_shared) and current_test.startswith(volkswagen_shared):
 diff --git a/opendbc/safety/tests/test_hyundai.py b/opendbc/safety/tests/test_hyundai.py
-index 5b45f33..1d89b84 100755
+index 5b45f33..971783b 100755
 --- a/opendbc/safety/tests/test_hyundai.py
 +++ b/opendbc/safety/tests/test_hyundai.py
-@@ -152,6 +152,15 @@ class TestHyundaiLegacySafety(TestHyundaiSafety):
+@@ -152,6 +152,21 @@ class TestHyundaiLegacySafety(TestHyundaiSafety):
    SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
  
  
@@ -512,10 +608,16 @@ index 5b45f33..1d89b84 100755
 +  SCC_BUS = 2  # rx on 2
 +
 +
++class TestHyundaiLegacySafetyCameraSCCTorque409(TestHyundaiLegacySafetyCameraSCC):
++  # s20: Genesis DH steering torque up to 409 (g_blinker), only with S20_TORQUE_409
++  SAFETY_PARAM = HyundaiSafetyFlags.CAMERA_SCC | HyundaiSafetyFlags.S20_TORQUE_409
++  MAX_TORQUE_LOOKUP = [0], [409]
++
++
  class TestHyundaiLegacySafetyEV(TestHyundaiSafety):
    SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
    SAFETY_PARAM = HyundaiSafetyFlags.EV_GAS
-@@ -263,6 +272,226 @@ class TestHyundaiLongitudinalSafetyCameraSCC(HyundaiLongitudinalBase, TestHyunda
+@@ -263,6 +278,226 @@ class TestHyundaiLongitudinalSafetyCameraSCC(HyundaiLongitudinalBase, TestHyunda
      pass
  
  

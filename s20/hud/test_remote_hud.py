@@ -74,6 +74,9 @@ class TestRemoteHud(unittest.TestCase):
     pkt = rh.build_packet(sm, None, None, None, rh.TripReport(), 1)
     self.assertTrue(pkt["steerFaultPermanent"])  # red, as g_blinker's MDPS fault
     self.assertFalse(pkt["steerFaultTemporary"])
+    sm.data["carState"].steerFaultTemporary = False
+    sm.data["carState"].s20MdpsNotSteering = True  # the MDPS did not take the request for 0.5 s (g_blinker's fault)
+    self.assertTrue(rh.build_packet(sm, None, None, None, rh.TripReport(), 1)["steerFaultPermanent"])
 
   def test_hud_settings_in_packet(self):
     for k, v in (("EonClusterHudMirror", "1"), ("EonClusterHudRoadZ", "-100"), ("EonClusterHudViewPitch", "20"),

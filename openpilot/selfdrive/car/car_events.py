@@ -178,6 +178,8 @@ class CarEvents:
       self.silent_steer_warning = False
     if CS.steerFaultPermanent:
       events.add(EventName.steerUnavailable)
+    if CS.s20MdpsNotSteering:  # s20 Hyundai: the MDPS stopped taking the request (g_blinker), warning only
+      events.add(EventName.steerTempUnavailableSilent)
 
     # we engage when pcm is active (rising edge)
     # enabling can optionally be blocked by the car interface

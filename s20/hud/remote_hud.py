@@ -361,10 +361,11 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "wiperMode": 0, "seatbeltUnlatched": bool(f(cs, "seatbeltUnlatched", default=False)),
     "doors": {k: False for k in ("fl", "fr", "rl", "rr", "trunk", "hood")}, "windows": {k: False for k in ("fl", "fr", "rl", "rr")},
     "parkingBrake": False, "engineWarning": False, "airbagWarning": False, "batteryWarning": False, "oilPressureWarning": False,
-    # the wheel's colour as g_blinker: an MDPS fault is red there (its steerTempUnavailableSilent event; its
-    # steerFaultTemporary stayed False). Master reports the same MDPS12 bits as steerFaultTemporary, so: red
+    # the wheel's colour as g_blinker: red on an MDPS fault (its steerTempUnavailableSilent event: torque requested,
+    # the MDPS not taking it for 0.5 s = s20MdpsNotSteering); steerFaultTemporary stays False as there
     "absWarning": False, "steerFaultTemporary": False,
-    "steerFaultPermanent": bool(f(cs, "steerFaultPermanent", default=False) or f(cs, "steerFaultTemporary", default=False)),
+    "steerFaultPermanent": bool(f(cs, "steerFaultPermanent", default=False) or f(cs, "s20MdpsNotSteering", default=False)
+                                or f(cs, "steerFaultTemporary", default=False)),
     "stockFcw": bool(f(cs, "stockFcw", default=False)),
     "stockAeb": bool(f(cs, "stockAeb", default=False)), "aebSystemFault": False, "blindSpotSystemFault": False, "lowFuelWarning": False,
     "batteryVoltage": -1, "parkingSensors": {"valid": False},
