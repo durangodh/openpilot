@@ -6,7 +6,6 @@ source .venv/bin/activate || exit 1
 export S20=1 PYTHONPATH=$PWD
 L=/root/s20logs; mkdir -p $L
 [ -f /s20share/road.ring ] || { echo "FAIL: start s20cam first"; exit 1; }
-rm -f /s20share/wide.ring
 python -m s20.camerad.s20camerad > $L/s20camerad.log 2>&1 & P1=$!
 python -m openpilot.selfdrive.modeld.modeld --demo > $L/modeld.log 2>&1 & P2=$!
 python -m s20.ui.s20uid > $L/s20uid.log 2>&1 & P3=$!

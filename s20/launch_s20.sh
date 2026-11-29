@@ -11,7 +11,7 @@ export S20_BUS1_MCAN=${S20_BUS1_MCAN:-1}  # this car: panda bus 1 is M-CAN (not 
 
 # the camera bridge (s20cam, Android side) makes road.ring; s20camerad waits for fresh frames itself
 for i in $(seq 60); do [ -f /s20share/road.ring ] && break; sleep 1; done
-rm -f /s20share/wide.ring  # the wide camera is off; a stale ring would make modeld wait for it
+# wide.ring: only with the ultra-wide toggle; s20camerad publishes it only while it is being written (a stale one is skipped)
 echo "launch_s20: $(date '+%F %T') mode $S20_MODE"
 
 case "$S20_MODE" in
