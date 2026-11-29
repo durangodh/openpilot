@@ -474,7 +474,7 @@ final class SettingsView extends FrameLayout {
     actions(bw, bwb);
     refreshers.add(() -> {
       // "<on|off|other> <ro.bootmode> <soc manufacturer>" from autostart.sh
-      String[] f = readText(new File(SHARE, "bootwarn.txt")).trim().split("\\s+");
+      String[] f = (readText(new File(SHARE, "bootwarn.txt")).trim() + "\n").split("\n")[0].trim().split("\\s+");
       String state = f.length > 0 ? f[0] : "", mode = f.length > 1 ? f[1] : "";
       boolean on = state.equals("on"), known = on || state.equals("off");
       bwb.setText(on ? "켜짐" : "꺼짐");
