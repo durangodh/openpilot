@@ -115,6 +115,25 @@ def read_tpms():
 
 
 _calib_cache: dict = {"t": 0.0, "v": {}}
+_car_cache: dict = {"t": 0.0, "v": ""}
+
+
+def last_car(params) -> str:
+  """the car openpilot recognised last (card's CarParamsPersistent), shown while it is off; read every 10 s"""
+  now = time.monotonic()
+  if now - _car_cache["t"] < 10.0:
+    return _car_cache["v"]
+  name = ""
+  try:
+    raw = params.get("CarParamsPersistent")
+    if raw:
+      from opendbc.car.structs import car
+      with car.CarParams.from_bytes(raw) as cp:
+        name = str(cp.carFingerprint)
+  except Exception:
+    name = ""
+  _car_cache.update(t=now, v=name)
+  return name
 
 
 def calib_info(params, live=None) -> dict:
@@ -275,6 +294,7 @@ def run():
                         "has_long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
                         "alpha_avail": bool(sm.seen["carParams"] and cp.alphaLongitudinalAvailable),
                         "car": cp.carFingerprint if sm.seen["carParams"] else "",
+                        "car_last": "" if sm.seen["carParams"] else last_car(params),
                         **calib_info(params, calib if sm.seen["extrinsicsCalibration"] else None)}}
     lp, lt, lpar = sm["longitudinalPlan"], sm["lateralTorqueParameters"], sm["vehicleParameters"]
     flags = int(cp.flags) if sm.seen["carParams"] else 0

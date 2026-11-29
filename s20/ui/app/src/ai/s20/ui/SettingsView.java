@@ -229,9 +229,11 @@ final class SettingsView extends FrameLayout {
   }
 
   private void device() {
-    textRow("Dongle ID", () -> or(vals.optString("DongleId"), "없음 (comma connect 미등록)"));
-    textRow("시리얼", () -> or(vals.optString("HardwareSerial"), "–"));
-    textRow("차량", () -> or(st.optString("car"), "인식 안 됨"));
+    textRow("차량", () -> {
+      if (!st.optString("car").isEmpty()) return st.optString("car");
+      String last = st.optString("car_last");
+      return last.isEmpty() ? "인식 안 됨 (판다 연결 + 시동 켜면 인식)" : last + " (마지막 인식, 지금 시동 꺼짐)";
+    });
     buttonRow("캘리브레이션 초기화", this::calibDesc, "초기화", true,
         () -> confirm("캘리브레이션 초기화", "캘리브레이션을 초기화할까요?", "초기화", () -> send("reset_calib", null, null)));
     buttonRow("전체 재빌드", () -> "빌드 결과를 모두 지우고 openpilot 을 처음부터 다시 빌드합니다 (주행 모델 포함, 30~90분). "

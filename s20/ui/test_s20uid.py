@@ -154,3 +154,25 @@ class TestCalibInfo(unittest.TestCase):
     live.calPerc = 30
     info = u.calib_info(P(), live)  # openpilot running: the live values
     self.assertEqual((info["calib_status"], info["calib_perc"]), ("uncalibrated", 30))
+
+
+class TestLastCar(unittest.TestCase):
+  def test_last_recognised_car(self):
+    try:
+      import openpilot.cereal.messaging  # noqa: F401  (s20uid needs msgq built)
+    except ImportError:
+      raise unittest.SkipTest("needs msgq built") from None
+    import s20.ui.s20uid as u
+    from opendbc.car.structs import car
+    cp = car.CarParams.new_message()
+    cp.carFingerprint = "HYUNDAI_GENESIS"
+    stored = {"CarParamsPersistent": cp.to_bytes()}
+
+    class P:
+      def get(self, k):
+        return stored.get(k)
+    u._car_cache.update(t=0.0, v="")
+    self.assertEqual(u.last_car(P()), "HYUNDAI_GENESIS")
+    u._car_cache.update(t=0.0, v="")
+    stored.clear()
+    self.assertEqual(u.last_car(P()), "")
