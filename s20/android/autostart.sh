@@ -298,6 +298,7 @@ stop_child() {
 # ---- commands ----
 
 start() {
+  [ -f $SVC ] && write_svc
   if ! alive cmdloop; then setsid sh $SELF cmdloop > /dev/null 2>&1 & echo $! > $RUN/cmdloop.pid; fi  # app requests
   if ! alive netloop; then setsid sh $SELF netloop > /dev/null 2>&1 & echo $! > $RUN/netloop.pid; fi  # Wi-Fi state
   if ! alive sshloop; then setsid sh $SELF sshloop > /dev/null 2>&1 & echo $! > $RUN/sshloop.pid; fi  # SSH (APM)
@@ -306,11 +307,17 @@ start() {
   echo "autostart_start $(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks; chmod 666 $SHARE/boot_marks 2>/dev/null
   sh $S20/android/perf.sh > /dev/null 2>&1  # full speed while openpilot starts; powerloop saves power once offroad
   setenforce 0 2>/dev/null
-  settings put global stay_on_while_plugged_in 7 2>/dev/null  # screen stays on while charging (car USB)
   setsid sh $SELF powerloop > /dev/null 2>&1 &
   echo $! > $RUN/powerloop.pid
   setsid sh $SELF pilotloop > /dev/null 2>&1 &
   echo $! > $RUN/pilotloop.pid
+  start_screen
+}
+
+# the screen app needs Android up (package manager, activity manager); openpilot is already starting meanwhile
+start_screen() {
+  i=0; until [ "$(getprop sys.boot_completed)" = "1" ] || [ $i -ge 240 ]; do sleep 0.5; i=$((i + 1)); done
+  settings put global stay_on_while_plugged_in 7 2>/dev/null  # screen stays on while charging (car USB)
   # an updated screen app (after a git pull, e.g. APM's "git pull" + reboot) is installed here, not only by "install"
   sum=$(md5sum $S20/ui/app/s20ui.apk 2>/dev/null | cut -d' ' -f1)
   if [ -n "$sum" ] && [ "$sum" != "$(cat $RUN/apk.md5 2>/dev/null)" ]; then
@@ -321,6 +328,7 @@ start() {
   am start -n $PKG/.MainActivity > /dev/null 2>&1
   say "started: openpilot, screen app (camera and full speed while driving)"
   bootwarn_report 2>/dev/null
+  echo "screen_app $(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks
   # two vibrations once per phone boot (not on a restart): the phone is up and openpilot is starting
   boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
   if [ -n "$boot_id" ] && [ "$(cat $RUN/boot_id 2>/dev/null)" != "$boot_id" ]; then
@@ -352,18 +360,24 @@ status() {
   echo "---- s20cam.log"; tail -n 5 $LOG/s20cam.log 2>/dev/null
 }
 
-install() {
-  # 1. start at boot (Magisk runs /data/adb/service.d/*.sh as root once the system is up)
+# the boot script Magisk runs: openpilot starts as soon as /data is there (it does not need Android's boot to finish,
+# that was ~15 s of waiting); start() then waits for Android only for the screen app. Rewritten by start() so a
+# phone set up with the older script gets this one from its next boot.
+write_svc() {
   mkdir -p /data/adb/service.d
-  cat > $SVC <<EOF
+  cat > $SVC.tmp <<EOF
 #!/system/bin/sh
 # s20pilot: openpilot at boot (installed by s20/android/autostart.sh install; remove with autostart.sh uninstall)
-until [ "\$(getprop sys.boot_completed)" = "1" ] && [ -f $SELF ]; do sleep 2; done
-sleep 3
+until [ -f $SELF ]; do sleep 0.5; done
 mkdir -p $LOG
 sh $SELF start >> $LOG/autostart.log 2>&1
 EOF
-  chmod 755 $SVC
+  if cmp -s $SVC.tmp $SVC; then rm -f $SVC.tmp; else mv -f $SVC.tmp $SVC; chmod 755 $SVC; fi
+}
+
+install() {
+  # 1. start at boot (Magisk runs /data/adb/service.d/*.sh as root once /data is up)
+  write_svc
   say "autostart at boot: $SVC"
 
   # 2. boot logo: a Magisk module replaces the boot animation (from the next boot)
