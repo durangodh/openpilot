@@ -32,3 +32,8 @@ mkdir -p /s20share/rootcmd && echo $action > /s20share/rootcmd/\$(date +%s%N).cm
 EOS
   chmod 755 /usr/local/sbin/$name
 done
+
+# Korean text (commit messages, logs) in SSH: a UTF-8 locale for login shells; without it git/less show <ED><99>...
+grep -q "s20 utf-8" /root/.bashrc 2>/dev/null || cat >> /root/.bashrc <<'EOS'
+export LANG=C.UTF-8 LC_ALL=C.UTF-8 LESSCHARSET=utf-8  # s20 utf-8
+EOS
