@@ -56,6 +56,9 @@ class TestParamsKeys(unittest.TestCase):
     k = keys()
     for name in [*apilot_names(), *settings_bridge.BOOL_KEYS, *settings_bridge.INT_KEYS]:
       self.assertIn(name, k, f"{name} missing in params_keys.h")
+      # every button of the settings app keeps its last value across reboots (also the developer test modes)
+      self.assertIn("PERSISTENT", k[name][0], name)
+      self.assertNotIn("CLEAR_ON", k[name][0], name)
 
   def test_every_hud_setting_on_the_settings_screen(self):
     java = open(os.path.join(ROOT, "s20/ui/app/src/ai/s20/ui/SettingsView.java")).read()
