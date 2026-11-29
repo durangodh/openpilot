@@ -41,6 +41,7 @@ public final class MainActivity extends Activity {
     root.addView(settings);
     setContentView(root);
     hideBars(root);
+    new GpsBridge(this).start();  // phone GNSS -> gps.json -> s20gpsd -> gpsLocationExternal
   }
 
   /** Camera only while driving or previewing: offroad the GL view stops so the GPU is free. */

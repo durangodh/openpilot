@@ -121,3 +121,8 @@
 커널 시작 후: `mount_all --late` 12.3 s (/data fsck 68 ms + mount 40 ms, 나머지는 암호화 키 준비 — 펌웨어 영역),
 부팅 애니메이션 19.6 s, 안드로이드 부팅 완료 ~28 s. openpilot 을 안드로이드 부팅 완료 전에 시작하도록 바꾼 뒤
 openpilot 준비 36.0 s → **22.8 s**, 화면 앱 33.6 s → 29.3 s.
+
+### GPS (`s20gpsd`)
+화면 앱(GpsBridge)이 안드로이드 GNSS 위치를 `/s20share/gps.json` 에 쓰고, `s20gpsd` 가 `gpsLocationExternal`
+(출처 android, 2 초 넘은 위치는 hasFix=false) 로 보냄 — 콤마의 ubloxd 역할. 권한·위치 켜기는 autostart.sh.
+확인: `bash /root/openpilot/s20/tests/gps_stat.sh`.

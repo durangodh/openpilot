@@ -324,6 +324,9 @@ start_screen() {
     cp -f $S20/ui/app/s20ui.apk /data/local/tmp/s20ui.apk && chmod 644 /data/local/tmp/s20ui.apk
     pm install -r /data/local/tmp/s20ui.apk > /dev/null 2>&1 && echo "$sum" > $RUN/apk.md5 && say "screen app updated"
   fi
+  # GNSS for openpilot (the app's GpsBridge -> gps.json -> s20gpsd): location on, permission for the app
+  cmd location set-location-enabled true 2>/dev/null
+  pm grant $PKG android.permission.ACCESS_FINE_LOCATION 2>/dev/null; pm grant $PKG android.permission.ACCESS_COARSE_LOCATION 2>/dev/null
   input keyevent KEYCODE_WAKEUP 2>/dev/null
   am start -n $PKG/.MainActivity > /dev/null 2>&1
   say "started: openpilot, screen app (camera and full speed while driving)"
