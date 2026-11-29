@@ -32,8 +32,6 @@ public class AlertSound {
   private volatile boolean running;
   private double nextLoad = 0, lastFresh = 0;
   private boolean lastEnabled = false, missingWav = false, critical = false, warning = false;
-  private volatile String testAlert = null;
-  private volatile double testUntil = 0;
 
   static synchronized AlertSound get(Context c) {
     if (instance == null) instance = new AlertSound(c.getApplicationContext());
@@ -70,8 +68,6 @@ public class AlertSound {
     missingWav = missing;
     if (!missing) nextLoad = Double.MAX_VALUE;
   }
-
-  boolean usingFallback() { return missingWav; }
 
   private synchronized void start() {
     if (thread != null) return;
@@ -129,20 +125,6 @@ public class AlertSound {
       double missing = now - lastFresh;
       if (missing > UI_TIMEOUT && missing - UI_TIMEOUT < 10) alert = "warningImmediateSystem";
     }
-    if (testAlert != null) {
-      if (now < testUntil && alert.equals("none")) alert = testAlert; else testAlert = null;
-    }
     logic.updateAlert(AlertSoundLogic.allowed(alert, critical, warning), now);
-  }
-
-  /** settings: play one sound at the current volume, e.g. "engage" or "warningImmediateSystem" (2 s) */
-  void test(String alert, int volumePct) {
-    double now = now();
-    load(now);
-    start();
-    logic.setBaseVolume(volumePct / 100.0);
-    testAlert = alert;
-    testUntil = now + 2.0;
-    logic.updateAlert(alert, now);
   }
 }
