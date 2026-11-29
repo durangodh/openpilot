@@ -41,7 +41,7 @@ final class SettingsView extends FrameLayout {
   static final File CMD_DIR = new File("/data/s20pilot/share/cmd");
   static final int GREEN = Color.rgb(51, 171, 76), BTN = Color.rgb(57, 57, 57), LINE = Color.rgb(51, 51, 51),
       GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49);
-  private static final String[] PANELS = {"장치", "네트워크", "토글", "차로", "내비", "허드", "소프트웨어", "개발자", "S20"};
+  private static final String[] PANELS = {"장치", "네트워크", "토글", "차로", "내비", "허드", "소프트웨어", "S20"};
   static final File SHARE = new File("/data/s20pilot/share");
 
   private final Supplier<JSONObject> ui;
@@ -222,8 +222,7 @@ final class SettingsView extends FrameLayout {
       case 3: lanes(); break;
       case 4: navi(); break;
       case 5: hud(); break;
-      case 6: software(); break;
-      case 7: developer(); break;
+      case 6: software(); break;  // with the developer rows (the 개발자 panel was merged into it)
       default: s20(); break;
     }
     for (Runnable r : refreshers) r.run();
@@ -551,6 +550,8 @@ final class SettingsView extends FrameLayout {
       return cm.isEmpty() ? "–" : cm.substring(0, Math.min(10, cm.length())) + "  " + vals.optString("GitCommitDate");
     });
     note("업데이트: 우분투 창에서 cd /root/openpilot && git pull 후 S20 메뉴의 'openpilot 다시 시작'.");
+    section("개발자");
+    developer();
   }
 
   private void developer() {
