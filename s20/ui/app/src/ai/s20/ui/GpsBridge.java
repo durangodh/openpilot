@@ -22,6 +22,7 @@ import java.util.Locale;
  */
 final class GpsBridge implements LocationListener {
   private static final File OUT = new File("/data/s20pilot/share/gps.json");
+  private static final File STATUS = new File("/data/s20pilot/share/gps_status.json");  // satellites, also without a fix
   private final Context ctx;
   private final Handler h = new Handler(Looper.getMainLooper());
   private boolean started;
@@ -40,10 +41,19 @@ final class GpsBridge implements LocationListener {
       lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 100, 0f, this, Looper.getMainLooper());
       lm.registerGnssStatusCallback(new GnssStatus.Callback() {
         @Override public void onSatelliteStatusChanged(GnssStatus s) {
-          int used = 0;
-          for (int i = 0; i < s.getSatelliteCount(); i++) if (s.usedInFix(i)) used++;
+          int used = 0, heard = 0; float best = 0;
+          for (int i = 0; i < s.getSatelliteCount(); i++) {
+            if (s.usedInFix(i)) used++;
+            float cn0 = s.getCn0DbHz(i);
+            if (cn0 > 0) heard++;
+            best = Math.max(best, cn0);
+          }
           satsUsed = used; satsSeen = s.getSatelliteCount();
+          // also without a fix: are satellites heard at all, and how strong (dB-Hz; ~30+ is good, <20 indoors)
+          write(STATUS, String.format(Locale.US, "{\"t\":%d,\"seen\":%d,\"heard\":%d,\"used\":%d,\"best_cn0\":%.1f}",
+              android.os.SystemClock.elapsedRealtimeNanos(), satsSeen, heard, used, best));
         }
+        @Override public void onStarted() { write(STATUS, "{\"engine\":\"started\"}"); }
       }, h);
       started = true;
     } catch (Exception e) {
@@ -60,11 +70,15 @@ final class GpsBridge implements LocationListener {
         l.hasVerticalAccuracy() ? l.getVerticalAccuracyMeters() : 0f,
         l.hasSpeedAccuracy() ? l.getSpeedAccuracyMetersPerSecond() : 0f,
         l.hasBearingAccuracy() ? l.getBearingAccuracyDegrees() : 180f, l.hasSpeed(), l.hasBearing(), satsUsed, satsSeen);
+    write(OUT, json);
+  }
+
+  private static void write(File out, String json) {
     try {
-      File tmp = new File(OUT.getPath() + ".tmp");
+      File tmp = new File(out.getPath() + ".tmp");
       try (FileOutputStream f = new FileOutputStream(tmp)) { f.write(json.getBytes(StandardCharsets.UTF_8)); }
       tmp.setReadable(true, false);
-      tmp.renameTo(OUT);
+      tmp.renameTo(out);
     } catch (Exception ignored) {
       // share folder missing (autostart not installed): nothing to do
     }
