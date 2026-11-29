@@ -96,6 +96,7 @@ _services: dict[str, tuple] = {
   "livestreamCabinEncodeData": (False, 20., None, QueueSize.MEDIUM),
   "customReservedRawData0": (True, 0.),
   "s20Mad": (True, 100., 10),  # s20: g_blinker MAD buttons (card -> controlsd)
+  "s20Noo": (True, 20., 5),  # s20: g_blinker lane change / NOO state (modeld -> bcan_blinker, UI)
 }
 SERVICE_LIST = {name: Service(*vals) for
                 idx, (name, vals) in enumerate(_services.items())}

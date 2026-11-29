@@ -114,6 +114,19 @@
   올라가기 전에는 버스 1 을 연결하지 말 것. 빌드 확인: `scons board/obj/panda_h7.bin.signed` (opendbc 패치 포함, -Werror 통과).
   pandad 가 서명이 다르면 자동으로 다시 씀. `tests/panda_check.sh` 가 버스 1 속도(100)를 확인. M-CAN 은 저속 고장허용 CAN 이라
   g_blinker 처럼 변환기(CANBridge-LS)를 거쳐 연결. 판다 쪽 MISRA 검사는 여기서 못 돌림 (cppcheck 모듈 없음)
+- **g_blinker 차로변경 · NOO · 블루투스 리모컨 · ESP32 깜빡이** (`s20/glb`, 설정 → 차로): g_blinker 의 DesireHelper, NOO
+  (NavigationLaneChangeController), NavigationRouteData, lane_count, hud_remote, bt_remote, bcan_blinker 를 그대로 복사
+  (import·파일 경로·master 의 enum 이름만 바꿈, `s20/glb/params.py` 가 g_blinker 의 Params 호출을 평문 파일로). g_blinker
+  테스트 173 개 그대로 통과 (EON 0.8 의 lane/lateral planner 전용 12 개는 건너뜀).
+  연결: modeld 는 차로변경 보조·NOO·리모컨 중 하나라도 켜지면 g_blinker DesireHelper, 아니면 콤마 기본
+  (`s20/glb/modeld_hook.py`), NOO 상태는 `s20Noo` 메시지 (g_blinker 가 lateralPlan 에 싣던 값). card 가 리모컨의
+  RES/SET/취소/갭을 핸들 버튼처럼 합침 — 단 오파 가감속을 처음 켜는 건 핸들 SET/RES 만 (판다가 차의 실제 버튼만 믿음),
+  켜진 뒤 속도 조절·취소·갭은 리모컨도 됨. 프로세스 `s20btremote` (/dev/input 의 리모컨, 블루투스 켜기·페어링 화면은
+  autostart.sh 의 `bt_on`/`bt_settings`), `s20bcanblinker` (ESP32: UDP 7290/7291, S20 허드 폰 핫스팟에 같이 연결).
+  리모컨 학습: 설정 → 차로 → 누름 방식 고르고 기능의 "학습" → 리모컨 버튼 (P단 정차 / 시동 끔). 허드 앱 패킷에
+  remote/blinker 상태. 아직 없음: NOO 회전감속(NooMode 0·3 의 감속), 경로 모양 조향(NooRouteSteer, 0.8 lateral planner 전용).
+  NOO 회전조향은 모델에 turnLeft/turnRight desire 로 들어감 (master 모델의 반응은 실차 확인 필요). 테스트:
+  `s20/glb/tests/test_s20_integration.py` (실제 모듈: 리모컨 좌 → 깜빡이 먼저 → 1초 뒤 차로변경, 브레이크 취소, ESP32 쪽 메시지)
 - **통합 테스트 (판다·차 없이, 실제 프로세스 코드)**: `s20/tests/test_mad_card.py` (card + DH 인터페이스 + opendbc 패치: 안전 플래그,
   레이더 SCC11 메인, SET/RES/취소, s20Mad, 버스 1 HUD 프레임), `test_mad_selfdrived.py` (selfdrived 인게이지 규칙),
   `test_mad_controlsd.py` (longActive 는 SET/RES 뒤에만). msgq 빌드가 있어야 돌고, 없으면 건너뜀. PC 에서:

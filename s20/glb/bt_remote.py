@@ -214,15 +214,21 @@ class InputNode:
           self.axes[axis] = new
 
 
+ROOTCMD_DIR = '/s20share/rootcmd'
+
+
 def enable_bluetooth(log):
-  """IBluetoothManager.enable() (transaction 6 on Android 6); a native binder call, no Java runtime."""
-  env = os.environ.copy()
-  env['LD_LIBRARY_PATH'] = ''  # Android's command wrappers must not load openpilot's native libraries.
+  """s20: Android's Bluetooth on through the root command bridge (s20/android/autostart.sh "bt_on"): the chroot
+  has no Android binder tools (g_blinker called /system/bin/service directly on the EON)."""
   try:
-    subprocess.run(['/system/bin/service', 'call', 'bluetooth_manager', '6'], env=env, timeout=5,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    os.makedirs(ROOTCMD_DIR, exist_ok=True)
+    path = os.path.join(ROOTCMD_DIR, 'bt_on_%d' % int(time.time() * 1000))
+    with open(path + '.tmp', 'w') as f:
+      f.write('bt_on')
+    os.chmod(path + '.tmp', 0o666)
+    os.replace(path + '.tmp', path + '.cmd')
     log.write('bluetooth enable requested')
-  except (OSError, subprocess.TimeoutExpired) as error:
+  except OSError as error:
     log.write('bluetooth enable failed: %s' % error)
 
 

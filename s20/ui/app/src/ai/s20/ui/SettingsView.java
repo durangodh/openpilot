@@ -41,7 +41,7 @@ final class SettingsView extends FrameLayout {
   static final File CMD_DIR = new File("/data/s20pilot/share/cmd");
   static final int GREEN = Color.rgb(51, 171, 76), BTN = Color.rgb(57, 57, 57), LINE = Color.rgb(51, 51, 51),
       GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49);
-  private static final String[] PANELS = {"장치", "네트워크", "토글", "내비", "허드", "소프트웨어", "개발자", "S20"};
+  private static final String[] PANELS = {"장치", "네트워크", "토글", "차로", "내비", "허드", "소프트웨어", "개발자", "S20"};
   static final File SHARE = new File("/data/s20pilot/share");
 
   private final Supplier<JSONObject> ui;
@@ -171,6 +171,7 @@ final class SettingsView extends FrameLayout {
       if (!tmp.renameTo(out)) throw new Exception("rename failed");
       // reboot / power off just happen; mode changes and restarts take a while, so say so
       if (action.equals("update")) toast("업데이트 확인 중...");
+      else if (action.startsWith("bt_")) toast(what + " 요청함");
       else if (!action.equals("reboot") && !action.equals("poweroff")) toast(what + " 요청함 — 20~30초 뒤 화면이 바뀝니다");
       // openpilot restarts for a mode change / restart: close the settings so the spinner and then the new screen show
       if (action.startsWith("mode_") || action.startsWith("cam_") || action.equals("restart")) { setVisibility(GONE); onClose.run(); }
@@ -218,10 +219,11 @@ final class SettingsView extends FrameLayout {
       case 0: device(); break;
       case 1: network(); break;
       case 2: toggles(); break;
-      case 3: navi(); break;
-      case 4: hud(); break;
-      case 5: software(); break;
-      case 6: developer(); break;
+      case 3: lanes(); break;
+      case 4: navi(); break;
+      case 5: hud(); break;
+      case 6: software(); break;
+      case 7: developer(); break;
       default: s20(); break;
     }
     for (Runnable r : refreshers) r.run();
@@ -294,6 +296,109 @@ final class SettingsView extends FrameLayout {
     extraStepper("AutoNaviSectionBoost", "구간단속 보상 가속", "구간 평균이 낮을 때 제한보다 더 낼 수 있는 속도 (0 = 끔)", 5, " km/h");
     note("S20 허드 폰에 g_blinker 내비 모듈(티맵/네이버/카카오 LSPosed)이 있어야 합니다. 같은 와이파이(핫스팟)면 따로 설정할 것은 없습니다. "
         + "허드 앱 연동과 화면 설정은 '허드' 메뉴에 있습니다.");
+  }
+
+  // g_blinker Bluetooth remote: functions (hud_remote.ALL_COMMANDS) and their names on the screen
+  private static final String[] REMOTE_ACTIONS = {"res", "set", "cancel", "gap", "res_long", "set_long", "lane_left", "lane_right",
+      "nav_toggle", "nav_tmap", "nav_naver", "hud_box", "voice", "noo_toggle"};
+  private static final String[] REMOTE_NAMES = {"RES (+1)", "SET (-1)", "취소", "갭", "RES 길게 (+10)", "SET 길게 (-10)", "차로 좌",
+      "차로 우", "맵 전환", "티맵", "네이버", "정보 박스", "음성", "NOO 켜기/끄기"};
+  private static final String[] GESTURES = {"short", "long", "double"};
+  private int learnGesture = 0;
+
+  /** g_blinker lane changes: lane change assist, NOO, the Bluetooth remote and the DH B-CAN ESP32 blinker (s20/glb) */
+  private void lanes() {
+    section("차로변경");
+    extraToggle("LaneChangeEnabled", "차로변경 보조", "깜빡이와 핸들 입력으로 차로변경을 돕습니다 (g_blinker 방식, 끄면 콤마 기본). "
+        + "리모컨·NOO 차로변경도 이 설정이 켜져 있어야 합니다. 주변은 운전자가 확인하세요.");
+    extraToggle("AutoLaneChangeEnabled", "자동 차로변경", "깜빡이 뒤 핸들 입력 없이 차로변경을 시작합니다 (시험 기능).");
+    extraChoice("AutoLaneChangeTimer", "자동 차로변경 대기", "깜빡이 뒤 기다리는 시간",
+        new String[]{"즉시", "0.1초", "0.5초", "1초", "1.5초", "2초"}, new int[]{0, 1, 2, 3, 4, 5});
+    extraStepper("AutoLaneChangeSpeed", "차로변경 최저 속도", "깜빡이·자동 차로변경을 허용하는 최저 속도", 5, " km/h", 0, 100);
+    extraChoice("LaneChangeNeedTorque", "리모컨·NOO 차로변경 시작", "사용 안 함 / 조건이 맞으면 바로 / 핸들을 같은 방향으로 살짝 밀어야 시작",
+        new String[]{"안 함", "바로", "핸들 밀기"}, new int[]{-1, 0, 1});
+
+    section("NOO (내비 연동 주행)");
+    extraToggle("NavigationOnOpenpilot", "NOO", "내비 경로로 회전조향과 분기·권장차로 차로변경을 합니다. 차로변경은 현재 차로·차로 수·도로경계·BSD 가 "
+        + "모두 확실할 때만 합니다. 내비(티맵 권장) 연결 필요.");
+    extraChoice("NooMode", "NOO 모드", "회전조향+차로준비+회전감속 / 회전조향+차로준비 / 차로준비만 / 회전감속만",
+        new String[]{"전부", "감속 없이", "차로만", "감속만"}, new int[]{0, 1, 2, 3});
+    extraStepper("NooLaneChangeSpeed", "NOO 차로준비 최저 속도", "일반 NOO 차로준비 최저 속도", 5, " km/h", 10, 60);
+    extraToggle("NooTurnPocket", "회전차로 저속 대기", "좌·우회전 차로 준비를 정차 중에도 유지합니다 (10 km/h 이상, 옆 차로·경계·BSD 확인 후 진입).");
+    extraStepper("NooHighwayPrepare", "고속도로 출구 준비 거리", "고속도로 분기에서 차로 준비를 시작하는 최대 거리", 100, " m", 0, 2000);
+    extraStepper("NooLaneChangeDelay", "NOO 차로변경 대기", "깜빡이 켜고 기다린 뒤 시작 (10 = 1초)", 1, "", 0, 30);
+    textRow("NOO 상태", () -> {
+      JSONObject n = latestNavi();
+      return n != null && n.optBoolean("conn") ? "내비 연결됨" : "내비 연결 안 됨 (내비 메뉴 참고)";
+    });
+
+    section("블루투스 리모컨");
+    extraToggle("BtRemoteEnabled", "리모컨 사용", "S20(오파)에 직접 페어링한 블루투스 리모컨으로 크루즈 버튼·차로변경·맵 전환 등을 보냅니다. "
+        + "오파 가감속을 처음 켜는 건 핸들의 SET/RES 로 하세요 (판다는 차의 실제 버튼만 믿음). 바꾸면 다음 시동부터.");
+    textRow("리모컨 연결", () -> {
+      JSONObject n = latestNavi();
+      JSONObject r = n != null ? n.optJSONObject("remote") : null;
+      if (r == null) return vals.optInt("BtRemoteEnabled") == 1 ? "상태 없음 (리모컨 대기)" : "꺼짐";
+      int link = r.optInt("link");
+      return link == 2 ? "연결됨" : link == 1 ? "절전 · 눌러 깨우기" : link == 3 ? "연결 끊김 (비정상)" : "연결 안 됨";
+    });
+    buttonRow("리모컨 페어링", () -> "안드로이드 블루투스 설정을 엽니다. 리모컨을 페어링 모드로 두고 목록에서 고르세요.", "열기", false,
+        () -> root("블루투스 설정", "bt_settings"));
+    LinearLayout gr = row("학습할 누름", "아래 기능의 '학습' 을 누른 뒤 리모컨 버튼을 누르세요 (P단 정차 또는 시동 끈 상태).");
+    Button[] gb = new Button[3];
+    String[] gl = {"짧게", "길게", "두 번"};
+    for (int i = 0; i < 3; i++) {
+      final int idx = i;
+      gb[i] = button(gl[i], BTN);
+      gb[i].setOnClickListener(v -> { learnGesture = idx; paint(gb, idx); });
+    }
+    actions(gr, gb);
+    paint(gb, learnGesture);
+    for (int i = 0; i < REMOTE_ACTIONS.length; i++) {
+      final String action = REMOTE_ACTIONS[i];
+      buttonRow(REMOTE_NAMES[i], () -> learnedFor(action), "학습", true,
+          () -> send("remote_learn", null, action + "|" + GESTURES[learnGesture]));
+    }
+    textRow("학습 상태", () -> {
+      if (!vals.optString("BtRemoteLearn").isEmpty()) return "리모컨 버튼을 누르세요...";
+      return or(vals.optString("BtRemoteStatus"), "–");
+    });
+    buttonRow("학습 지우기", () -> "배운 버튼과 리모컨을 모두 지웁니다 (다음에 학습한 리모컨이 새로 정해짐).", "지우기", true,
+        () -> confirm("리모컨 학습 지우기", "배운 버튼을 모두 지울까요?", "지우기", () -> send("remote_clear", null, null)));
+    extraStepper("RemoteLaneChangeDelay", "리모컨 차로변경 대기", "깜빡이 켜고 기다린 뒤 시작 (10 = 1초)", 1, "", 0, 30);
+    extraStepper("CruiseButtonLongDelay", "길게 누름 판정", "RES/SET 길게 누름 판정 시간 (×0.01초)", 5, "", 30, 150);
+
+    section("ESP32 자동 깜빡이 (B-CAN)");
+    extraToggle("DhBcanBlinker", "자동 깜빡이", "리모컨·NOO 차로변경 때 B-CAN ESP32(같은 핫스팟)에 원터치 깜빡이를 요청해 외부 램프를 5번 깜빡입니다. "
+        + "레버로 시작한 차로변경은 건드리지 않습니다.");
+    extraToggle("DhBcanBlinkerCancel", "차로변경 끝나면 끄기", "차선을 넘으면(차선 인식, 없으면 2초 뒤) 남은 원터치 점멸을 끕니다.");
+    extraToggle("DhBcanBlinkerHold", "리모컨 깜빡이 유지", "리모컨 좌/우를 누르면 반대쪽을 누를 때까지 계속 깜빡입니다.");
+    textRow("ESP32 연결", () -> {
+      JSONObject n = latestNavi();
+      JSONObject b = n != null ? n.optJSONObject("blinker") : null;
+      if (b == null) return vals.optInt("DhBcanBlinker") == 1 ? "상태 없음 (ESP32 가 같은 핫스팟에 있는지 확인)" : "꺼짐";
+      String base = b.optInt("link") == 2 ? "연결됨 (신호 " + b.optInt("rssi") + " dBm)" : "연결 안 됨";
+      if (b.has("dir")) base += " · 최근 " + b.optString("dir") + (b.optBoolean("ok") ? " 성공" : " 실패 " + b.optString("why"));
+      return base;
+    });
+  }
+
+  private String learnedFor(String action) {
+    try {
+      JSONObject m = new JSONObject(or(vals.optString("BtRemoteMapping"), "{}"));
+      StringBuilder sb = new StringBuilder();
+      for (java.util.Iterator<String> it = m.keys(); it.hasNext(); ) {
+        String k = it.next();
+        if (action.equals(m.optString(k))) {
+          String g = k.substring(k.lastIndexOf('@') + 1);
+          sb.append(sb.length() > 0 ? ", " : "").append(k.substring(0, k.lastIndexOf('@'))).append(' ')
+              .append(g.equals("short") ? "짧게" : g.equals("long") ? "길게" : "두 번");
+        }
+      }
+      return sb.length() > 0 ? "학습됨: " + sb : "학습 안 됨";
+    } catch (Exception e) {
+      return "학습 안 됨";
+    }
   }
 
   /** the S20 HUD phone's Remote HUD app (s20/hud/remote_hud.py), settings as g_blinker's S20HUD group */

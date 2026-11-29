@@ -190,6 +190,9 @@ cmdloop() {
           } > $SHARE/gpscheck.tmp 2>&1; chmod 644 $SHARE/gpscheck.tmp; mv -f $SHARE/gpscheck.tmp $SHARE/gpscheck.txt ;;
         bootwarn_on) bootwarn on >> $LOG/autostart.log 2>&1 ;;
         bootwarn_off) bootwarn off >> $LOG/autostart.log 2>&1 ;;
+        # Bluetooth remote (s20/glb/bt_remote): Bluetooth on, and Android's Bluetooth settings for pairing
+        bt_on) cmd bluetooth_manager enable >/dev/null 2>&1 || svc bluetooth enable 2>/dev/null ;;
+        bt_settings) am start -a android.settings.BLUETOOTH_SETTINGS >/dev/null 2>&1 ;;
         wifi_on) cmd wifi set-wifi-enabled enabled ;;
         wifi_off) cmd wifi set-wifi-enabled disabled ;;
         wifi_scan)

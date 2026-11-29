@@ -20,7 +20,9 @@ INT_KEYS = {"LongitudinalPersonality": (0, 2), "InitialCruiseSpeedKph": (40, 145
 RESTART_KEYS = {"OpenpilotEnabledToggle", "AlphaLongitudinalEnabled"}  # comma UI: changing them restarts openpilot onroad
 EXCLUSIVE = ("JoystickDebugMode", "LongitudinalManeuverMode", "LateralManeuverMode")
 CALIB_KEYS = ("CalibrationParams", "LiveTorqueParameters", "LiveParametersV2", "LiveDelay")
-TEXT_KEYS = ("DongleId", "HardwareSerial", "Version", "GitBranch", "GitCommit", "GitCommitDate", "GithubUsername")
+TEXT_KEYS = ("DongleId", "HardwareSerial", "Version", "GitBranch", "GitCommit", "GitCommitDate", "GithubUsername",
+             "BtRemoteStatus", "BtRemoteMapping", "BtRemoteLearn")  # s20: g_blinker Bluetooth remote (s20/glb/bt_remote)
+REMOTE_GESTURES = ("short", "long", "double")
 MAX_CMDS = 20
 
 
@@ -40,6 +42,15 @@ class SettingsBridge:
     except Exception:
       return ""
     return v.decode() if isinstance(v, bytes) else ("" if v is None else str(v))
+
+  def _put_plain(self, key: str, text: str) -> None:
+    """plain param file (as bt_remote reads it through s20/glb/params.py)"""
+    from s20.glb.params import Params as GlbParams
+    GlbParams(self.extra_dir).put(key, text)
+
+  def _remove_plain(self, key: str) -> None:
+    from s20.glb.params import Params as GlbParams
+    GlbParams(self.extra_dir).remove(key)
 
   def values(self) -> dict:
     out: dict = {}
@@ -103,6 +114,21 @@ class SettingsBridge:
       if not lo <= v <= hi:
         return False, f"{key}: {lo}~{hi} 범위 밖 ({v})"
       params_extra.put_int(key, v, self.extra_dir)
+      return True, ""
+    if op == "remote_learn":  # g_blinker remote: "action|gesture" -> bt_remote learns the next press (P / offroad)
+      from s20.glb.hud_remote import ALL_COMMANDS
+      parts = str(value or "").split("|")
+      if len(parts) != 2 or parts[0] not in ALL_COMMANDS or parts[1] not in REMOTE_GESTURES:
+        return False, f"잘못된 리모컨 학습 요청 {value!r}"
+      import secrets
+      self._put_plain("BtRemoteLearn", f"{parts[0]}|{parts[1]}|{secrets.token_hex(16)}")
+      return True, ""
+    if op == "remote_learn_cancel":
+      self._remove_plain("BtRemoteLearn")
+      return True, ""
+    if op == "remote_clear":  # forget the learned buttons and the remote (the next learned press picks the device)
+      for k in ("BtRemoteMapping", "BtRemoteDevice", "BtRemoteLearn"):
+        self._remove_plain(k)
       return True, ""
     if op == "github_keys":  # like comma's settings: the SSH keys of a GitHub user, or "" to remove them
       user = str(value or "").strip()

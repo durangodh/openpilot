@@ -64,3 +64,17 @@ class TestParamsKeys(unittest.TestCase):
     java = open(os.path.join(ROOT, "s20/ui/app/src/ai/s20/ui/SettingsView.java")).read()
     for name in [*params_extra.HUD_DEFAULTS, "S20Hud"]:
       self.assertIn(f'"{name}"', java, f"{name} has no row in the settings app")
+
+  def test_glb_params_registered(self):
+    """g_blinker code (s20/glb) reads and writes its settings by name through Params"""
+    k, names = keys(), set()
+    d = os.path.join(ROOT, "s20/glb")
+    for f in os.listdir(d):
+      if f.endswith(".py"):
+        src = open(os.path.join(d, f)).read()
+        names |= set(re.findall(r"params\.(?:get_bool|get|put_bool|put|remove)\(\s*['\"](\w+)['\"]", src))
+        names |= set(re.findall(r"Params\(\)\.(?:get_bool|get)\(\s*['\"](\w+)['\"]", src))
+        names |= set(re.findall(r"_param\(\s*['\"](\w+)['\"]", src))
+    self.assertGreater(len(names), 10)
+    for name in sorted(names):
+      self.assertIn(name, k, f"{name} (s20/glb) missing in params_keys.h")

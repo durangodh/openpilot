@@ -21,6 +21,18 @@ from s20.glb.bcan_blinker_core import (COMMAND_PORT, COMMAND_REPEATS, LINK_NONE,
                                                      link_state, parse_status, write_status, WindowRequestSource)
 
 LaneChangeState = log.LaneChangeState
+
+
+class _Plan:
+  """s20: g_blinker read lateralPlan; master has the lane change state on modelV2.meta and the NOO directions on
+  s20Noo (modeld). Same field names, so the logic below is unchanged."""
+  def __init__(self, sm):
+    meta = sm['modelV2'].meta
+    noo = sm['s20Noo']
+    self.laneChangeState = meta.laneChangeState
+    self.laneChangeDirection = meta.laneChangeDirection
+    self.nooTurnDirection = int(noo.nooTurnDirection) if sm.alive['s20Noo'] else 0
+    self.nooLaneChangeDirection = int(noo.nooLaneChangeDirection) if sm.alive['s20Noo'] else 0
 CHANGING = (LaneChangeState.preLaneChange, LaneChangeState.laneChangeStarting)
 LOOP_S = 0.05
 STATUS_WRITE_S = 0.5
@@ -56,7 +68,7 @@ def open_status_socket():
 
 def main():
   params = Params()
-  sm = messaging.SubMaster(['lateralPlan', 'carState', 'controlsState', 'modelV2'])
+  sm = messaging.SubMaster(['modelV2', 's20Noo', 'carState', 'selfdriveState'])  # s20: master messages
   rx = open_status_socket()
   tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
   planner = LaneTapPlanner()
@@ -189,15 +201,15 @@ def main():
         dlog.write(f"ESP32 link {link} (no status for {'ever' if age is None else f'{age:.1f} s'})")
       prev_link_key = link_key
 
-    plan = sm['lateralPlan']
+    plan = _Plan(sm)
     car = sm['carState']
-    changing = (enabled and sm['controlsState'].enabled and sm.alive['lateralPlan'] and
+    changing = (enabled and sm['selfdriveState'].enabled and sm.alive['modelV2'] and
                 plan.laneChangeState in CHANGING)
     direction = lane_direction(plan.laneChangeDirection)
     # Remote lane button = the lever: tap the exterior blinker at any speed (a second press while
     # ours still blinks and no lane change runs ends it). A lane change that follows counts this
     # tap as its first (planner) and may cancel it at the line crossing (canceller).
-    lane_change_active = sm.alive['lateralPlan'] and str(plan.laneChangeState) != "off"
+    lane_change_active = sm.alive['modelV2'] and str(plan.laneChangeState) != "off"
     request = blink_requests.poll() if enabled else None
     if hold_enabled or hold_side is not None:
       lit = "L" if car.leftBlinker and not car.rightBlinker else \
@@ -211,9 +223,9 @@ def main():
     # requests are not included in nooLaneChangeDirection. Stale plans and a
     # disengagement release only the hold this policy started.
     noo_direction = 0
-    if enabled and sm.alive['lateralPlan'] and sm.valid['lateralPlan'] and \
+    if enabled and sm.alive['modelV2'] and sm.valid['modelV2'] and \
        sm.alive['carState'] and sm.valid['carState'] and \
-       sm.alive['controlsState'] and sm.valid['controlsState'] and sm['controlsState'].enabled and \
+       sm.alive['selfdriveState'] and sm.valid['selfdriveState'] and sm['selfdriveState'].enabled and \
        not car.brakePressed and str(car.gearShifter) == "drive":
       noo_direction = plan.nooTurnDirection or plan.nooLaneChangeDirection
     desired_noo = {-1: "L", 1: "R"}.get(noo_direction)
@@ -279,9 +291,9 @@ def main():
     if hold_side is not None:
       side = None  # the hold already signals; do not inject separate one-touch taps
     try:  # the log must never take the process down
-      lc = (str(plan.laneChangeState), direction) if sm.alive['lateralPlan'] else None
+      lc = (str(plan.laneChangeState), direction) if sm.alive['modelV2'] else None
       if lc != prev_lc and lc is not None and lc[0] != "off":
-        dlog.write(f"lane change {lc[0]} dir {direction} engaged {sm['controlsState'].enabled} "
+        dlog.write(f"lane change {lc[0]} dir {direction} engaged {sm['selfdriveState'].enabled} "
                    f"lamps L{int(car.leftBlinker)} R{int(car.rightBlinker)} link {link} -> "
                    f"{'tap ' + side if side else 'driver lever (no tap)' if planner.driver_owned else 'no tap'}")
       prev_lc = lc
@@ -309,7 +321,7 @@ def main():
         dlog.write(f"tap {side} seq {seq} NOT sent: {why}")
 
     # Lane change done: stop the remaining flashes of our one-touch (DhBcanBlinkerCancel).
-    state_name = str(plan.laneChangeState) if sm.alive['lateralPlan'] else "off"
+    state_name = str(plan.laneChangeState) if sm.alive['modelV2'] else "off"
     crossed = False
     if state_name == "laneChangeStarting" and direction in ("L", "R") and sm.alive['modelV2'] and sm.updated['modelV2']:
       try:

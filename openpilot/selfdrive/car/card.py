@@ -148,6 +148,12 @@ class Car:
     self.mcan_hud = McanHudSender() if mcan_hud_enabled(self.CP) else None
     if self.mcan_hud is not None:
       set_mcan_safety_flag(self.CP)
+    # s20: g_blinker Bluetooth remote (BtRemoteEnabled): its RES/SET/CANCEL/GAP presses join the wheel buttons
+    from s20.glb.params import Params as GlbParams
+    self.remote_buttons = None
+    if GlbParams().get_bool("BtRemoteEnabled"):
+      from s20.glb.hud_remote import RemoteButtonSource
+      self.remote_buttons = RemoteButtonSource()
 
     # Write previous route's CarParams
     prev_cp = self.params.get("CarParamsPersistent")
@@ -176,6 +182,21 @@ class Car:
     except Exception:
       return True
 
+  def _merge_remote_buttons(self, CS) -> None:
+    """s20: remote presses look exactly like wheel-button transitions (g_blinker hyundai interface). With openpilot
+    longitudinal, the panda starts longitudinal only on a real SET/RES on the car's bus, so a remote RES/SET is used
+    only while longitudinal is already on (set speed); CANCEL and GAP always."""
+    extra = self.remote_buttons.button_events(allowed=CS.canValid and not CS.buttonEvents)
+    if not extra:
+      return
+    if self.CP.openpilotLongitudinalControl:
+      long_on = self.mad_long.long_engaged if self.mad else self.sm['carControl'].enabled
+      if not long_on:
+        start = (structs.CarState.ButtonEvent.Type.accelCruise, structs.CarState.ButtonEvent.Type.decelCruise)
+        extra = [e for e in extra if getattr(e.type, "raw", e.type) not in start]
+    if extra:
+      CS.buttonEvents = list(CS.buttonEvents) + extra
+
   def state_update(self) -> tuple[car.CarState, structs.RadarDataT | None]:
     """carState update loop, driven by can"""
 
@@ -184,6 +205,8 @@ class Car:
 
     # Update carState from CAN
     CS = self.CI.update(can_list)
+    if self.remote_buttons is not None:
+      self._merge_remote_buttons(CS)
 
     # Update radar tracks from CAN
     RD: structs.RadarDataT | None = self.RI.update(can_list)

@@ -20,6 +20,15 @@ DEFAULTS = {
   "McanHudTbt": 0, "McanHudClock": 1, "McanHudEta": 1, "McanHudSignalTime": 1, "McanHudLeadGo": 1,
   "McanHudCameraText": 1,
 }
+# g_blinker's lane change / NOO / remote / ESP32 blinker settings (s20/glb), names, defaults and ranges as g_blinker
+GLB_DEFAULTS = {
+  "LaneChangeEnabled": (0, 0, 1), "AutoLaneChangeEnabled": (0, 0, 1), "AutoLaneChangeTimer": (0, 0, 5),
+  "AutoLaneChangeSpeed": (50, 0, 100), "LaneChangeNeedTorque": (0, -1, 1),
+  "NavigationOnOpenpilot": (0, 0, 1), "NooMode": (0, 0, 3), "NooLaneChangeSpeed": (30, 10, 60), "NooTurnPocket": (1, 0, 1),
+  "NooHighwayPrepare": (1000, 0, 2000), "NooLaneChangeDelay": (10, 0, 30), "RemoteLaneChangeDelay": (10, 0, 30),
+  "BtRemoteEnabled": (0, 0, 1), "CruiseButtonLongDelay": (40, 30, 150),
+  "DhBcanBlinker": (0, 0, 1), "DhBcanBlinkerCancel": (0, 0, 1), "DhBcanBlinkerHold": (0, 0, 1),
+}
 # the Remote HUD app's settings, names / defaults / ranges as g_blinker (selfdrive/apilot.json group S20HUD); they ride in
 # every HUD packet (s20/hud/remote_hud.py), the map scales and the navi layout in navid's discovery broadcast
 HUD_DEFAULTS = {
@@ -41,7 +50,7 @@ RANGES = {"S20NaviApp": (0, 4), "S20NaviSpeedCtrl": (0, 1), "AutoNaviSpeedCtrlEn
           "AutoNaviSpeedDecelRate": (20, 300), "AutoNaviSpeedReleaseDist": (0, 100), "S20Hud": (0, 1),
           "MadModeEnabled": (0, 1), "AutoResumeFromGas": (0, 1), "McanHudTbt": (0, 1), "McanHudClock": (0, 1),
           "McanHudEta": (0, 1), "McanHudSignalTime": (0, 1), "McanHudLeadGo": (0, 1), "McanHudCameraText": (0, 1)}
-for _k, (_d, _lo, _hi) in HUD_DEFAULTS.items():
+for _k, (_d, _lo, _hi) in (HUD_DEFAULTS | GLB_DEFAULTS).items():
   DEFAULTS[_k], RANGES[_k] = _d, (_lo, _hi)
 
 _dir = None

@@ -116,7 +116,13 @@ def read_tpms():
 
 def navi_status() -> dict:
   """The phone nav app link (s20navid guide file) and what the speed control acts on (planner_hook ctrl file)."""
-  out = {"conn": False, "source": "", "road_limit": 0, "cam": None, "hud": None}
+  out = {"conn": False, "source": "", "road_limit": 0, "cam": None, "hud": None, "remote": None, "blinker": None}
+  try:  # g_blinker Bluetooth remote and DH B-CAN ESP32 blinker (s20/glb): link and last command / tap
+    from s20.glb.hud_remote import hud_status as remote_status
+    from s20.glb.bcan_blinker_core import hud_status as blinker_status
+    out["remote"], out["blinker"] = remote_status(), blinker_status()
+  except Exception:
+    pass
   try:  # S20 HUD phone link (s20/hud/remote_hud.py)
     with open(os.path.join(NAVI_DIR, "s20hud.json")) as f:
       h = json.load(f)

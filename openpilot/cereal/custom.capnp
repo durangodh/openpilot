@@ -19,7 +19,18 @@ struct S20Mad @0x81c2f05a394cf4af {
   vCruiseKph @4 :Float32;    # set speed (255 when not engaged)
 }
 
-struct CustomReserved1 @0xaedffd8f31e7b55d {
+# s20: g_blinker's lane change / NOO state (s20/glb/desire_helper.py in modeld), the fields g_blinker put on lateralPlan
+struct S20Noo @0xaedffd8f31e7b55d {
+  active @0 :Bool;                    # g_blinker's DesireHelper is in use (lane change assist / NOO / remote on)
+  nooTurnDirection @1 :Int8;          # -1 left, 1 right turn steering desire
+  nooLaneChangeDirection @2 :Int8;    # -1 / 1 NOO (or remote) virtual blinker
+  nooCurrentLane @3 :Int8;
+  nooTargetLane @4 :Int8;
+  nooCameraLaneCount @5 :Int8;
+  nooRouteLaneCount @6 :Int8;
+  nooLaneChangeReason @7 :Text;
+  remoteDirection @8 :Int8;           # latched remote lane request
+  desire @9 :UInt8;
 }
 
 struct CustomReserved2 @0xf35cc4560bbf6ec2 {

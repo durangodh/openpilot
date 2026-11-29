@@ -117,6 +117,9 @@ procs = [
   PythonProcess("s20navid", "s20.navi.navid", always_run, enabled=S20),  # TMAP/NAVER/Kakao data from the main phone
   PythonProcess("s20tpmsd", "s20.sensord.s20tpmsd", only_onroad, enabled=S20),  # tyre pressures (TPMS11) for the screen
   PythonProcess("s20hud", "s20.hud.remote_hud", always_run, enabled=S20),  # S20 HUD phone link (g_blinker remote HUD)
+  # g_blinker: Bluetooth remote (BtRemoteEnabled) and the DH B-CAN ESP32 blinker (DhBcanBlinker); both idle while off
+  PythonProcess("s20btremote", "s20.glb.bt_remote", always_run, enabled=S20),
+  PythonProcess("s20bcanblinker", "s20.glb.bcan_blinker", always_run, enabled=S20),
   PythonProcess("pigeond", "openpilot.system.ubloxd.pigeond", ublox, enabled=COMMA_HARDWARE),
   PythonProcess("plannerd", "openpilot.selfdrive.controls.plannerd", not_long_maneuver),
   PythonProcess("maneuversd", "openpilot.tools.longitudinal_maneuvers.maneuversd", long_maneuver),

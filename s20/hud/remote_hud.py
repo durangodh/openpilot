@@ -302,6 +302,20 @@ class TripReport:
             "hardAccel": self.events["hardAccel"][1], "hardBrake": self.events["hardBrake"][1], "hardCorner": self.events["hardCorner"][1]}
 
 
+def add_remote_blinker(pkt):
+  """g_blinker: the Bluetooth remote's link / last command and the ESP32 blinker's link / last tap (s20/glb)"""
+  try:
+    from s20.glb.hud_remote import hud_status as remote_status
+    from s20.glb.bcan_blinker_core import hud_status as blinker_status
+    remote, blinker = remote_status(), blinker_status()
+  except Exception:
+    return
+  if remote is not None:
+    pkt["remote"] = remote
+  if blinker is not None:
+    pkt["blinker"] = blinker
+
+
 def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
   cs, ss, m, rs = sm["carState"], sm["selfdriveState"], sm["modelV2"], sm["radarState"]
   ds, lp, cc = sm["deviceState"], sm["longitudinalPlan"], sm["carControl"]
@@ -564,6 +578,7 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None):
       tp = read_json(TPMS_FILE)
       tpms = tp["psi"] if isinstance(tp, dict) and time.time() - fin(tp.get("t")) < 5 else None
       pkt = build_packet(sm, guide, read_json(CTRL_FILE), tpms, trip, nav.selected((guide or {}).get("source")))
+      add_remote_blinker(pkt)
       pkt.update(nav.telemetry((guide or {}).get("source")))
       data = json.dumps(pkt, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
       since = time.monotonic() - last_ack

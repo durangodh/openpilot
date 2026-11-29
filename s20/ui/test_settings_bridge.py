@@ -86,6 +86,22 @@ class TestSettingsBridge(unittest.TestCase):
     self.assertTrue(self.send({"op": "put_extra", "key": "EonClusterHudViewPitch", "value": -30})["ok"])
     self.assertFalse(self.send({"op": "put_extra", "key": "EonClusterHudMapScaleTmap", "value": 10})["ok"])
 
+  def test_remote_learn(self):
+    import os
+    self.assertTrue(self.send({"op": "remote_learn", "value": "lane_left|short"})["ok"])
+    raw = open(os.path.join(self.b.extra_dir, "BtRemoteLearn")).read().split("|")
+    self.assertEqual(raw[:2], ["lane_left", "short"])
+    self.assertRegex(raw[2], r"^[0-9a-f]{32}$")  # bt_remote's learn_request format
+    from s20.glb.bt_remote import learn_request
+    self.assertEqual(learn_request("|".join(raw))[:2], ("lane_left", "short"))
+    self.assertFalse(self.send({"op": "remote_learn", "value": "reboot|short"})["ok"])
+    self.assertFalse(self.send({"op": "remote_learn", "value": "res|triple"})["ok"])
+    self.assertTrue(self.send({"op": "remote_learn_cancel"})["ok"])
+    self.assertFalse(os.path.exists(os.path.join(self.b.extra_dir, "BtRemoteLearn")))
+    open(os.path.join(self.b.extra_dir, "BtRemoteMapping"), "w").write("{}")
+    self.assertTrue(self.send({"op": "remote_clear"})["ok"])
+    self.assertFalse(os.path.exists(os.path.join(self.b.extra_dir, "BtRemoteMapping")))
+
   def test_bad_file_is_dropped(self):
     with open(os.path.join(self.b.cmd_dir, "bad.json"), "w") as f:
       f.write("{not json")
