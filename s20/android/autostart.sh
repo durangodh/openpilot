@@ -60,6 +60,7 @@ alive() {
 BOOT=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 if [ -n "$BOOT" ] && [ "$(cat $RUN/pids.boot 2>/dev/null)" != "$BOOT" ]; then
   rm -f $RUN/*.pid; echo "$BOOT" > $RUN/pids.boot
+  rm -f $SHARE/boot_marks
 fi
 
 mode() { cat $MODE_FILE 2>/dev/null || echo manager; }
@@ -164,6 +165,9 @@ cmdloop() {
           sh $S20/android/bootlogo.sh list > $SHARE/bootlogo.tmp 2>&1; chmod 644 $SHARE/bootlogo.tmp; mv -f $SHARE/bootlogo.tmp $SHARE/bootlogo.txt ;;
         boottime)  # boot stage times (ro.boottime.*, ns after the kernel started) for `s20boottime` in SSH, read only
           { echo "uptime $(cut -d' ' -f1 /proc/uptime)"; getprop | grep -E "ro\.boottime\.|boot_completed|bootanim|ro\.bootmode"
+            echo "---- android boot progress (events log: name, ms after boot)"
+            logcat -d -b events 2>/dev/null | grep -E "boot_progress_|sf_stop_bootanim|wm_boot_animation_done" | sed -E 's/.*(boot_progress_[a-z_]+|sf_stop_bootanim|wm_boot_animation_done)[^0-9]*([0-9]+).*/\1 \2/' | head -n 20
+            echo "---- s20 marks (name, s after boot)"; cat $SHARE/boot_marks 2>/dev/null
             echo "---- slow init steps and waits (kernel log, times in s)"
             dmesg 2>/dev/null | grep -E "init: .*(took [0-9]{3,}ms|took [0-9]+\.[0-9]+s|[Ww]ait|processing action \((early-fs|fs|post-fs|post-fs-data|zygote-start|late-fs|boot)\))|starting service '(surfaceflinger|bootanim|zygote|vold|apexd)'|[Mm]agisk" | head -n 60
             echo "---- filesystems (what mount_all spent its time on)"
@@ -299,6 +303,7 @@ start() {
   if ! alive sshloop; then setsid sh $SELF sshloop > /dev/null 2>&1 & echo $! > $RUN/sshloop.pid; fi  # SSH (APM)
   if alive pilotloop; then say "already running (autostart.sh restart to restart)"; return; fi
   say "start, mode $(mode)"
+  echo "autostart_start $(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks; chmod 666 $SHARE/boot_marks 2>/dev/null
   sh $S20/android/perf.sh > /dev/null 2>&1  # full speed while openpilot starts; powerloop saves power once offroad
   setenforce 0 2>/dev/null
   settings put global stay_on_while_plugged_in 7 2>/dev/null  # screen stays on while charging (car USB)

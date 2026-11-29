@@ -79,6 +79,7 @@ def main():
   view_from_calib = view_frame_from_device_frame.copy()
   tmp = OUT + ".tmp"
   last_write = 0.0
+  marked = set()  # boot timing marks already written
   while True:
     sm.update(50)
     calib = sm["extrinsicsCalibration"]
@@ -145,6 +146,15 @@ def main():
       os.chmod(tmp, 0o644)
       os.replace(tmp, OUT)
       last_write = now
+      # boot timing marks for `s20boottime` (seconds after the kernel started): first screen data, openpilot up
+      for name, done in (("ui_first_write", True), ("openpilot_ready", bool(out.get("thermal")))):
+        if done and name not in marked:
+          marked.add(name)
+          try:
+            with open(os.path.join(os.path.dirname(OUT), "boot_marks"), "a") as m:
+              m.write(f"{name} {time.clock_gettime(time.CLOCK_BOOTTIME):.2f}\n")
+          except OSError:
+            pass
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ export S20_BUS1_MCAN=${S20_BUS1_MCAN:-1}  # this car: panda bus 1 is M-CAN (not 
 for i in $(seq 60); do [ -f /s20share/road.ring ] && break; sleep 1; done
 # wide.ring: only with the ultra-wide toggle; s20camerad publishes it only while it is being written (a stale one is skipped)
 echo "launch_s20: $(date '+%F %T') mode $S20_MODE"
+echo "openpilot_launch $(cut -d' ' -f1 /proc/uptime)" >> /s20share/boot_marks 2>/dev/null
 
 case "$S20_MODE" in
   demo)
