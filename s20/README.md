@@ -115,3 +115,4 @@
 건너뜀 (엔미러 OS 의 "언락 경고 건너뛰기" 와 같은 방법). `autostart.sh` 는 앞 32바이트가 전부 0 ↔ `qmmi`+0 일 때만 바꾸고,
 첫 사용 때 `misc` 앞 1 MB 를 `/data/s20pilot/backup/misc.orig.img` 에 보관. 안드로이드는 `ro.bootmode=qmmi` 로 켜짐.
 안드로이드가 안 켜지면: 리커버리 → adb shell → `dd if=/dev/zero of=/dev/block/by-name/misc bs=8 count=1`.
+2026-11-29 S20 FE (SM-G781N) 확인: 켜고 재부팅 → 잠금 해제 경고 없이 부팅, `ro.bootmode=qmmi`, SSH·홈 화면 정상. 리커버리로 재부팅하면 misc 가 덮여 꺼질 수 있음 (다시 켜면 됨).
