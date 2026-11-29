@@ -20,6 +20,7 @@ from opendbc.car.car_helpers import get_car, interfaces
 from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
+from s20.controls.mad import MadLong, mad_enabled, set_safety_flag  # s20: g_blinker MAD buttons
 
 REPLAY = "REPLAY" in os.environ
 
@@ -66,7 +67,7 @@ class Car:
   def __init__(self, CI=None, RI=None) -> None:
     self.can_sock = messaging.sub_sock('can', timeout=20)
     self.sm = messaging.SubMaster(['pandaStates', 'carControl', 'onroadEvents'])
-    self.pm = messaging.PubMaster(['sendcan', 'carState', 'carParams', 'carOutput', 'radarTracks'])
+    self.pm = messaging.PubMaster(['sendcan', 'carState', 'carParams', 'carOutput', 'radarTracks', 's20Mad'])
 
     self.can_rcv_cum_timeout_counter = 0
 
@@ -138,6 +139,11 @@ class Car:
         else:
           cloudlog.warning("Saved SecOC key is invalid")
 
+    # s20: g_blinker MAD buttons (MadModeEnabled): the panda allows steering by cruise MAIN, longitudinal by SET/RES
+    self.mad = mad_enabled(self.CP)
+    if self.mad:
+      set_safety_flag(self.CP)
+
     # Write previous route's CarParams
     prev_cp = self.params.get("CarParamsPersistent")
     if prev_cp is not None:
@@ -152,10 +158,18 @@ class Car:
     self.v_cruise_helper = VCruiseHelper(self.CP)
 
     self.is_metric = self.params.get_bool("IsMetric")
+    self.mad_long = MadLong(self.is_metric, gas_resume=self._gas_resume())
     self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
 
     # card is driven by can recv, expected at 100Hz
     self.rk = Ratekeeper(100, print_delay_threshold=None)
+
+  def _gas_resume(self) -> bool:
+    from s20.navi import params_extra
+    try:
+      return params_extra.get_int("AutoResumeFromGas") == 1
+    except Exception:
+      return True
 
   def state_update(self) -> tuple[car.CarState, structs.RadarDataT | None]:
     """carState update loop, driven by can"""
@@ -180,14 +194,19 @@ class Car:
     if can_rcv_valid and REPLAY:
       self.can_log_mono_time = messaging.log_from_bytes(can_strs[0]).logMonoTime
 
-    self.v_cruise_helper.update_v_cruise(CS, self.sm['carControl'].enabled, self.is_metric)
-    if self.sm['carControl'].enabled and not self.CC_prev.enabled:
-      # Use CarState w/ buttons from the step selfdrived enables on
-      self.v_cruise_helper.initialize_v_cruise(self.CS_prev, self.initial_cruise_speed)
+    if self.mad and self.CP.openpilotLongitudinalControl:
+      # s20: g_blinker buttons: steering (selfdrived) and longitudinal (here, SET/RES) engage separately
+      self.mad_long.update(CS, self.sm['carControl'].enabled)
+      CS.vCruise = CS.vCruiseCluster = float(self.mad_long.v_cruise_out)
+    else:
+      self.v_cruise_helper.update_v_cruise(CS, self.sm['carControl'].enabled, self.is_metric)
+      if self.sm['carControl'].enabled and not self.CC_prev.enabled:
+        # Use CarState w/ buttons from the step selfdrived enables on
+        self.v_cruise_helper.initialize_v_cruise(self.CS_prev, self.initial_cruise_speed)
 
-    # TODO: mirror the carState.cruiseState struct?
-    CS.vCruise = float(self.v_cruise_helper.v_cruise_kph)
-    CS.vCruiseCluster = float(self.v_cruise_helper.v_cruise_cluster_kph)
+      # TODO: mirror the carState.cruiseState struct?
+      CS.vCruise = float(self.v_cruise_helper.v_cruise_kph)
+      CS.vCruiseCluster = float(self.v_cruise_helper.v_cruise_cluster_kph)
 
     return CS, RD
 
@@ -200,6 +219,20 @@ class Car:
       cp_send.valid = True
       cp_send.carParams = self.CP
       self.pm.send('carParams', cp_send)
+
+    # s20: MAD state for controlsd (longitudinal gate) and the UI
+    mad_send = messaging.new_message('s20Mad')
+    mad_send.valid = True
+    m = mad_send.s20Mad
+    m.enabled = self.mad
+    m.mainOn = CS.cruiseState.available
+    if self.mad and self.CP.openpilotLongitudinalControl:
+      m.longEngaged = self.mad_long.long_engaged
+      m.autoResumeArmed = self.mad_long.armed
+    else:  # stock SCC: it is engaged by itself
+      m.longEngaged = CS.cruiseState.enabled
+    m.vCruiseKph = float(CS.vCruise)
+    self.pm.send('s20Mad', mad_send)
 
     # publish new carOutput
     co_send = messaging.new_message('carOutput')
@@ -257,6 +290,7 @@ class Car:
     while not evt.is_set():
       self.is_metric = self.params.get_bool("IsMetric")
       self.initial_cruise_speed = self.params.get("InitialCruiseSpeedKph", return_default=True)
+      self.mad_long.is_metric, self.mad_long.gas_resume = self.is_metric, self._gas_resume()  # s20
       time.sleep(0.1)
 
   def card_thread(self):

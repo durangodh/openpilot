@@ -96,6 +96,18 @@
     (마스터 테슬라와 같은 방식: 판다가 버스 2 SCC12 의 AEB 비트를 보고 전달/차단). 판다 안전테스트
     `TestHyundaiLegacyLongitudinalSafetyCameraSCC` (AEB 통과 테스트 포함), 현대 안전테스트 462 개 통과, 컨테이너 모의 실행 확인
     (평소: SCC11/12/14 송신·가속 반영·레이더 필드 유지 / 레이더 AEB: SCC12 송신 안 함, stockAeb 표시). 실차 확인 전
+  - **블링커 핸들 버튼 (MAD)**, 설정 → 토글 → "블링커 핸들 버튼 (MAD)" (기본 켜짐, g_blinker MadModeEnabled 와 같음), DH + SCC 하네스:
+    크루즈 메인 = 조향만 (끄면 전부 해제, wrongCarMode) / SET·RES = 가감속도 (SET 현재 속도·최소 30, RES 이전 속도와 현재 중 큰 값,
+    짧게 ±1, 0.4초 누르면 10 단위로 반복) / 취소 = 가감속만 끔 (자동 재개 해제) / 브레이크 = 가감속만 멈춤 (조향 유지) /
+    가속 페달: 30 km/h 이상·핸들 20° 이내·깜빡이 끔이면 재개 (AutoResumeFromGas), 30 미만에서 밟으면 멈춤, 설정속도보다 빠르면
+    따라 올림, 0.6초 안 짧게 밟으면 그때 속도 + 5 / 갭 짧게 = 성향 다음 단계(가까움→멀리), 1.5초 = 티맵↔네이버 /
+    후진 뒤 D 5 km/h 이상이면 조향 다시 켬. 코드: `s20/controls/mad.py` (card 가 가감속 상태·설정속도, `s20Mad` 메시지로
+    controlsd 의 longActive 를 막음, selfdrived 가 인게이지 규칙). 판다: `HyundaiSafetyFlags.S20_MAD` (1024) 이면
+    controls_allowed = 조향 허용 (레이더 SCC11 MainMode 상승 / 메인 켜진 상태의 SET·RES), 종방향은 `s20_long_allowed` 도 필요
+    (SET·RES 로 켜짐, 브레이크·취소로 꺼짐), 메인 끄면 둘 다 끔. 안전테스트 `TestHyundaiLegacyMad*` + MISRA 통과.
+    판다 펌웨어를 패치로 다시 빌드해 써야 함 (원래 펌웨어면 조향만 켤 때 controlsMismatch 로 바로 해제 = 안전하게 실패).
+    g_blinker 와 다른 점: 갭은 콤마 성향 3 단계 (블링커는 4 단계), 가속 재개 때 가까운 앞차 검사 없음, SCC 원본(알파 꺼짐)에서
+    버튼 스팸으로 설정속도 맞추기(SccSmoother) 없음
 - `tinygrad_repo` (서브모듈): `patches/tinygrad_a650.patch` — `s20/apply_patches.sh` 로 적용
   - `compiler_mesa.py`: IR3 컴파일러 a630 전용 제한에 a650 추가 (Mesa 장치 정보는 gpu_id 650 으로 조회)
   - `ops_qcom.py`: 개인 메모리(스택) 크기를 SP당 fiber 수(a630 2048, a650 4096)에 맞춤

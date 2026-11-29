@@ -155,6 +155,8 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"AutoNaviSpeedDecelRate", {PERSISTENT, INT, "80"}},
     {"AutoNaviSpeedReleaseDist", {PERSISTENT, INT, "0"}},
     {"S20Hud", {PERSISTENT, INT, "0"}},
+    {"MadModeEnabled", {PERSISTENT, INT, "1"}},
+    {"AutoResumeFromGas", {PERSISTENT, INT, "1"}},
     {"EonClusterHudFps", {PERSISTENT, INT, "10"}},
     {"EonClusterHudMapFps", {PERSISTENT, INT, "3"}},
     {"EonClusterHudBrightness", {PERSISTENT, INT, "0"}},

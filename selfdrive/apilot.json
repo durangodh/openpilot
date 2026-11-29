@@ -43,6 +43,26 @@
   },
   {
    "group": "\uc885\ubc29\ud5a5",
+   "name": "MadModeEnabled",
+   "title": "MAD BUTTONS",
+   "descr": "\ucf1c\uc9d0(\uae30\ubcf8): \ud06c\ub8e8\uc988 \uba54\uc778 = \uc870\ud5a5\ub9cc, SET/RES = \uac00\uac10\uc18d, \ucde8\uc18c\u00b7\ube0c\ub808\uc774\ud06c = \uac00\uac10\uc18d\ub9cc \uba48\ucda4 (g_blinker). \ub2e4\uc74c \uc2dc\ub3d9\ubd80\ud130",
+   "min": 0,
+   "max": 1,
+   "default": 1,
+   "unit": 1
+  },
+  {
+   "group": "\uc885\ubc29\ud5a5",
+   "name": "AutoResumeFromGas",
+   "title": "GAS RESUME",
+   "descr": "\ucf1c\uc9d0: \ube0c\ub808\uc774\ud06c\ub85c \uba48\ucd98 \uac00\uac10\uc18d\uc744 30 km/h \uc774\uc0c1\uc5d0\uc11c \uac00\uc18d \ud398\ub2ec\ub85c \uc7ac\uac1c",
+   "min": 0,
+   "max": 1,
+   "default": 1,
+   "unit": 1
+  },
+  {
+   "group": "\uc885\ubc29\ud5a5",
    "name": "LongitudinalPersonality",
    "title": "DRIVING PERSONALITY",
    "descr": "0 \uacf5\uaca9\uc801 / 1 \ud45c\uc900 / 2 \ud3b8\uc548\ud568 (\uc624\ud30c \uc885\ubc29\ud5a5\uc77c \ub54c)",

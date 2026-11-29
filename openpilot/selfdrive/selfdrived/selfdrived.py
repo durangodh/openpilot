@@ -101,6 +101,10 @@ class SelfdriveD:
     self.is_metric = self.params.get_bool("IsMetric")
     self.is_ldw_enabled = self.params.get_bool("IsLdwEnabled")
     self.disengage_on_accelerator = self.params.get_bool("DisengageOnAccelerator")
+    # s20: g_blinker MAD buttons (MAIN = steering, SET/RES = longitudinal, CANCEL / brake keep steering)
+    from s20.controls.mad import MadEvents, mad_in_car_params
+    self.mad = mad_in_car_params(self.CP)
+    self.mad_events = MadEvents() if self.mad else None
     openpilot_enabled = self.params.get_bool("OpenpilotEnabledToggle")
 
     car_recognized = self.CP.brand != 'mock'
@@ -209,7 +213,7 @@ class SelfdriveD:
 
     # Block resume if cruise never previously enabled
     resume_pressed = any(be.type in (ButtonType.accelCruise, ButtonType.resumeCruise) for be in CS.buttonEvents)
-    if not self.CP.pcmCruise and CS.vCruise > 250 and resume_pressed:
+    if not self.CP.pcmCruise and CS.vCruise > 250 and resume_pressed and not self.mad:  # s20 MAD: RES starts from the current speed
       self.events.add(EventName.resumeBlocked)
 
     # Handle DM
@@ -240,6 +244,8 @@ class SelfdriveD:
     # Add car events, ignore if CAN isn't valid
     if CS.canValid:
       car_events = self.car_events.update(CS, self.CS_prev, self.sm['carControl']).to_msg()
+      if self.mad:  # s20: CANCEL and the stock SCC turning off do not disengage steering
+        car_events = self.mad_events.filter_car_events(car_events)
       self.events.add_from_msg(car_events)
 
       if self.CP.notCar:
@@ -249,10 +255,23 @@ class SelfdriveD:
           self.events.add(EventName.pcmEnable)
 
       # Disable on rising edge of accelerator or brake. Also disable on brake when speed > 0
+      # s20 MAD: the brake only pauses longitudinal (card), steering stays
       if (CS.gasPressed and not self.CS_prev.gasPressed and self.disengage_on_accelerator) or \
-        (CS.brakePressed and (not self.CS_prev.brakePressed or not CS.standstill)) or \
-        (CS.regenBraking and (not self.CS_prev.regenBraking or not CS.standstill)):
+        (not self.mad and CS.brakePressed and (not self.CS_prev.brakePressed or not CS.standstill)) or \
+        (not self.mad and CS.regenBraking and (not self.CS_prev.regenBraking or not CS.standstill)):
         self.events.add(EventName.pedalPressed)
+
+      if self.mad:
+        mad_add, step, switch_nav = self.mad_events.update(CS, self.CS_prev, self.enabled, self.CP.openpilotLongitudinalControl)
+        for e in mad_add:
+          self.events.add(e)
+        if step:
+          self.personality = (self.personality + step) % 3
+          self.params.put('LongitudinalPersonality', self.personality)
+          self.events.add(EventName.personalityChanged)
+        if switch_nav:
+          from s20.controls.mad import switch_nav_app
+          switch_nav_app()
 
       # Audible alert when stock cruise was already on at startup, since openpilot will cancel it
       if not self.startup_cruise_checked:
@@ -462,8 +481,8 @@ class SelfdriveD:
       if self.sm['modelV2'].frameDropPerc > 1 and not big_model_settling:
         self.events.add(EventName.modeldLagging)
 
-    # Decrement personality on distance button press
-    if self.CP.openpilotLongitudinalControl:
+    # Decrement personality on distance button press (s20 MAD: GAP handled above)
+    if self.CP.openpilotLongitudinalControl and not self.mad:
       if any(not be.pressed and be.type == ButtonType.gapAdjustCruise for be in CS.buttonEvents):
         self.personality = (self.personality - 1) % 3
         self.params.put('LongitudinalPersonality', self.personality)

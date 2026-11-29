@@ -10,7 +10,13 @@ $Cxx.namespace("cereal");
 # DO rename the structs
 # DON'T change the identifier (e.g. @0x81c2f05a394cf4af)
 
-struct CustomReserved0 @0x81c2f05a394cf4af {
+# s20: g_blinker MAD buttons (s20/controls/mad.py, card -> controlsd)
+struct S20Mad @0x81c2f05a394cf4af {
+  enabled @0 :Bool;          # MadModeEnabled and the car supports it
+  longEngaged @1 :Bool;      # SET/RES engaged longitudinal (steering alone: false)
+  autoResumeArmed @2 :Bool;  # gas may resume longitudinal after a brake
+  mainOn @3 :Bool;           # cruise MAIN
+  vCruiseKph @4 :Float32;    # set speed (255 when not engaged)
 }
 
 struct CustomReserved1 @0xaedffd8f31e7b55d {

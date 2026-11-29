@@ -258,6 +258,13 @@ final class SettingsView extends FrameLayout {
         "openpilot 으로 차간거리 크루즈와 차로 유지 보조를 사용합니다. 운전자는 항상 주의를 기울여야 합니다. "
             + "바꾸면 시동이 켜져 있을 때 openpilot 이 다시 시작됩니다.", true);
     toggleRow("DisengageOnAccelerator", "가속 페달로 해제", "켜면 가속 페달을 밟을 때 openpilot 이 해제됩니다.", false);
+    extraToggle("MadModeEnabled", "블링커 핸들 버튼 (MAD)",
+        "이온 g_blinker 와 같게: 크루즈 메인 버튼 = 조향만 켜기 / 끄면 전부 해제. SET·RES = 가감속도 켜기 "
+            + "(SET 현재 속도, RES 이전 속도, 짧게 ±1, 길게 10 단위). 취소·브레이크 = 가감속만 멈춤 (조향 유지). "
+            + "갭 짧게 = 차간거리 단계, 1.5초 길게 = 티맵↔네이버. 후진 뒤 D 에서 5 km/h 넘으면 조향 다시 켜짐. "
+            + "제네시스 DH + SCC 하네스 + 판다 펌웨어(S20 패치) 필요. 바꾸면 다음 시동부터.");
+    extraToggle("AutoResumeFromGas", "가속 페달로 재개",
+        "MAD: 브레이크로 멈춘 가감속을 30 km/h 이상에서 가속 페달을 밟으면 다시 켭니다 (핸들 20° 이내, 깜빡이 끔).");
     choiceRow("LongitudinalPersonality", "주행 성향",
         "표준을 추천합니다. 공격적은 앞차를 더 가깝게 따라가고 가감속이 강합니다. 편안함은 앞차와 더 멀리 떨어집니다. "
             + "지원 차량은 핸들의 차간거리 버튼으로도 바꿀 수 있습니다.", new String[]{"공격적", "표준", "편안함"});
