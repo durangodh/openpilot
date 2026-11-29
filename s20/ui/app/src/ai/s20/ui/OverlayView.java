@@ -452,18 +452,25 @@ final class OverlayView extends View {
 
   private void carrotHud(Canvas c, JSONObject u, JSONObject hud, JSONObject navi, boolean metric, double kph, boolean enabled) {
     rrect(c, ex(40), ey(560), ex(475), ey(495), ey(30), Color.argb(90, 0, 0, 0), Color.WHITE, ey(2));
-    // device row: CPU temp, GPU temp (the S20 has no TPMS), CPU load
+    // device row like g_blinker: CPU temp, TPMS (2x2, psi, red below 31, "--" when unknown), CPU load
     boolean blink = blinkOn();
-    double ct = u.optDouble("cpu_temp"), gt = u.optDouble("gpu_temp");
+    double ct = u.optDouble("cpu_temp");
     int load = hud.optInt("cpu_use");
-    String[][] cells = {{"CPU", String.format(Locale.US, "%.0f°C", ct)}, {"GPU", String.format(Locale.US, "%.0f°C", gt)}, {"LOAD", load + "%"}};
-    boolean[] hot = {ct > 80, gt > 80, load > 90};
-    for (int i = 0; i < 3; i++) {
-      float x = ex(60 + 150 * i);
-      rrect(c, x, ey(592), ex(130), ey(90), ey(15), hot[i] && blink ? Color.argb(190, 201, 34, 49) : Color.argb(190, 0, 153, 0), 0, 0);
-      inBox(c, cells[i][0], x, ey(596), ex(130), ey(34), 25, Color.WHITE);
-      inBox(c, cells[i][1], x, ey(630), ex(130), ey(48), 40, Color.WHITE);
+    rrect(c, ex(60), ey(592), ex(130), ey(90), ey(15), ct > 80 && blink ? Color.argb(190, 201, 34, 49) : Color.argb(190, 0, 153, 0), 0, 0);
+    inBox(c, "CPU", ex(60), ey(596), ex(130), ey(34), 25, Color.WHITE);
+    inBox(c, String.format(Locale.US, "%.0f°C", ct), ex(60), ey(630), ex(130), ey(48), 40, Color.WHITE);
+    rrect(c, ex(210), ey(592), ex(130), ey(90), ey(15), Color.argb(220, 0, 0, 0), 0, 0);
+    JSONArray tp = hud.optJSONArray("tpms");
+    for (int i = 0; i < 4; i++) {
+      double p = tp != null ? tp.optDouble(i, -1) : -1;
+      boolean ok = p >= 5 && p <= 60;
+      float x = ex(210 + 65 * (i % 2)), y = ey(592 + 45 * (i / 2));
+      inBox(c, ok ? String.format(Locale.US, "%.0f", p) : "--", x, y, ex(65), ey(45), 40,
+          ok && p < 31 ? Color.rgb(255, 90, 90) : Color.WHITE);
     }
+    rrect(c, ex(360), ey(592), ex(130), ey(90), ey(15), load > 90 && blink ? Color.argb(190, 201, 34, 49) : Color.argb(190, 0, 153, 0), 0, 0);
+    inBox(c, "LOAD", ex(360), ey(596), ex(130), ey(34), 25, Color.WHITE);
+    inBox(c, load + "%", ex(360), ey(630), ex(130), ey(48), 40, Color.WHITE);
     // current speed with speed_bg over it, set speed (green), applied speed + source (navi limiter)
     ct(c, String.format(Locale.US, "%.0f", u.optDouble("v_ego") * kph), ex(160), 880, 120, Color.WHITE, true);
     Bitmap bg = hud("speed_bg.png");

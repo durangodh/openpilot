@@ -104,6 +104,16 @@ def lead_box(T, lead, path, z_off):
           "d": round(lead.dRel, 1), "v": round(lead.vRel, 1), "radar": bool(lead.radar)}
 
 
+def read_tpms():
+  """[fl, fr, rl, rr] psi from s20tpmsd (TPMS11), or None when it is older than 5 s"""
+  try:
+    with open(os.path.join(NAVI_DIR, "s20_tpms.json")) as f:
+      d = json.load(f)
+    return d["psi"] if time.time() - d.get("t", 0) < 5 else None
+  except (OSError, ValueError, KeyError):
+    return None
+
+
 def navi_status() -> dict:
   """The phone nav app link (s20navid guide file) and what the speed control acts on (planner_hook ctrl file)."""
   out = {"conn": False, "source": "", "road_limit": 0, "cam": None}
@@ -135,7 +145,7 @@ def main():
   params = Params()
   info, t_info, phone_temp = {}, 0.0, (0.0, 0.0)
   settings, settings_vals, t_settings, seen_cmd = SettingsBridge(params, os.path.join(SHARE, "cmd")), {}, 0.0, None
-  navi, t_navi = navi_status(), 0.0
+  navi, t_navi, tpms = navi_status(), 0.0, None
   view_from_calib = view_frame_from_device_frame.copy()
   tmp = OUT + ".tmp"
   last_write = 0.0
@@ -160,6 +170,7 @@ def main():
       settings_vals, t_settings, seen_cmd = settings.values(), time.monotonic(), settings.last
     if time.monotonic() - t_navi > 0.5:
       navi, t_navi = navi_status(), time.monotonic()
+      tpms = read_tpms()
     cp = sm["carParams"]
     model_alive = sm.seen["modelV2"] and sm.alive["modelV2"]
     pandas = [p for p in sm["pandaStates"] if str(p.pandaType) != "unknown"] if sm.seen["pandaStates"] and sm.alive["pandaStates"] else []
@@ -197,7 +208,7 @@ def main():
       "sr": [round(cp.steerRatio, 2), round(lpar.steerRatio, 2) if sm.seen["liveParameters"] else 0.0] if sm.seen["carParams"] else None,
       "scc_bus": (2 if flags & 8 else 0) if sm.seen["carParams"] and cp.brand == "hyundai" else -1,  # HyundaiFlags.CAMERA_SCC
       "long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
-      "lead1": None, "lead2": None, "vision_d": 0.0, "path_l": [], "path_r": [],
+      "lead1": None, "lead2": None, "vision_d": 0.0, "path_l": [], "path_r": [], "tpms": tpms,
     }
     if sm.seen["modelV2"] and len(m.position.x):
       path = np.array([m.position.x, m.position.y, m.position.z]).T

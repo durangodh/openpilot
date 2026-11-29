@@ -115,6 +115,7 @@ procs = [
   PythonProcess("ubloxd", "openpilot.system.ubloxd.ubloxd", ublox, enabled=COMMA_HARDWARE),
   PythonProcess("s20gpsd", "s20.sensord.s20gpsd", always_run, enabled=S20),  # phone GNSS -> gpsLocationExternal
   PythonProcess("s20navid", "s20.navi.navid", always_run, enabled=S20),  # TMAP/NAVER/Kakao data from the main phone
+  PythonProcess("s20tpmsd", "s20.sensord.s20tpmsd", only_onroad, enabled=S20),  # tyre pressures (TPMS11) for the screen
   PythonProcess("pigeond", "openpilot.system.ubloxd.pigeond", ublox, enabled=COMMA_HARDWARE),
   PythonProcess("plannerd", "openpilot.selfdrive.controls.plannerd", not_long_maneuver),
   PythonProcess("maneuversd", "openpilot.tools.longitudinal_maneuvers.maneuversd", long_maneuver),
