@@ -126,3 +126,8 @@ openpilot 준비 36.0 s → **22.8 s**, 화면 앱 33.6 s → 29.3 s.
 화면 앱(GpsBridge)이 안드로이드 GNSS 위치를 `/s20share/gps.json` 에 쓰고, `s20gpsd` 가 `gpsLocationExternal`
 (출처 android, 2 초 넘은 위치는 hasFix=false) 로 보냄 — 콤마의 ubloxd 역할. 권한·위치 켜기는 autostart.sh.
 확인: `bash /root/openpilot/s20/tests/gps_stat.sh`.
+
+### 판다 첫 연결 점검 (`tests/panda_check.sh`, 읽기 전용)
+시동 ON + manager 모드에서 `bash /root/openpilot/s20/tests/panda_check.sh` → 판다 상태(하네스 방향·시동·안전 모드·버스별
+속도/오류), 버스 0/1/2 의 주소별 Hz (C-CAN/M-CAN DBC 이름), 배선 점검(레이더 SCC 가 버스 2 에만, LKAS11 버스 2,
+섀시 메시지 버스 0, M-CAN 버스 1), carParams(차종·플래그·종방향). `/s20share/log/panda_check_*.txt` 와 원본 `can_*.csv` 저장.
