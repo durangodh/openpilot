@@ -1,7 +1,7 @@
 #!/bin/bash
 # Samsung boot screen pictures (up_param partition) from SSH, step 1, read only: asks the Android side
-# (autostart.sh cmdloop, word "bootlogo_list") to back the partition up and unpack a copy, then prints the files and
-# the size of each picture. Copies: /s20share/bootlogo/orig/ ; backup: /data/s20pilot/backup/up_param.orig.img
+# (autostart.sh cmdloop, word "bootlogo_list") to back the partition (up_param, or param on Snapdragon) up and unpack a copy, then prints the files and
+# the size of each picture. Copies: /s20share/bootlogo/orig/ ; backup: /data/s20pilot/backup/<partition>.orig.img
 rm -f /s20share/bootlogo.txt
 mkdir -p /s20share/rootcmd && echo bootlogo_list > /s20share/rootcmd/$(date +%s%N).cmd
 for i in $(seq 1 300); do [ -f /s20share/bootlogo.txt ] && break; sleep 0.1; done
@@ -11,7 +11,8 @@ echo "---- pictures (width x height, bytes):"
 python3 - <<'PY'
 import glob, os, struct
 def jpeg_size(path):
-  d = open(path, "rb").read()
+  return jpeg_size_bytes(open(path, "rb").read())
+def jpeg_size_bytes(d):
   if d[:2] != b"\xff\xd8": return None
   i = 2
   while i + 9 < len(d):
@@ -21,6 +22,20 @@ def jpeg_size(path):
       h, w = struct.unpack(">HH", d[i + 5:i + 9]); return w, h, "progressive" if m == 0xC2 else "baseline"
     i += 2 + struct.unpack(">H", d[i + 2:i + 4])[0]
   return None
+# not a tar archive (Snapdragon "param"): cut out every JPEG (FFD8FF ... FFD9) with its offset in the partition
+part = open("/s20share/bootlogo/partition").read().strip() if os.path.exists("/s20share/bootlogo/partition") else "up_param"
+img = f"/s20share/bootlogo/{part}.orig.img"
+if os.path.exists(img) and not any(os.path.isfile(f) for f in glob.glob("/s20share/bootlogo/orig/*")):
+  d = open(img, "rb").read()
+  i = d.find(b"\xff\xd8\xff")
+  while i >= 0:
+    j = d.find(b"\xff\xd9", i + 3)
+    while j >= 0 and jpeg_size_bytes(d[i:j + 2]) is None and j < len(d):
+      j = d.find(b"\xff\xd9", j + 2)
+    if j < 0: break
+    open(f"/s20share/bootlogo/orig/at_{i:08x}.jpg", "wb").write(d[i:j + 2])
+    i = d.find(b"\xff\xd8\xff", j + 2)
+  print(f"{part}: {len(d)} bytes, pictures cut out by offset (at_<hex offset>.jpg)")
 for f in sorted(glob.glob("/s20share/bootlogo/orig/**", recursive=True)):
   if os.path.isfile(f):
     s = jpeg_size(f)

@@ -7,11 +7,14 @@ SHARE=/data/s20pilot/share
 BK=/data/s20pilot/backup
 OUT=$SHARE/bootlogo
 
-dev=""
-for d in /dev/block/by-name/up_param /dev/block/bootdevice/by-name/up_param; do [ -e $d ] && { dev=$d; break; }; done
-[ -z "$dev" ] && dev=$(find /dev/block/platform -name up_param 2>/dev/null | head -n 1)
+# Exynos phones keep the pictures in "up_param"; Snapdragon ones like this S20 FE 5G (SM-G781N) in "param", which
+# may also hold bootloader settings: only ever read here
+dev=""; name=""
+for n in up_param param; do
+  for d in /dev/block/by-name/$n /dev/block/bootdevice/by-name/$n; do [ -e $d ] && { dev=$d; name=$n; break 2; }; done
+done
 if [ -z "$dev" ]; then
-  echo "no up_param partition found; partitions:"; ls /dev/block/by-name 2>/dev/null | tr '\n' ' '; echo
+  echo "no up_param / param partition found; partitions:"; ls /dev/block/by-name 2>/dev/null | tr '\n' ' '; echo
   exit 1
 fi
 
@@ -19,19 +22,25 @@ case "$1" in
   list)
     echo "partition: $dev -> $(readlink -f $dev), $(blockdev --getsize64 $dev 2>/dev/null) bytes"
     mkdir -p $BK $OUT && chmod 700 $BK
-    if [ ! -f $BK/up_param.orig.img ]; then
-      dd if=$dev of=$BK/up_param.orig.img bs=1048576 2>/dev/null && echo "backup made: $BK/up_param.orig.img"
+    if [ ! -f $BK/$name.orig.img ]; then
+      dd if=$dev of=$BK/$name.orig.img bs=1048576 2>/dev/null && echo "backup made: $BK/$name.orig.img"
     else
-      echo "backup kept: $BK/up_param.orig.img"
+      echo "backup kept: $BK/$name.orig.img"
     fi
-    echo "backup md5:  $(md5sum < $BK/up_param.orig.img | cut -d' ' -f1)"
+    echo "backup md5:  $(md5sum < $BK/$name.orig.img | cut -d' ' -f1)"
     echo "current md5: $(dd if=$dev bs=1048576 2>/dev/null | md5sum | cut -d' ' -f1)"
-    cp -f $BK/up_param.orig.img $OUT/up_param.orig.img
+    cp -f $BK/$name.orig.img $OUT/$name.orig.img
     rm -rf $OUT/orig && mkdir -p $OUT/orig
-    (cd $OUT/orig && tar -xf $BK/up_param.orig.img 2>&1 | head -n 5)
-    echo "---- files in up_param:"
-    tar -tvf $BK/up_param.orig.img 2>&1
-    chmod -R a+rX $OUT; chmod 644 $OUT/up_param.orig.img
+    echo "format: $(dd if=$BK/$name.orig.img bs=1 skip=257 count=5 2>/dev/null | tr -cd 'a-z') (ustar = tar archive)"
+    if tar -tf $BK/$name.orig.img > /dev/null 2>&1; then
+      (cd $OUT/orig && tar -xf $BK/$name.orig.img 2>&1 | head -n 5)
+      echo "---- files in $name (tar):"
+      tar -tvf $BK/$name.orig.img 2>&1
+    else
+      echo "---- $name is not a tar archive: s20bootlogo looks for JPEG pictures inside it"
+    fi
+    echo "$name" > $OUT/partition
+    chmod -R a+rX $OUT; chmod 644 $OUT/$name.orig.img
     ;;
   *) echo "usage: bootlogo.sh list"; exit 1 ;;
 esac
