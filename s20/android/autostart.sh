@@ -179,6 +179,12 @@ cmdloop() {
             echo "---- magisk (log)"; grep -iE "post-fs-data|late_start|module|timeout|blocking" /cache/magisk.log 2>/dev/null | head -n 20
             ls /data/adb/modules 2>/dev/null | tr '\n' ' '; echo; ls /data/adb/post-fs-data.d 2>/dev/null | tr '\n' ' '; echo
           } > $SHARE/boottime.tmp 2>&1; chmod 644 $SHARE/boottime.tmp; mv -f $SHARE/boottime.tmp $SHARE/boottime.txt ;;
+        gpscheck)  # Android side of the GPS (permission, location on, satellites) for s20/tests/gps_stat.sh, read only
+          { echo "location enabled: $(cmd location is-location-enabled 2>&1)"
+            echo "app permission: $(dumpsys package $PKG 2>/dev/null | grep -m1 'ACCESS_FINE_LOCATION' | tr -s ' ')"
+            echo "app running: $(pidof $PKG >/dev/null && echo yes || echo no)"
+            dumpsys location 2>/dev/null | grep -iE "gps provider|last location|ai\.s20|satellite|TTFF|fix" | head -n 15
+          } > $SHARE/gpscheck.tmp 2>&1; chmod 644 $SHARE/gpscheck.tmp; mv -f $SHARE/gpscheck.tmp $SHARE/gpscheck.txt ;;
         bootwarn_on) bootwarn on >> $LOG/autostart.log 2>&1 ;;
         bootwarn_off) bootwarn off >> $LOG/autostart.log 2>&1 ;;
         wifi_on) cmd wifi set-wifi-enabled enabled ;;

@@ -4,6 +4,11 @@
 cd "$(dirname "$0")/../.." || exit 1
 source .venv/bin/activate || exit 1
 export S20=1 PYTHONPATH=$PWD
+echo "---- Android side"
+rm -f /s20share/gpscheck.txt; mkdir -p /s20share/rootcmd && echo gpscheck > /s20share/rootcmd/$(date +%s%N).cmd
+for i in $(seq 1 50); do [ -f /s20share/gpscheck.txt ] && break; sleep 0.1; done
+cat /s20share/gpscheck.txt 2>/dev/null || echo "(no answer from autostart.sh cmdloop)"
+echo "---- s20gpsd: $(pgrep -f s20.sensord.s20gpsd > /dev/null && echo running || echo 'NOT running')"
 echo "---- /s20share/gps.json (from the screen app)"
 if [ -f /s20share/gps.json ]; then
   echo "written $(( $(date +%s) - $(stat -c %Y /s20share/gps.json) )) s ago"; cat /s20share/gps.json; echo
