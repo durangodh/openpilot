@@ -708,16 +708,24 @@ final class OverlayView extends View {
     float W = SW;
     text.setShadowLayer(8 * S, 0, 0, Color.BLACK);
     if (size.equals("full")) {
-      centered(c, a1, W / 2f, SH / 2f - ey(40), (a1.length() > 15 ? 106 : 142) * S, Color.WHITE);
-      if (!a2.isEmpty()) centered(c, a2, W / 2f, SH / 2f + ey(100), 70 * S, Color.WHITE);
+      fitCentered(c, a1, W / 2f, SH / 2f - ey(40), (a1.length() > 15 ? 106 : 142) * S, Color.WHITE);
+      if (!a2.isEmpty()) fitCentered(c, a2, W / 2f, SH / 2f + ey(100), 70 * S, Color.WHITE);
     } else if (size.equals("mid")) {
       float cy = SH - ey(210);
-      centered(c, a1, W / 2f, cy - ey(125) + ey(100), 70 * S, Color.WHITE);
-      if (!a2.isEmpty()) centered(c, a2, W / 2f, cy + ey(21) + ey(65), 53 * S, Color.WHITE);
+      fitCentered(c, a1, W / 2f, cy - ey(125) + ey(100), 70 * S, Color.WHITE);
+      if (!a2.isEmpty()) fitCentered(c, a2, W / 2f, cy + ey(21) + ey(65), 53 * S, Color.WHITE);
     } else {
-      centered(c, a1, W / 2f, SH - ey(135) + ey(20), 59 * S, Color.WHITE);
+      fitCentered(c, a1, W / 2f, SH - ey(135) + ey(20), 59 * S, Color.WHITE);
     }
     text.clearShadowLayer();
+  }
+
+  /** an alert line: shrinks to fit the screen width (Korean alert texts are wider than comma's English) */
+  private void fitCentered(Canvas c, String s, float x, float y, float size, int color) {
+    s = s.replace('\n', ' ');  // drawText has no line breaks ("Reverse\nGear")
+    text.setTextSize(size);
+    float w = text.measureText(s), max = SW * 0.94f;
+    centered(c, s, x, y, w > max ? size * max / w : size, color);
   }
 
   private void fps(Canvas c, int W) {

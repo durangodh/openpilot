@@ -15,7 +15,7 @@ class TestWords(unittest.TestCase):
     self.assertEqual(words("laneChangeBlocked/warning", "Car Detected in Blindspot", ""), ("후측방감지", ""))
     self.assertEqual(words("reverseGear/permanent", "Reverse\nGear", ""), ("기어후진", ""))
     self.assertEqual(words("calibrationIncomplete/permanent", "Calibrating: 42%", "Drive Above 25 km/h"),
-                     ("캘리중: 42%", "Drive Above 25 km/h"))
+                     ("캘리중: 42%", "25 km/h 이상으로 주행하세요"))
 
   def test_unknown_keeps_master(self):
     self.assertEqual(words("someNewMasterEvent/warning", "A", "B"), ("A", "B"))
