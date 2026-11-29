@@ -52,6 +52,10 @@ if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" != "$head" ]; then
   echo "$head" > $BUILT
   echo "launch_s20: build done"
 fi
+# for the app (settings -> S20 -> 업데이트): "<epoch> <commit>" of the last good build; the chroot's /root is not readable there
+if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" = "$head" ] && [ "$(cut -d' ' -f2 /s20share/built.txt 2>/dev/null)" != "$head" ]; then
+  printf '%s %s\n' "$(stat -c %Y $BUILT)" "$head" > /s20share/built.txt; chmod 644 /s20share/built.txt
+fi
 export S20_BUS1_MCAN=${S20_BUS1_MCAN:-1}  # this car: panda bus 1 is M-CAN (not radar points); 0 for a stock wiring
 
 # the camera bridge (s20cam, Android side) makes road.ring; s20camerad waits for fresh frames itself

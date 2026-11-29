@@ -605,6 +605,28 @@ final class SettingsView extends FrameLayout {
     catch (Exception e) { return new JSONObject(); }
   }
 
+  /** the last build from launch_s20.sh: built.txt "<epoch> <commit>", building.txt "<start>\n<percent>" while scons runs,
+   *  op_error.txt "<epoch>\n[build] <commit>..." when it failed */
+  static String buildState() {
+    String[] b = readText(new File(SHARE, "building.txt")).trim().split("\n");
+    if (b.length > 1 && !b[0].isEmpty()) return "진행 중 " + b[1].trim() + "%";
+    String[] d = readText(new File(SHARE, "built.txt")).trim().split("\\s+");
+    long builtAt = d.length > 1 ? epoch(d[0]) : 0;
+    String[] e = readText(new File(SHARE, "op_error.txt")).split("\n");
+    if (e.length > 1 && e[1].startsWith("[build]") && epoch(e[0].trim()) > builtAt) {  // a later good build clears it
+      String c = e[1].substring(7).trim();
+      return "실패" + (c.length() >= 7 ? " (" + c.substring(0, 7) + ")" : "") + " — APM tmux log 에서 확인";
+    }
+    if (d.length < 2 || d[1].length() < 7) return "기록 없음 (다음 업데이트 때부터 표시)";
+    String when = builtAt > 0
+        ? " " + new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.KOREA).format(new java.util.Date(builtAt * 1000)) : "";
+    return d[1].substring(0, 7) + " 완료" + when;
+  }
+
+  static long epoch(String s) {
+    try { return Long.parseLong(s.trim()); } catch (Exception ignored) { return 0; }
+  }
+
   static String readText(File f) {
     try { return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8); } catch (Exception e) { return ""; }
   }
@@ -795,8 +817,9 @@ final class SettingsView extends FrameLayout {
       String msg = r;
       int sp = r.indexOf(' ');
       if (sp > 0) { try { ts = Long.parseLong(r.substring(0, sp)); msg = r.substring(sp + 1); } catch (Exception ignored) {} }
-      ud.setText("새 버전이 있으면 받아서(git pull) 앱을 다시 설치하고 openpilot 을 다시 시작합니다. 없으면 그대로 둡니다."
-          + (msg.isEmpty() ? "" : "\n마지막: " + msg));
+      ud.setText("새 버전이 있으면 받아서(git pull) 앱을 다시 설치하고 openpilot 을 다시 시작합니다. 다시 시작할 때 "
+          + "새 코드는 자동으로 빌드됩니다 (몇 분). 없으면 그대로 둡니다."
+          + (msg.isEmpty() ? "" : "\n마지막: " + msg) + "\n빌드: " + buildState());
       // "확인 중..." is only the row text; the toast waits for the result
       if (asked[0] > 0 && ts >= asked[0] && ts != shownResult[0] && !msg.endsWith("...")) { shownResult[0] = ts; toast(msg); }
     });
