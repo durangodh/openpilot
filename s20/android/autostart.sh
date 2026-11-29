@@ -161,6 +161,8 @@ cmdloop() {
           setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         camlist)  # the camera list (s20cam.sh list) for `s20camlist` in SSH: read-only, no camera is opened
           sh $S20/android/s20cam.sh list > $SHARE/camlist.tmp 2>&1; chmod 644 $SHARE/camlist.tmp; mv -f $SHARE/camlist.tmp $SHARE/camlist.txt ;;
+        bootlogo_scan)  # copies of the partitions that may hold the boot pictures, for `s20bootlogo scan` (read only)
+          sh $S20/android/bootlogo.sh scan > $SHARE/bootlogo.tmp 2>&1; chmod 644 $SHARE/bootlogo.tmp; mv -f $SHARE/bootlogo.tmp $SHARE/bootlogo.txt ;;
         bootlogo_list)  # Samsung boot screen pictures (up_param) for `s20bootlogo` in SSH: backup + list, read only
           sh $S20/android/bootlogo.sh list > $SHARE/bootlogo.tmp 2>&1; chmod 644 $SHARE/bootlogo.tmp; mv -f $SHARE/bootlogo.tmp $SHARE/bootlogo.txt ;;
         boottime)  # boot stage times (ro.boottime.*, ns after the kernel started) for `s20boottime` in SSH, read only

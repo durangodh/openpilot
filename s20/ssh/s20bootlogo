@@ -2,6 +2,37 @@
 # Samsung boot screen pictures (up_param partition) from SSH, step 1, read only: asks the Android side
 # (autostart.sh cmdloop, word "bootlogo_list") to back the partition (up_param, or param on Snapdragon) up and unpack a copy, then prints the files and
 # the size of each picture. Copies: /s20share/bootlogo/orig/ ; backup: /data/s20pilot/backup/<partition>.orig.img
+#   s20bootlogo scan     look for pictures in the partitions that may hold them (Snapdragon: no up_param)
+if [ "$1" = scan ]; then
+  rm -f /s20share/bootlogo.txt
+  mkdir -p /s20share/rootcmd && echo bootlogo_scan > /s20share/rootcmd/$(date +%s%N).cmd
+  for i in $(seq 1 600); do [ -f /s20share/bootlogo.txt ] && break; sleep 0.1; done
+  cat /s20share/bootlogo.txt 2>/dev/null || { echo "s20bootlogo: no answer"; exit 1; }
+  echo "---- pictures found (partition: kind x count, first offsets)"
+  python3 - <<'PY'
+import glob, os, re, struct
+SIG = {b"\xff\xd8\xff\xe0": "JPEG", b"\xff\xd8\xff\xdb": "JPEG", b"\xff\xd8\xff\xe1": "JPEG", b"\x89PNG\r\n\x1a\n": "PNG",
+       b"\x1f\x8b\x08": "gzip", b"\x04\x22\x4d\x18": "lz4", b"\x28\xb5\x2f\xfd": "zstd"}
+def bmps(d):
+  out = []
+  for m in re.finditer(b"BM", d):
+    i = m.start()
+    if i + 30 > len(d): break
+    size, _, off, hsz, w, h = struct.unpack_from("<IIIIii", d, i + 2)
+    if hsz in (40, 108, 124) and 16 < w < 4000 and 16 < abs(h) < 4000 and size > 4096: out.append((i, f"BMP {w}x{abs(h)}"))
+  return out
+for f in sorted(glob.glob("/s20share/bootlogo/scan/*.img")):
+  d = open(f, "rb").read(); hits = bmps(d)
+  for sig, name in SIG.items():
+    hits += [(m.start(), name) for m in re.finditer(re.escape(sig), d)]
+  names = re.findall(rb"[A-Za-z0-9_\-]{3,40}\.(?:jpg|jpeg|png|bmp|raw|rle)", d, re.I)
+  kinds = {}
+  for i, n in hits: kinds.setdefault(n, []).append(i)
+  summary = ", ".join(f"{k} x{len(v)} @0x{v[0]:x}" for k, v in kinds.items())
+  print(f"{os.path.basename(f)[:-4]:14s} {summary or '-'}" + (f"   names: {sorted(set(x.decode() for x in names))[:8]}" if names else ""))
+PY
+  exit 0
+fi
 rm -f /s20share/bootlogo.txt
 mkdir -p /s20share/rootcmd && echo bootlogo_list > /s20share/rootcmd/$(date +%s%N).cmd
 for i in $(seq 1 300); do [ -f /s20share/bootlogo.txt ] && break; sleep 0.1; done
