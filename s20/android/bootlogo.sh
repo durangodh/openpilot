@@ -6,6 +6,7 @@
 SHARE=/data/s20pilot/share
 BK=/data/s20pilot/backup
 OUT=$SHARE/bootlogo
+ROOTFS=/data/s20pilot/rootfs
 
 # Exynos phones keep the pictures in "up_param"; Snapdragon ones like this S20 FE 5G (SM-G781N) in "param", which
 # may also hold bootloader settings: only ever read here
@@ -42,6 +43,16 @@ case "$1" in
     else
       echo "---- $name is not a tar archive: s20bootlogo looks for JPEG pictures inside it"
     fi
+    if [ "$name" = param ]; then
+      # Snapdragon: the pictures only, cut out by python in the chroot from the root-only backup streamed on stdin
+      # (s20/tools/jpeg_cut.py writes JPEGs and picture names, never the rest of the partition)
+      echo "---- pictures in param:"
+      chroot $ROOTFS /usr/bin/env -i HOME=/root PATH=/usr/bin:/bin python3 /root/openpilot/s20/tools/jpeg_cut.py \
+        /s20share/bootlogo/orig < $BK/$name.orig.img 2>&1 | tail -n 60
+    fi
+    # a copy of the pictures where the phone's gallery / file manager sees them
+    mkdir -p /sdcard/Download/s20bootlogo && rm -f /sdcard/Download/s20bootlogo/*.jpg
+    cp -f $OUT/orig/*.jpg /sdcard/Download/s20bootlogo/ 2>/dev/null && echo "pictures also in Download/s20bootlogo"
     echo "$name" > $OUT/partition
     chmod -R a+rX $OUT; chmod 600 $BK/$name.orig.img
     ;;
