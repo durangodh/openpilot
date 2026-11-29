@@ -52,13 +52,20 @@ alive() { [ -f "$RUN/$1.pid" ] && kill -0 "$(cat $RUN/$1.pid)" 2>/dev/null; }
 
 mode() { cat $MODE_FILE 2>/dev/null || echo manager; }
 
+# which camera makes the frames (settings -> S20 -> "광각 카메라로 두 영상"): main = the main camera (0) for the road
+# frame only (default); uw = the ultra-wide (2) alone for both the wide frame and the road frame (its middle, scaled up)
+CAM_FILE=/data/s20pilot/camera.mode
+cammode() { [ "$(cat $CAM_FILE 2>/dev/null)" = uw ] && echo uw || echo main; }
+
 # ---- loops (each runs in its own session, started by "start") ----
 
 camloop() {
   while true; do
     rotate $LOG/s20cam.log
-    say "camera bridge start" >> $LOG/s20cam.log
-    sh $S20/android/s20cam.sh auto ctrl=off >> $LOG/s20cam.log 2>&1
+    c=$(cammode); args=""
+    [ $c = uw ] && args="road=2 wide=2"
+    say "camera bridge start (camera $c)" >> $LOG/s20cam.log
+    sh $S20/android/s20cam.sh auto ctrl=off $args >> $LOG/s20cam.log 2>&1
     say "camera bridge exited ($?), restarting in 3 s" >> $LOG/s20cam.log
     sleep 3
   done
@@ -98,6 +105,10 @@ cmdloop() {
         mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
         mode_demo) setsid sh $SELF mode demo >> $LOG/autostart.log 2>&1 & ;;
         update) setsid sh $SELF update >> $LOG/autostart.log 2>&1 & ;;
+        # camera choice; modeld picks its inputs when it starts, so the camera bridge and openpilot restart
+        cam_main|cam_uw)
+          echo "${a#cam_}" > $CAM_FILE; chmod 644 $CAM_FILE
+          setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         camlist)  # the camera list (s20cam.sh list) for `s20camlist` in SSH: read-only, no camera is opened
           sh $S20/android/s20cam.sh list > $SHARE/camlist.tmp 2>&1; chmod 644 $SHARE/camlist.tmp; mv -f $SHARE/camlist.tmp $SHARE/camlist.txt ;;
         wifi_on) cmd wifi set-wifi-enabled enabled ;;
@@ -259,7 +270,7 @@ stop() {
 status() {
   for l in powerloop camloop pilotloop cmdloop netloop sshloop; do alive $l && say "$l running" || say "$l NOT running"; done
   pgrep -f s20cam.Main > /dev/null && say "camera bridge (s20cam) running" || say "camera bridge NOT running"
-  say "mode: $(mode)"
+  say "mode: $(mode), camera: $(cammode)"
   if [ -f /data/s20pilot/share/ui.json ]; then
     age=$(( $(date +%s) - $(stat -c %Y /data/s20pilot/share/ui.json) ))
     say "screen data (ui.json) written ${age}s ago"

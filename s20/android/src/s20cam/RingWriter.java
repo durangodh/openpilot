@@ -32,6 +32,15 @@ final class RingWriter {
   private final boolean flip;
   private final byte[] row, urow, vrow;
   private long frameId = 0;
+  private Split split;  // set: the frame is cut and scaled from the image (road frame from the ultra-wide)
+  private byte[] src, src2;
+
+  /** the road frame cut from a larger output of the camera (Split); rotation is in the lookup tables */
+  static RingWriter split(String path, Split sp) throws Exception {
+    RingWriter w = new RingWriter(path, sp.outW, sp.outH, sp.outW, sp.outH, 0, 0, sp.focal, false);
+    w.split = sp;
+    return w;
+  }
 
   RingWriter(String path, int width, int height, int capW, int capH, int offX, int offY, float focal, boolean flip)
       throws Exception {
@@ -74,6 +83,7 @@ final class RingWriter {
 
   /** Writes the frame; returns its mean luma (0..255, sampled every 16 px) for the exposure loop. */
   int write(Image img) {
+    if (split != null) return writeSplit(img);
     long id = frameId++;
     int slot = (int) (id % SLOTS);
     int meta = 64 + 32 * slot;
@@ -106,12 +116,72 @@ final class RingWriter {
       int dy = flip ? ch - 1 - y : y;
       put(uvBase + (offY / 2 + dy) * width + offX, row, capW);
     }
+    done(meta, id, img);
+    return lumaN > 0 ? (int) (lumaSum / lumaN) : 0;
+  }
+
+  private void done(int meta, long id, Image img) {
     buf.putLong(meta + 8, id);
     buf.putLong(meta + 16, img.getTimestamp());
     buf.putLong(meta + 24, SystemClock.elapsedRealtimeNanos());
     buf.putLong(meta, id + 1);
     buf.putLong(24, id + 1);
-    return lumaN > 0 ? (int) (lumaSum / lumaN) : 0;
+  }
+
+  /** nearest-neighbour cut + scale (Split); an output row is computed once per source row and repeated */
+  private int writeSplit(Image img) {
+    Split m = split;
+    long id = frameId++;
+    int slot = (int) (id % SLOTS);
+    int meta = 64 + 32 * slot;
+    buf.putLong(meta, 0);  // writing
+    int base = HEADER + slot * frameSize;
+    Image.Plane[] p = img.getPlanes();
+    ByteBuffer ys = p[0].getBuffer();
+    int yrs = p[0].getRowStride(), yps = p[0].getPixelStride();
+    int n = (m.x1 - m.x0) * yps + 1;
+    if (src == null || src.length < n) src = new byte[n];
+    int prev = -2;
+    for (int y = 0; y < height; y++) {
+      int sy = m.ymap[y];
+      if (sy != prev) {
+        prev = sy;
+        if (sy < 0) Arrays.fill(row, 0, width, (byte) 16);
+        else {
+          int off = sy * yrs + m.x0 * yps;
+          ys.position(off); ys.get(src, 0, Math.min(n, ys.capacity() - off));
+          for (int x = 0; x < width; x++) { int ix = m.xmap[x]; row[x] = ix < 0 ? 16 : src[(ix - m.x0) * yps]; }
+        }
+      }
+      put(base + y * width, row, width);
+    }
+    ByteBuffer u = p[1].getBuffer(), v = p[2].getBuffer();
+    int urs = p[1].getRowStride(), ups = p[1].getPixelStride(), vrs = p[2].getRowStride(), vps = p[2].getPixelStride();
+    int un = (m.cx1 - m.cx0) * ups + 1, vn = (m.cx1 - m.cx0) * vps + 1;
+    if (src.length < un) src = new byte[un];
+    if (src2 == null || src2.length < vn) src2 = new byte[vn];
+    int uvBase = base + width * height, cw = width / 2;
+    prev = -2;
+    for (int y = 0; y < height / 2; y++) {
+      int sy = m.cymap[y];
+      if (sy != prev) {
+        prev = sy;
+        if (sy < 0) Arrays.fill(row, 0, width, (byte) 128);
+        else {
+          int uo = sy * urs + m.cx0 * ups, vo = sy * vrs + m.cx0 * vps;
+          u.position(uo); u.get(src, 0, Math.min(un, u.capacity() - uo));
+          v.position(vo); v.get(src2, 0, Math.min(vn, v.capacity() - vo));
+          for (int x = 0; x < cw; x++) {
+            int ix = m.cxmap[x];
+            row[2 * x] = ix < 0 ? (byte) 128 : src[(ix - m.cx0) * ups];
+            row[2 * x + 1] = ix < 0 ? (byte) 128 : src2[(ix - m.cx0) * vps];
+          }
+        }
+      }
+      put(uvBase + y * width, row, width);
+    }
+    done(meta, id, img);
+    return 0;
   }
 
   // reverse a row in units of `unit` bytes (1 for Y, 2 for UV pairs)

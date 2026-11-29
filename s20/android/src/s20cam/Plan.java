@@ -25,9 +25,8 @@ final class Plan {
 
   static Plan make(String id, CameraCharacteristics c, int outW, int outH, float wantFocal) {
     Rect act = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
-    float[] k = c.get(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION);  // fx, fy, cx, cy, s in active-array pixels
-    float fx = k != null && k[0] > 0 ? k[0] : focalFromLens(c, act);
-    float cx = k != null && k[2] > 0 ? k[2] : act.width() / 2f, cy = k != null && k[3] > 0 ? k[3] : act.height() / 2f;
+    float[] in = intrinsics(c);
+    float fx = in[0], cx = in[1], cy = in[2];
     StreamConfigurationMap map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
     Size[] sizes = map.getOutputSizes(ImageFormat.YUV_420_888);
 
@@ -56,6 +55,15 @@ final class Plan {
     int offX = Math.max(0, Math.min(outW - best.getWidth(), Math.round(outW / 2f - ocx)));
     int offY = Math.max(0, Math.min(outH - best.getHeight(), Math.round(outH / 2f - ocy)));
     return new Plan(id, best.getWidth(), best.getHeight(), crop, outW, outH, offX, offY, focal);
+  }
+
+  /** fx, cx, cy in active-array pixels (the calibration when the camera has one, else from the lens and sensor size) */
+  static float[] intrinsics(CameraCharacteristics c) {
+    Rect act = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
+    float[] k = c.get(CameraCharacteristics.LENS_INTRINSIC_CALIBRATION);  // fx, fy, cx, cy, s in active-array pixels
+    float fx = k != null && k[0] > 0 ? k[0] : focalFromLens(c, act);
+    float cx = k != null && k[2] > 0 ? k[2] : act.width() / 2f, cy = k != null && k[3] > 0 ? k[3] : act.height() / 2f;
+    return new float[] {fx, cx, cy};
   }
 
   private static float focalFromLens(CameraCharacteristics c, Rect act) {

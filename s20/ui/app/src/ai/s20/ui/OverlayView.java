@@ -183,7 +183,7 @@ final class OverlayView extends View {
         panda.isEmpty() ? (demo ? WARN : BAD) : GOOD); y += ch + 20;
     boolean camOk = camRingFresh();
     // like comma devices the camera runs only while driving: off is normal here
-    card(c, pad, y, sw - pad, y + ch, "카메라", camOk ? "켜짐" : "주행 시 켜짐", camOk ? GOOD : GREY);
+    card(c, pad, y, sw - pad, y + ch, "카메라", (camOk ? "켜짐" : "주행 시 켜짐") + (wideCam() ? " · 광각" : ""), camOk ? GOOD : GREY);
 
     // main panel
     float x0 = sw + 50, x1 = W - 50;
@@ -379,5 +379,20 @@ final class OverlayView extends View {
     text.setShadowLayer(6, 0, 0, Color.BLACK);
     c.drawText(s, x, y, text);
     text.clearShadowLayer();
+  }
+
+  // settings -> S20 -> "광각 카메라로 두 영상": both frames from the ultra-wide (checked every 2 s)
+  private boolean wideOn;
+  private long wideChecked;
+
+  private boolean wideCam() {
+    long now = android.os.SystemClock.elapsedRealtime();
+    if (now - wideChecked > 2000) {
+      wideChecked = now;
+      try {
+        wideOn = new String(java.nio.file.Files.readAllBytes(new java.io.File("/data/s20pilot/camera.mode").toPath())).trim().equals("uw");
+      } catch (Exception e) { wideOn = false; }
+    }
+    return wideOn;
   }
 }

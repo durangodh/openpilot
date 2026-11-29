@@ -21,6 +21,7 @@ import java.util.Set;
  *   list                                       print every camera: facing, focal length, sensor, intrinsics, YUV sizes
  *   auto [road=0] [wide=none|2] [dir=...] [fps=20] [flip=1] [dry]
  *                                              stream the road and wide cameras into ring files as comma-like frames
+ *   auto road=2 wide=2 [srcf=900]              both frames from the ultra-wide alone (road = its middle, scaled up)
  */
 public final class Main {
   private Main() {}
@@ -49,11 +50,23 @@ public final class Main {
       String dir = o.getOrDefault("dir", "/data/s20pilot/share");
       boolean flip = o.getOrDefault("flip", "0").equals("1");
       List<Streamer.Spec> specs = new ArrayList<>();
-      // the S20 FE cannot open the ultra-wide (2) while the main camera (0) is open: wide is off unless asked for
+      // the S20 FE cannot open the ultra-wide (2) while the main camera (0) is open: wide is off unless asked for.
+      // road=2 wide=2: both frames from the ultra-wide alone (wide straight from the camera, road cut from the middle)
       String road = o.getOrDefault("road", "0"), wide = o.getOrDefault("wide", "none");
-      specs.add(new Streamer.Spec(Plan.make(road, Cam.chars(cm, road), ow, oh, Float.parseFloat(o.getOrDefault("roadf", "2648"))), dir + "/road.ring", flip, true));
-      if (!wide.equals("none"))
-        specs.add(new Streamer.Spec(Plan.make(wide, Cam.chars(cm, wide), ow, oh, Float.parseFloat(o.getOrDefault("widef", "567"))), dir + "/wide.ring", flip, false));
+      float roadf = Float.parseFloat(o.getOrDefault("roadf", "2648")), widef = Float.parseFloat(o.getOrDefault("widef", "567"));
+      int fps = Integer.parseInt(o.getOrDefault("fps", "20"));
+      if (wide.equals(road)) {
+        CameraCharacteristics ch = Cam.chars(cm, wide);
+        Plan wp = Plan.make(wide, ch, ow, oh, widef);
+        // srcf: least focal length (px) the road frame's middle is cut at; the model sees the road frame at ~910 px
+        Split sp = Split.make(wp, ch, ow, oh, roadf, Float.parseFloat(o.getOrDefault("srcf", "900")), Math.max(fps, 30), flip);
+        specs.add(new Streamer.Spec(wp, dir + "/wide.ring", flip, true, sp, dir + "/road.ring"));
+        Log.i("plan " + sp);
+      } else {
+        specs.add(new Streamer.Spec(Plan.make(road, Cam.chars(cm, road), ow, oh, roadf), dir + "/road.ring", flip, true));
+        if (!wide.equals("none"))
+          specs.add(new Streamer.Spec(Plan.make(wide, Cam.chars(cm, wide), ow, oh, widef), dir + "/wide.ring", flip, false));
+      }
       for (Streamer.Spec sp : specs) Log.i("plan " + sp.plan);
       if (o.containsKey("dry")) System.exit(0);
       if (!o.getOrDefault("imu", "1").equals("0")) { imu = new Sensors(dir + "/imu.ring"); imu.start(10_000); }  // 100 Hz
@@ -62,7 +75,7 @@ public final class Main {
         String[] r = o.get("aerange").split("-");
         aeRange = new android.util.Range<>(Integer.parseInt(r[0]), Integer.parseInt(r[1]));
       }
-      new Streamer(cm, specs, Integer.parseInt(o.getOrDefault("fps", "20")), o.getOrDefault("ctrl", "auto").equals("off"),
+      new Streamer(cm, specs, fps, o.getOrDefault("ctrl", "auto").equals("off"),
                    o.getOrDefault("tmpl", "record").equals("manual"), aeRange).start();
       Looper.loop();
     } else {

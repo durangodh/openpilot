@@ -14,15 +14,17 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Range;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.Executor;
 
 final class Streamer {
   static final class Spec {
     final Plan plan; final String file; final boolean flip, required;
-    Spec(Plan plan, String file, boolean flip, boolean required) {
+    final Split split; final String splitFile;  // optional: the road frame from a second output of this camera
+    Spec(Plan plan, String file, boolean flip, boolean required) { this(plan, file, flip, required, null, null); }
+    Spec(Plan plan, String file, boolean flip, boolean required, Split split, String splitFile) {
       this.plan = plan; this.file = file; this.flip = flip; this.required = required;
+      this.split = split; this.splitFile = splitFile;
     }
   }
 
@@ -57,9 +59,10 @@ final class Streamer {
   /** One camera: ImageReader -> ring, capture session, and (when needed) our own exposure loop at a fixed frame time. */
   private final class Cam {
     final Spec s; final Plan pl; final CameraCharacteristics ch; final RingWriter ring; final ImageReader reader;
+    RingWriter ring2; ImageReader reader2;  // Spec.split: the road frame, written on its own thread
     CameraCaptureSession session; CaptureRequest.Builder rb;
     Exposure ae;  // null: the camera's AE runs at an exact [fps, fps] range
-    long t0 = System.nanoTime(), n0 = 0;
+    long t0 = System.nanoTime(), n0 = 0, m0 = 0;
     volatile long lastFrameDuration, lastExposure;  // as reported by the HAL
 
     Cam(Spec s) throws Exception {
@@ -76,10 +79,22 @@ final class Streamer {
         if (now - t0 > 5_000_000_000L) {
           Log.i("camera " + pl.id + ": " + String.format("%.1f fps, luma %d", (ring.frames() - n0) * 1e9 / (now - t0), luma)
               + (ae != null ? ", " + ae : "")
-              + String.format(", HAL frame %.1f ms exp %.2f ms", lastFrameDuration / 1e6, lastExposure / 1e6));
-          t0 = now; n0 = ring.frames();
+              + String.format(", HAL frame %.1f ms exp %.2f ms", lastFrameDuration / 1e6, lastExposure / 1e6)
+              + (ring2 != null ? String.format(", road frame %.1f fps", (ring2.frames() - m0) * 1e9 / (now - t0)) : ""));
+          t0 = now; n0 = ring.frames(); m0 = ring2 != null ? ring2.frames() : 0;
         }
       }, handler);
+      if (s.split != null) {
+        ring2 = RingWriter.split(s.splitFile, s.split);
+        reader2 = ImageReader.newInstance(s.split.srcW, s.split.srcH, ImageFormat.YUV_420_888, 4);
+        HandlerThread t2 = new HandlerThread("s20cam-road");
+        t2.start();
+        reader2.setOnImageAvailableListener(r -> {
+          Image img = r.acquireLatestImage();
+          if (img == null) return;
+          try { ring2.write(img); } finally { img.close(); }
+        }, new Handler(t2.getLooper()));
+      }
     }
 
     private CameraCharacteristics chars() throws Exception { return s20cam.Cam.chars(cm, s.plan.id); }
@@ -106,15 +121,18 @@ final class Streamer {
         try {
           c.rb = dev.createCaptureRequest(manualTemplate ? CameraDevice.TEMPLATE_MANUAL : CameraDevice.TEMPLATE_RECORD);
           c.rb.addTarget(c.reader.getSurface());
+          List<OutputConfiguration> outs = new java.util.ArrayList<>();
+          outs.add(new OutputConfiguration(c.reader.getSurface()));
+          if (c.reader2 != null) { c.rb.addTarget(c.reader2.getSurface()); outs.add(new OutputConfiguration(c.reader2.getSurface())); }
           setup(c);
           c.rb.set(CaptureRequest.SCALER_CROP_REGION, c.pl.crop);
-          SessionConfiguration sc = new SessionConfiguration(SessionConfiguration.SESSION_REGULAR,
-              Collections.singletonList(new OutputConfiguration(c.reader.getSurface())), executor,
+          SessionConfiguration sc = new SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outs, executor,
               new CameraCaptureSession.StateCallback() {
                 @Override public void onConfigured(CameraCaptureSession session) {
                   c.session = session;
                   c.repeat();
                   Log.i("streaming " + c.pl + (s.flip ? ", rotated 180" : "") + " -> " + s.file);
+                  if (s.split != null) Log.i("streaming " + s.split + " -> " + s.splitFile);
                 }
                 @Override public void onConfigureFailed(CameraCaptureSession session) { problem(s, "configure", null); }
               });
