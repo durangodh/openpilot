@@ -18,6 +18,7 @@ field shows as unknown instead of stopping the link. On only with S20Hud (settin
 import base64, json, math, os, socket, struct, threading, time, uuid
 
 from s20.navi import params_extra
+from s20.ui.tune_view import applied_tune
 
 PORT, MAP_PORT = 7210, 7211
 SHM = os.getenv("S20_NAVI_DIR", "/dev/shm")
@@ -319,7 +320,8 @@ def add_remote_blinker(pkt):
 def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
   cs, ss, m, rs = sm["carState"], sm["selfdriveState"], sm["modelV2"], sm["radarState"]
   ds, lp, cc = sm["deviceState"], sm["longitudinalPlan"], sm["carControl"]
-  lt, vp, ctl = sm["lateralTorqueParameters"], sm["vehicleParameters"], sm["controlsState"]
+  ctl = sm["controlsState"]
+  tune = applied_tune(sm)
   model_ok = bool(sm.seen["modelV2"] and sm.alive["modelV2"])
   car_ok = bool(sm.seen["carState"] and sm.alive["carState"])
   v_ego = fin(f(cs, "vEgoCluster")) or fin(f(cs, "vEgo"))
@@ -341,10 +343,11 @@ def build_packet(sm, guide_state, ctrl, tpms, trip, nav_app):
     "speed": int(round(v_ego * 3.6)), "set": int(round(set_kph)) if 0 < set_kph < 255 else 0,
     "enabled": enabled, "gear": gear(cs), "gearStep": 0, "gap": max(1, min(4, personality + 1)), "drivingMode": 3,
     "e2eReason": 0,
-    "latAccelFactor": round(fin(f(lt, "latAccelFactorFiltered"), -1), 3) if sm.seen["lateralTorqueParameters"] else -1,
-    "latFriction": round(fin(f(lt, "frictionCoefficientFiltered"), -1), 3) if sm.seen["lateralTorqueParameters"] else -1,
+    # g_blinker: the applied torque tune (learned once controlsd takes it, else the car's), applied steer ratio
+    "latAccelFactor": round(fin(tune["laf"], -1), 3),
+    "latFriction": round(fin(tune["friction"], -1), 3),
     "steerOut": round(fin(f(ctl, "lateralControlState", "torqueState", "output"), -1), 3),
-    "steerRatio": round(fin(f(vp, "steerRatio"), -1), 2) if sm.seen["vehicleParameters"] else -1,
+    "steerRatio": round(fin(tune["sr_live"], -1), 2),
     "leftBsd": bool(f(cs, "leftBlindspot", default=False)), "rightBsd": bool(f(cs, "rightBlindspot", default=False)),
     "steer": round(fin(f(cs, "steeringAngleDeg")), 1),
     "accel": round(fin(f(cc, "actuators", "accel")), 2) if sm.seen["carControl"] else None,
@@ -548,7 +551,7 @@ def main(target=None, sm=None, map_port=MAP_PORT, max_loops=None):
     from openpilot.cereal import messaging
     sm = messaging.SubMaster(["carState", "carControl", "controlsState", "selfdriveState", "deviceState", "modelV2",
                               "radarState", "longitudinalPlan", "extrinsicsCalibration", "lateralTorqueParameters",
-                              "vehicleParameters"], ignore_alive=True)
+                              "vehicleParameters", "carParams"], ignore_alive=True)
   sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
   sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
   sock.setblocking(False)

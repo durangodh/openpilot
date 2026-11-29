@@ -10,6 +10,7 @@ import numpy as np
 from openpilot.cereal import messaging, log
 from openpilot.common.params import Params
 from s20.ui.settings_bridge import SettingsBridge
+from s20.ui.tune_view import applied_tune
 from s20.thermal import read_max
 from openpilot.common.transformations.camera import DEVICE_CAMERAS
 from openpilot.common.transformations.orientation import rot_from_euler
@@ -296,7 +297,8 @@ def run():
                         "car": cp.carFingerprint if sm.seen["carParams"] else "",
                         "car_last": "" if sm.seen["carParams"] else last_car(params),
                         **calib_info(params, calib if sm.seen["extrinsicsCalibration"] else None)}}
-    lp, lt, lpar = sm["longitudinalPlan"], sm["lateralTorqueParameters"], sm["vehicleParameters"]
+    lp, lpar = sm["longitudinalPlan"], sm["vehicleParameters"]
+    tune = applied_tune(sm)
     flags = int(cp.flags) if sm.seen["carParams"] else 0
     out["hud"] = {
       # g_blinker EON screen (selfdrive/ui/qt/onroad.cc): path colour, plan source, gear, blind spots, device row, top line
@@ -306,8 +308,9 @@ def run():
       "brake": bool(cs.brakePressed), "gas": bool(cs.gasPressed),
       "cpu_use": round(float(np.mean(ds.cpuUsagePercent))) if len(ds.cpuUsagePercent) else 0,
       "alert_size": str(ss.alertSize), "personality": ss.personality.raw,
-      "lt": [round(lt.latAccelFactorFiltered, 2), round(lt.frictionCoefficientFiltered, 3)] if sm.seen["lateralTorqueParameters"] else None,
-      "sr": [round(cp.steerRatio, 2), round(lpar.steerRatio, 2) if sm.seen["vehicleParameters"] else 0.0] if sm.seen["carParams"] else None,
+      # what controlsd applies (s20/ui/tune_view.py), like g_blinker's top right
+      "lt": [round(tune["laf"], 2), round(tune["friction"], 3)] if tune["laf"] > 0 else None,
+      "sr": [round(tune["sr_base"], 2), round(max(tune["sr_live"], 0.0), 2)] if tune["sr_base"] > 0 else None,
       "scc_bus": (2 if flags & 8 else 0) if sm.seen["carParams"] and cp.brand == "hyundai" else -1,  # HyundaiFlags.CAMERA_SCC
       "long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
       "lead1": None, "lead2": None, "vision_d": 0.0, "path_l": [], "path_r": [], "tpms": tpms,
