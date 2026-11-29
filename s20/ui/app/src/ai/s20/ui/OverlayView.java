@@ -8,10 +8,12 @@ import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.text.TextUtils;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
@@ -24,7 +26,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -298,77 +302,337 @@ final class OverlayView extends View {
     return used;
   }
 
-  private void onroad(Canvas c, int W, int H, JSONObject u, boolean onroad) {
-    boolean active = u.optBoolean("active"), enabled = u.optBoolean("enabled");
-    String alertStatus = u.optString("alert_status");
+  // ======== driving screen: the g_blinker EON layout (selfdrive/ui/qt/onroad.cc), EON pixels scaled to this screen ========
+  // EON coordinates (2160x1080 screen incl. the 20 px border) -> here: left panels keep their distance from the left
+  // edge, the navi panel from the right edge, everything scaled by H/1080.
+  private float S = 1f;
+  private int SW, SH;
+  private float ex(float x) { return x * S; }                 // left-anchored EON x
+  private float er(float x) { return SW - (2160 - x) * S; }   // right-anchored EON x
+  private float ey(float y) { return y * S; }
+  private float l1cx = -1, l1ly, l1w;                         // lead frame EMA (g_blinker alpha 0.85)
+  private final Map<String, Bitmap> hudBmp = new HashMap<>();
+  private static final int B_DIS = Color.rgb(128, 128, 128), B_ENG = Color.rgb(135, 206, 235), B_WARN = Color.rgb(218, 111, 37),
+      B_ALERT = Color.rgb(201, 34, 49), OCHRE = Color.rgb(218, 111, 37);
 
-    // status border like openpilot: green engaged, grey disengaged, orange/red alerts
-    int border = alertStatus.equals("critical") ? BAD : alertStatus.equals("userPrompt") ? ORANGE
-        : enabled ? GOOD : Color.rgb(23, 51, 73);
-    box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(24); box.setColor(border);
-    c.drawRect(12, 12, W - 12, H - 12, box);
+  private Bitmap hud(String name) {
+    if (!hudBmp.containsKey(name)) {
+      Bitmap b = null;
+      try { b = BitmapFactory.decodeStream(getContext().getAssets().open(name)); } catch (Exception ignored) {}
+      hudBmp.put(name, b);
+    }
+    return hudBmp.get(name);
+  }
+
+  private boolean blinkOn() { return (System.currentTimeMillis() / 100) % 16 <= 8; }
+
+  /** g_blinker ctText: centred at x, text box bottom at y (box height 1.55 x size); EON units */
+  private void ct(Canvas c, String s, float x, float y, float size, int color, boolean shadow) {
+    text.setTextSize(size * S); text.setTextAlign(Paint.Align.CENTER);
+    float base = ey(y) - size * S * 0.33f;
+    if (shadow) { text.setColor(Color.argb(200, 0, 0, 0)); c.drawText(s, x + 3 * S, base + 4 * S, text); }
+    text.setColor(color);
+    c.drawText(s, x, base, text);
+  }
+
+  private void rrect(Canvas c, float x, float y, float w, float h, float r, int fillColor, int strokeColor, float stroke) {
+    RectF rf = new RectF(x, y, x + w, y + h);
+    box.setStyle(Paint.Style.FILL); box.setColor(fillColor); c.drawRoundRect(rf, r, r, box);
+    if (stroke > 0) { box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(stroke); box.setColor(strokeColor); c.drawRoundRect(rf, r, r, box); }
     box.setStyle(Paint.Style.FILL);
+  }
+
+  /** text centred in a box (g_blinker ctTextIn) */
+  private void inBox(Canvas c, String s, float x, float y, float w, float h, float size, int color) {
+    text.setTextSize(size * S); text.setTextAlign(Paint.Align.CENTER); text.setColor(color);
+    Paint.FontMetrics fm = text.getFontMetrics();
+    c.drawText(s, x + w / 2, y + h / 2 - (fm.ascent + fm.descent) / 2, text);
+  }
+
+  private void onroad(Canvas c, int W, int H, JSONObject u, boolean onroad) {
+    SW = W; SH = H; S = H / 1080f;
+    JSONObject hud = u.optJSONObject("hud") != null ? u.optJSONObject("hud") : new JSONObject();
+    JSONObject sv = u.optJSONObject("settings") != null ? u.optJSONObject("settings").optJSONObject("values") : null;
+    boolean metric = sv == null || sv.optBoolean("IsMetric", true), debug = sv != null && sv.optBoolean("ShowDebugInfo");
+    boolean enabled = u.optBoolean("enabled");
+    String alertStatus = u.optString("alert_status"), state = u.optString("state");
+    double kph = metric ? 3.6 : 2.23694;
+
+    // 0. border (g_blinker bg_colors): disengaged grey, engaged / override sky blue, warning orange, alert red
+    int border = alertStatus.equals("critical") ? B_ALERT : alertStatus.equals("userPrompt") ? B_WARN : enabled ? B_ENG : B_DIS;
+    box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(40 * S); box.setColor(border);
+    c.drawRect(0, 0, W, H, box);
+    JSONArray bsm = hud.optJSONArray("bsm");
+    box.setStrokeWidth(0); box.setStyle(Paint.Style.FILL); box.setColor(Color.rgb(255, 215, 0));
+    if (bsm != null && bsm.optBoolean(0)) c.drawRect(0, 0, ey(20), H, box);
+    if (bsm != null && bsm.optBoolean(1)) c.drawRect(W - ey(20), 0, W, H, box);
     if (!onroad) centered(c, "카메라 미리보기 (탭: 돌아가기)", W / 2f, H - 120, 40, Color.WHITE);
 
-    // road edges, lane lines, path
-    JSONArray edges = u.optJSONArray("edges");
-    for (int i = 0; edges != null && i < edges.length(); i++) {
-      JSONObject e = edges.optJSONObject(i);
-      float a = (float) Math.max(0, Math.min(1, 1.0 - e.optDouble("std")));
-      fill.setShader(null); fill.setStyle(Paint.Style.FILL); fill.setColor(Color.argb((int) (255 * a), 255, 0, 0));
-      if (polygon(e.optJSONArray("poly"))) c.drawPath(path, fill);
-    }
+    // 2. header gradient
+    fill.setShader(new LinearGradient(0, ey(272), 0, ey(440), Color.argb(115, 0, 0, 0), Color.argb(0, 0, 0, 0), Shader.TileMode.CLAMP));
+    fill.setStyle(Paint.Style.FILL);
+    c.drawRect(ey(20), ey(20), W - ey(20), ey(440), fill);
+    fill.setShader(null);
+
+    // 3-4. lane lines (alpha prob, max 0.7) and road edges (alpha 1 - std)
     JSONArray lanes = u.optJSONArray("lanes");
     for (int i = 0; lanes != null && i < lanes.length(); i++) {
       JSONObject l = lanes.optJSONObject(i);
-      fill.setShader(null); fill.setColor(Color.argb((int) (255 * Math.min(1, l.optDouble("p"))), 255, 255, 255));
+      fill.setColor(Color.argb((int) (255 * Math.max(0, Math.min(0.7, l.optDouble("p")))), 255, 255, 255));
       if (polygon(l.optJSONArray("poly"))) c.drawPath(path, fill);
     }
-    if (polygon(u.optJSONArray("path"))) {
-      RectF b = new RectF(); path.computeBounds(b, true);
-      int c0 = active ? Color.argb(110, 23, 211, 102) : Color.argb(110, 255, 255, 255);
-      fill.setShader(new LinearGradient(0, b.bottom, 0, b.top, c0, Color.argb(0, Color.red(c0), Color.green(c0), Color.blue(c0)), Shader.TileMode.CLAMP));
-      c.drawPath(path, fill);
-      fill.setShader(null);
+    JSONArray edges = u.optJSONArray("edges");
+    for (int i = 0; edges != null && i < edges.length(); i++) {
+      JSONObject e = edges.optJSONObject(i);
+      fill.setColor(Color.argb((int) (255 * Math.max(0, Math.min(1, 1.0 - e.optDouble("std")))), 255, 0, 0));
+      if (polygon(e.optJSONArray("poly"))) c.drawPath(path, fill);
     }
-    JSONObject lead = u.optJSONObject("lead");
-    if (lead != null) {
-      float x = geo.x(lead.optInt("x")), y = geo.y(lead.optInt("y")), s = 40;
-      path.reset(); path.moveTo(x, y - s); path.lineTo(x + s * 1.2f, y + s * 0.6f); path.lineTo(x - s * 1.2f, y + s * 0.6f); path.close();
-      fill.setColor(Color.rgb(201, 34, 49)); c.drawPath(path, fill);
-      centered(c, String.format("%.0fm", lead.optDouble("d")), x, y + s * 2f, 34, Color.WHITE);
-    }
+    // 5. path: two bands with a centre gap, coloured by state (ShowPathStatusColor): not engaged black, cruising green,
+    //    lead + steady yellow, accelerating orange, braking red
+    JSONObject lead1 = hud.optJSONObject("lead1");
+    double acc = hud.optDouble("accel", 0);
+    int pc = !enabled ? Color.argb(120, 0, 0, 0) : lead1 == null ? Color.argb(120, 0, 153, 0)
+        : Math.abs(acc) < 0.5 ? Color.argb(120, 255, 255, 0) : acc >= 0.5 ? Color.argb(120, 255, 153, 0) : Color.argb(120, 255, 0, 0);
+    fill.setColor(pc);
+    boolean bands = false;
+    for (String k : new String[]{"path_l", "path_r"}) if (polygon(hud.optJSONArray(k))) { c.drawPath(path, fill); bands = true; }
+    if (!bands && polygon(u.optJSONArray("path"))) c.drawPath(path, fill);
 
-    // speeds: current (km/h) big in the middle, set speed box at top left
-    JSONObject sv = u.optJSONObject("settings") != null ? u.optJSONObject("settings").optJSONObject("values") : null;
-    boolean metric = sv == null || sv.optBoolean("IsMetric", true);
-    boolean debug = sv != null && sv.optBoolean("ShowDebugInfo");
-    centered(c, String.format(Locale.US, "%.0f", u.optDouble("v_ego") * (metric ? 3.6 : 2.23694)), W / 2f, 170, 150, Color.WHITE);
-    centered(c, metric ? "km/h" : "mph", W / 2f, 225, 44, Color.argb(200, 255, 255, 255));
+    // 6-7. lead frames and distance tags (radar orange, vision blue)
+    JSONObject lead2 = hud.optJSONObject("lead2");
+    if (lead2 != null) {
+      float xl = geo.x(lead2.optInt("xl")), xr = geo.x(lead2.optInt("xr")), ly = geo.y(lead2.optInt("y"));
+      float w = Math.max(ey(80), Math.min(ey(256), xr - xl));
+      rrect(c, xl - ey(10), ly - 0.8f * w, w + ey(20), 0.8f * w, ey(15), Color.argb(10, 0, 0, 0), Color.rgb(218, 111, 37), ey(2));
+    }
+    if (lead1 != null) {
+      float xl = geo.x(lead1.optInt("xl")), xr = geo.x(lead1.optInt("xr"));
+      float w = Math.max(ey(180), Math.min(ey(320), xr - xl));
+      float cx = Math.max(ey(200), Math.min(W - ey(200), (xl + xr) / 2)), ly = Math.max(ey(150), Math.min(H - ey(120), geo.y(lead1.optInt("y"))));
+      if (l1cx < 0) { l1cx = cx; l1ly = ly; l1w = w; }
+      l1cx = 0.85f * l1cx + 0.15f * cx; l1ly = 0.85f * l1ly + 0.15f * ly; l1w = 0.85f * l1w + 0.15f * w;
+      boolean radar = lead1.optBoolean("radar");
+      rrect(c, l1cx - l1w / 2 - ey(10), l1ly - 0.8f * l1w, l1w + ey(20), 0.8f * l1w, ey(15), Color.argb(10, 0, 0, 0),
+          radar ? Color.rgb(255, 175, 3) : Color.rgb(0, 0, 255), ey(3));
+      double conv = metric ? 1.0 : 3.28084;
+      if (radar) {
+        rrect(c, l1cx - ey(125), l1ly + ey(25), ey(90), ey(42), ey(15), Color.rgb(255, 175, 3), 0, 0);
+        inBox(c, String.format(Locale.US, "%.1f", lead1.optDouble("d") * conv), l1cx - ey(125), l1ly + ey(25), ey(90), ey(42), 40, Color.WHITE);
+      }
+      double vd = hud.optDouble("vision_d", 0);
+      if (vd > 0) {
+        rrect(c, l1cx + ey(35), l1ly + ey(25), ey(90), ey(42), ey(15), Color.rgb(0, 0, 255), 0, 0);
+        inBox(c, String.format(Locale.US, "%.1f", vd * conv), l1cx + ey(35), l1ly + ey(25), ey(90), ey(42), 40, Color.WHITE);
+      }
+    } else l1cx = -1;
+
+    JSONObject navi = u.optJSONObject("navi");
+    // 8. navi panel (bottom right)
+    naviPanel(c, navi != null ? navi.optJSONObject("route") : null);
+    // 9. carrot HUD panel (bottom left)
+    carrotHud(c, u, hud, navi, metric, kph, enabled);
+    // 10. camera / section limit sign or bump icon (top left)
+    limitSign(c, navi, metric);
+    // 11. top info line: IP, SCC bus, LT / SR
+    topLine(c, hud);
+    // 15. clock and date
+    ct(c, new SimpleDateFormat("HH:mm", Locale.KOREAN).format(new java.util.Date()), ex(190), 205, 100, Color.WHITE, true);
+    ct(c, new SimpleDateFormat("MM-dd(E)", Locale.KOREAN).format(new java.util.Date()), ex(190), 275, 60, Color.WHITE, true);
+    // 18. alerts: text only (no box), small / mid / full like g_blinker
+    alerts(c, u, hud.optString("alert_size"));
+    // 13. bottom debug line (UI debug mode)
+    if (debug) {
+      String st = String.format(Locale.US, "%s  calib:%s  model:%s  cam %.0f fps  plan:%s  a %.2f", state, u.optString("calib"),
+          u.optBoolean("model_ok") ? "ok" : "–", cam.fps, hud.optString("plan_src"), acc);
+      fill.setColor(Color.rgb(43, 140, 245)); c.drawCircle(ex(250), ey(1018), ey(9), fill);
+      text.setTextSize(30 * S); text.setColor(Color.argb(200, 255, 255, 255)); text.setTextAlign(Paint.Align.LEFT);
+      c.drawText(st, ex(270), ey(1030), text);
+    }
+  }
+
+  private void carrotHud(Canvas c, JSONObject u, JSONObject hud, JSONObject navi, boolean metric, double kph, boolean enabled) {
+    rrect(c, ex(40), ey(560), ex(475), ey(495), ey(30), Color.argb(90, 0, 0, 0), Color.WHITE, ey(2));
+    // device row: CPU temp, GPU temp (the S20 has no TPMS), CPU load
+    boolean blink = blinkOn();
+    double ct = u.optDouble("cpu_temp"), gt = u.optDouble("gpu_temp");
+    int load = hud.optInt("cpu_use");
+    String[][] cells = {{"CPU", String.format(Locale.US, "%.0f°C", ct)}, {"GPU", String.format(Locale.US, "%.0f°C", gt)}, {"LOAD", load + "%"}};
+    boolean[] hot = {ct > 80, gt > 80, load > 90};
+    for (int i = 0; i < 3; i++) {
+      float x = ex(60 + 150 * i);
+      rrect(c, x, ey(592), ex(130), ey(90), ey(15), hot[i] && blink ? Color.argb(190, 201, 34, 49) : Color.argb(190, 0, 153, 0), 0, 0);
+      inBox(c, cells[i][0], x, ey(596), ex(130), ey(34), 25, Color.WHITE);
+      inBox(c, cells[i][1], x, ey(630), ex(130), ey(48), 40, Color.WHITE);
+    }
+    // current speed with speed_bg over it, set speed (green), applied speed + source (navi limiter)
+    ct(c, String.format(Locale.US, "%.0f", u.optDouble("v_ego") * kph), ex(160), 880, 120, Color.WHITE, true);
+    Bitmap bg = hud("speed_bg.png");
+    if (bg != null) c.drawBitmap(bg, null, new RectF(ex(60), ey(770), ex(410), ey(920)), bmp);
     double vc = u.optDouble("v_cruise");
-    box.setStyle(Paint.Style.FILL); box.setColor(Color.argb(160, 0, 0, 0));
-    c.drawRoundRect(60, 50, 280, 250, 30, 30, box);
-    centered(c, "MAX", 170, 105, 40, Color.rgb(160, 160, 160));
-    centered(c, vc > 0 && vc < 255 ? String.format(Locale.US, "%.0f", metric ? vc : vc * 0.621371) : "–", 170, 210, 90, Color.WHITE);
+    boolean setValid = enabled && vc >= 10 && vc < 255;
+    ct(c, setValid ? String.format(Locale.US, "%.0f", metric ? vc : vc * 0.621371) : "--", ex(330), 850, 60, Color.rgb(0, 203, 0), true);
+    JSONObject cam = navi != null ? navi.optJSONObject("cam") : null;
+    if (cam != null && cam.optBoolean("active") && setValid && Math.abs(cam.optDouble("cap_kph") - vc) > 0.5) {
+      ct(c, String.format(Locale.US, "%.0f", metric ? cam.optDouble("cap_kph") : cam.optDouble("cap_kph") * 0.621371), ex(410), 780, 50, OCHRE, true);
+      ct(c, cam.optString("source"), ex(410), 730, 30, OCHRE, true);
+    }
+    // gear
+    String g = hud.optString("gear");
+    String gl = g.equals("park") ? "P" : g.equals("reverse") ? "R" : g.equals("neutral") ? "N" : g.equals("drive") ? "D"
+        : g.equals("sport") ? "S" : g.equals("low") ? "L" : g.equals("manumatic") ? "M" : "";
+    if (!gl.isEmpty()) {
+      rrect(c, ex(430), ey(820), ex(70), ey(80), ey(10), Color.argb(210, 0, 153, 0), Color.WHITE, ey(3));
+      inBox(c, gl, ex(430), ey(820), ex(70), ey(80), 70, Color.WHITE);
+    }
+    // gap bars (personality: aggressive 1, standard 2, relaxed 3) and drive mode box
+    int pers = hud.optInt("personality", 1);
+    for (int i = 0; i < pers + 1; i++)
+      rrect(c, ex(430), ey(997 - 20 * i), ex(70), ey(18), ey(4), Color.argb(210, 0, 153, 0), Color.WHITE, ey(3));
+    String[] modes = {"FAST", "NORM", "SAFE"};
+    int[] modeCol = {Color.argb(210, 201, 34, 49), Color.argb(210, 191, 191, 191), Color.argb(210, 255, 175, 3)};
+    int pi = Math.max(0, Math.min(2, pers));
+    rrect(c, ex(55), ey(967), ex(110), ey(48), ey(15), modeCol[pi], Color.WHITE, ey(2));
+    inBox(c, modes[pi], ex(55), ey(967), ex(110), ey(48), 32, Color.WHITE);
+    // longitudinal source (g_blinker e2eReason): OFF / ACC / VIS (lead) / E2E
+    String src = hud.optString("plan_src");
+    String rs = !enabled || !hud.optBoolean("long") ? "OFF" : src.startsWith("lead") ? "VIS" : src.equals("e2e") ? "E2E" : "ACC";
+    int rc = rs.equals("VIS") ? Color.rgb(0, 0, 255) : rs.equals("E2E") ? Color.rgb(255, 165, 0)
+        : rs.equals("OFF") ? Color.argb(150, 128, 128, 128) : Color.rgb(128, 128, 128);
+    rrect(c, ex(305), ey(967), ex(110), ey(48), ey(15), rc, Color.WHITE, ey(2));
+    inBox(c, rs, ex(305), ey(967), ex(110), ey(48), 40, Color.WHITE);
+    // LIMIT / CAM / BUMP box with its label
+    String label = "LIMIT"; int boxCol = Color.argb(210, 255, 255, 255), txtCol = Color.BLACK; String val = "";
+    int road = navi != null ? navi.optInt("road_limit") : 0;
+    if (cam != null && cam.optString("source").equals("bump")) {
+      label = "BUMP"; boxCol = Color.rgb(218, 202, 37); val = Integer.toString((int) Math.round(cam.optDouble("limit")));
+    } else if (cam != null && !cam.optString("source").isEmpty()) {
+      String s = cam.optString("source");
+      label = s.equals("section") || s.equals("boost") ? "구간" : "CAM";
+      boxCol = blinkOn() ? Color.rgb(201, 34, 49) : Color.rgb(218, 202, 37); txtCol = Color.WHITE;
+      val = Integer.toString((int) Math.round(cam.optDouble("limit")));
+    } else if (road > 0) {
+      val = Integer.toString(road);
+      if (u.optDouble("v_ego") * 3.6 > road + 2) { boxCol = Color.rgb(201, 34, 49); txtCol = Color.WHITE; }
+    }
+    if (!val.isEmpty()) {
+      ct(c, label, ex(235), 960, 30, Color.WHITE, true);
+      rrect(c, ex(180), ey(967), ex(110), ey(48), ey(15), boxCol, Color.WHITE, ey(2));
+      inBox(c, val, ex(180), ey(967), ex(110), ey(48), 40, txtCol);
+    }
+  }
 
-    navi(c, u.optJSONObject("navi"), metric);
+  private void limitSign(Canvas c, JSONObject navi, boolean metric) {
+    JSONObject cam = navi != null ? navi.optJSONObject("cam") : null;
+    if (cam == null || cam.optString("source").isEmpty()) return;
+    String src = cam.optString("source");
+    int dist = cam.optInt("dist"), lim = (int) Math.round(cam.optDouble("limit"));
+    String d = dist >= 1000 ? String.format(Locale.US, "%.1fkm", dist / 1000.0) : dist + "m";
+    if (src.equals("bump")) {
+      Bitmap b = hud("speed_bump.png");
+      if (b != null) c.drawBitmap(b, null, new RectF(ex(65), ey(290), ex(188), ey(444)), bmp);
+      inBox(c, d, ex(26), ey(446), ex(202), ey(60), 48, Color.WHITE);
+      return;
+    }
+    if (lim < 10 || lim > 130) return;
+    float cx = ex(127), cy = ey(367), r = ey(77);
+    fill.setColor(Color.rgb(201, 34, 49)); c.drawCircle(cx, cy, r, fill);
+    fill.setColor(Color.WHITE); c.drawCircle(cx, cy, r - ey(11), fill);
+    inBox(c, Integer.toString(lim), cx - r, cy - r, 2 * r, 2 * r, 64, Color.argb(230, 0, 0, 0));
+    boolean section = src.equals("section") || src.equals("boost");
+    String dl = section ? "구간 " + d : d;
+    ct(c, dl, cx, 495, section ? 34 : 48, Color.WHITE, true);
+    double avg = cam.optDouble("section_avg", 0);
+    if (section && avg > 0) ct(c, String.format(Locale.US, "평균 %.0f", avg), cx, 540, 34, avg > lim ? Color.rgb(255, 60, 60) : Color.WHITE, true);
+  }
 
-    // alert
+  private void topLine(Canvas c, JSONObject hud) {
+    text.setTextSize(34 * S); text.setTextAlign(Paint.Align.LEFT); text.setColor(Color.argb(200, 255, 255, 255));
+    float x = ex(55), base = ey(70);
+    String ip = net.optString("ip");
+    if (!ip.isEmpty()) { c.drawText(ip + "  ", x, base, text); x += text.measureText(ip + "  "); }
+    int bus = hud.optInt("scc_bus", -1);
+    if (bus >= 0) {
+      text.setColor(Color.WHITE); c.drawText("SCC ", x, base, text); x += text.measureText("SCC ");
+      rrect(c, x, ey(36), ey(36), ey(42), ey(8), Color.rgb(190, 0, 0), 0, 0);
+      inBox(c, Integer.toString(bus), x, ey(36), ey(36), ey(42), 34, Color.WHITE);
+    }
+    JSONArray lt = hud.optJSONArray("lt"), sr = hud.optJSONArray("sr");
+    StringBuilder r = new StringBuilder();
+    if (lt != null) r.append(String.format(Locale.US, "LT(%.2f/%.3f) ", lt.optDouble(0), lt.optDouble(1)));
+    if (sr != null) r.append(String.format(Locale.US, "SR(%.2f/%.2f)", sr.optDouble(0), sr.optDouble(1)));
+    text.setTextAlign(Paint.Align.RIGHT); text.setColor(Color.argb(200, 255, 255, 255));
+    c.drawText(r.toString(), SW - ex(40), base, text);
+  }
+
+  /** g_blinker bottom-right navi panel: instruction, turn card (icon + distance), ETA / remaining, road or safety text */
+  private void naviPanel(Canvas c, JSONObject r) {
+    if (r == null) return;
+    float x0 = er(1649), y0 = ey(747), w = ex(481), h = ey(308);
+    rrect(c, x0, y0, w, h, ey(29), Color.argb(150, 0, 0, 0), Color.argb(220, 255, 255, 255), ey(2));
+    text.setTextSize(29 * S); text.setColor(Color.WHITE); text.setTextAlign(Paint.Align.LEFT);
+    String title = r.optString("title");
+    c.drawText(TextUtils.ellipsize(title, new android.text.TextPaint(text), ex(454), TextUtils.TruncateAt.END).toString(), er(1662), ey(790), text);
+    // turn card
+    float cx0 = er(1662), cy0 = ey(809);
+    rrect(c, cx0, cy0, ex(108), ey(236), ey(12), Color.argb(170, 55, 55, 55), Color.argb(230, 255, 255, 255), ey(2));
+    int t = r.optInt("turn_type", -1);
+    String tt = r.optString("turn_text");
+    String icon = (t == 12 || t == 16 || t == 1000) ? "turn_l.png" : (t == 13 || t == 19 || t == 1001) ? "turn_r.png" : t == 14 || tt.contains("유턴") ? "turn_u.png"
+        : (t == 7 || t == 17 || t == 44 || t == 75 || t == 76 || t == 102 || t == 105 || t == 112 || t == 115 || t == 118) ? "lane_change_l.png"
+        : (t == 6 || t == 18 || t == 43 || t == 73 || t == 74 || t == 101 || t == 104 || t == 111 || t == 114 || t == 117 || t == 123 || t == 124) ? "lane_change_r.png" : null;
+    Bitmap b = icon != null ? hud(icon) : null;
+    if (b != null) c.drawBitmap(b, new Rect(48, 48, 208, 208), new RectF(er(1665), ey(826), er(1665) + ex(102), ey(826) + ey(152)), bmp);
+    else { text.setTextAlign(Paint.Align.CENTER); text.setTextSize(60 * S); c.drawText("↑", cx0 + ex(54), ey(920), text); }
+    double dist = r.optDouble("dist", -1);
+    if (dist >= 0) {
+      String ds = dist < 1000 ? String.format(Locale.US, "%.0f m", dist) : String.format(Locale.US, "%.1f km", dist / 1000);
+      inBox(c, ds, cx0, ey(985), ex(108), ey(50), 29, Color.WHITE);
+    }
+    // ETA and remaining distance
+    double rt = r.optDouble("remain_time", -1), rd = r.optDouble("remain_dist", -1);
+    float x = er(1780), base = ey(868);
+    text.setTextAlign(Paint.Align.LEFT); text.setColor(Color.WHITE);
+    if (rt > 0) {
+      java.util.Calendar cal = java.util.Calendar.getInstance(); cal.add(java.util.Calendar.SECOND, (int) rt);
+      int hh = cal.get(java.util.Calendar.HOUR_OF_DAY), mm = cal.get(java.util.Calendar.MINUTE);
+      String[] parts = {hh < 12 ? "오전 " : "오후 ", String.format(Locale.US, "%d:%02d", hh % 12 == 0 ? 12 : hh % 12, mm), " 예정  "};
+      float[] sz = {24, 40, 18};
+      for (int i = 0; i < 3; i++) { text.setTextSize(sz[i] * S); c.drawText(parts[i], x, base, text); x += text.measureText(parts[i]); }
+    }
+    if (rd > 0) {
+      String v = rd < 1000 ? String.format(Locale.US, "%.0f", rd) : String.format(Locale.US, "%.1f", rd / 1000), un = rd < 1000 ? "m" : "km";
+      text.setTextSize(40 * S); c.drawText(v, x, base, text); x += text.measureText(v);
+      text.setTextSize(24 * S); c.drawText(un, x, base, text);
+    }
+    // road name, or the safety notice in a green pill
+    String road = r.optString("road");
+    if (!road.isEmpty()) {
+      text.setTextSize(37 * S);
+      String s = TextUtils.ellipsize(road, new android.text.TextPaint(text), ex(330), TextUtils.TruncateAt.END).toString();
+      float tw = text.measureText(s) + ex(24);
+      if (r.optBoolean("sdi")) rrect(c, er(1780), ey(968), tw, ey(53), ey(12), Color.argb(230, 0, 120, 55), 0, 0);
+      text.setColor(Color.WHITE); c.drawText(s, er(1780) + ex(12), ey(1007), text);
+    }
+  }
+
+  /** alerts like g_blinker: text only over the bottom band (small / mid) or the whole screen (full) */
+  private void alerts(Canvas c, JSONObject u, String size) {
     JSONArray al = u.optJSONArray("alert");
     String a1 = al != null ? al.optString(0) : "", a2 = al != null ? al.optString(1) : "";
-    if (!a1.isEmpty()) {
-      box.setColor(Color.argb(200, Color.red(border), Color.green(border), Color.blue(border)));
-      c.drawRoundRect(W * 0.15f, H - 230, W * 0.85f, H - 50, 30, 30, box);
-      centered(c, a1, W / 2f, H - 150, 56, Color.WHITE);
-      if (!a2.isEmpty()) centered(c, a2, W / 2f, H - 85, 40, Color.WHITE);
+    if (a1.isEmpty()) return;
+    float W = SW;
+    text.setShadowLayer(8 * S, 0, 0, Color.BLACK);
+    if (size.equals("full")) {
+      centered(c, a1, W / 2f, SH / 2f - ey(40), (a1.length() > 15 ? 106 : 142) * S, Color.WHITE);
+      if (!a2.isEmpty()) centered(c, a2, W / 2f, SH / 2f + ey(100), 70 * S, Color.WHITE);
+    } else if (size.equals("mid")) {
+      float cy = SH - ey(210);
+      centered(c, a1, W / 2f, cy - ey(125) + ey(100), 70 * S, Color.WHITE);
+      if (!a2.isEmpty()) centered(c, a2, W / 2f, cy + ey(21) + ey(65), 53 * S, Color.WHITE);
+    } else {
+      centered(c, a1, W / 2f, SH - ey(135) + ey(20), 59 * S, Color.WHITE);
     }
-
-    // status line (developer: UI debug mode)
-    if (!debug) return;
-    String st = String.format(Locale.US, "%s  calib:%s  model:%s  cam %.0f fps  CPU %.0f°C  GPU %.0f°C", u.optString("state"),
-        u.optString("calib"), u.optBoolean("model_ok") ? "ok" : "–", cam.fps, u.optDouble("cpu_temp"), u.optDouble("gpu_temp"));
-    text.setTextSize(28); text.setColor(Color.argb(200, 255, 255, 255)); text.setTextAlign(Paint.Align.LEFT);
-    c.drawText(st, 40, H - 24, text);
+    text.clearShadowLayer();
   }
 
   private void fps(Canvas c, int W) {
@@ -396,39 +660,5 @@ final class OverlayView extends View {
       } catch (Exception e) { wideOn = false; }
     }
     return wideOn;
-  }
-
-  /**
-   * navigation (s20navid / planner_hook via ui.json "navi"): the road speed limit as a sign under the MAX box, and the
-   * speed camera / bump / section the speed control acts on with its distance (orange while it is slowing the car)
-   */
-  private void navi(Canvas c, JSONObject n, boolean metric) {
-    if (n == null) return;
-    int road = n.optInt("road_limit");
-    float y = 270;
-    if (road > 0) {
-      box.setStyle(Paint.Style.FILL); box.setColor(Color.WHITE);
-      c.drawCircle(170, y + 70, 68, box);
-      box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(14); box.setColor(Color.rgb(220, 30, 30));
-      c.drawCircle(170, y + 70, 61, box);
-      box.setStyle(Paint.Style.FILL);
-      centered(c, Integer.toString(road), 170, y + 92, 62, Color.BLACK);
-      y += 160;
-    }
-    JSONObject cam = n.optJSONObject("cam");
-    if (cam == null) return;
-    String src = cam.optString("source");
-    int lim = (int) Math.round(cam.optDouble("limit")), dist = cam.optInt("dist");
-    String head = src.equals("bump") ? "방지턱" : src.equals("section") ? "구간 " + lim : src.equals("boost") ? "구간 " + lim + " ↑"
-        : "카메라 " + lim;
-    String sub = dist >= 1000 ? String.format(Locale.US, "%.1f km", dist / 1000.0) : dist + " m";
-    if ((src.equals("section") || src.equals("boost")) && cam.optDouble("section_avg") > 0)
-      sub += String.format(Locale.US, " · 평균 %.0f", cam.optDouble("section_avg"));
-    boolean act = cam.optBoolean("active");
-    box.setStyle(Paint.Style.FILL);
-    box.setColor(act ? Color.argb(220, 230, 120, 0) : Color.argb(170, 0, 0, 0));
-    c.drawRoundRect(40, y, 300, y + 120, 24, 24, box);
-    centered(c, head, 170, y + 52, 40, Color.WHITE);
-    centered(c, sub, 170, y + 100, 34, Color.argb(230, 255, 255, 255));
   }
 }
