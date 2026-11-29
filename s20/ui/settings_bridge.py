@@ -7,6 +7,8 @@ only while disengaged, the debug modes exclude each other).
 """
 import json, os, re, threading, urllib.request
 
+from s20.navi import params_extra  # S20-only settings kept as plain files (navigation speed control)
+
 BOOL_KEYS = {
   # toggles panel
   "OpenpilotEnabledToggle", "DisengageOnAccelerator", "IsLdwEnabled", "IsMetric",
@@ -23,8 +25,8 @@ MAX_CMDS = 20
 
 
 class SettingsBridge:
-  def __init__(self, params, cmd_dir: str):
-    self.params, self.cmd_dir = params, cmd_dir
+  def __init__(self, params, cmd_dir: str, extra_dir: str | None = None):
+    self.params, self.cmd_dir, self.extra_dir = params, cmd_dir, extra_dir
     self.last = {"id": "", "ok": True, "msg": ""}
     try:
       os.makedirs(cmd_dir, exist_ok=True)
@@ -58,6 +60,7 @@ class SettingsBridge:
       out["IsReleaseBranch"] = bool(self.params.get_bool("IsReleaseBranch"))
     except Exception:
       out["IsReleaseBranch"] = False
+    out.update(params_extra.values(self.extra_dir))
     return out
 
   def apply(self, cmd: dict, engaged: bool) -> tuple[bool, str]:
@@ -90,6 +93,16 @@ class SettingsBridge:
       if not lo <= v <= hi:
         return False, f"{key}: {lo}~{hi} 범위 밖 ({v})"
       self.params.put(key, v)
+      return True, ""
+    if op == "put_extra" and key in params_extra.DEFAULTS:  # navigation speed control etc.
+      lo, hi = params_extra.RANGES[key]
+      try:
+        v = int(value)
+      except (TypeError, ValueError):
+        return False, f"잘못된 값 {value!r}"
+      if not lo <= v <= hi:
+        return False, f"{key}: {lo}~{hi} 범위 밖 ({v})"
+      params_extra.put_int(key, v, self.extra_dir)
       return True, ""
     if op == "github_keys":  # like comma's settings: the SSH keys of a GitHub user, or "" to remove them
       user = str(value or "").strip()

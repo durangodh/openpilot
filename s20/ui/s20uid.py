@@ -70,12 +70,39 @@ def offroad_info(params: Params) -> dict:
           "alerts": alerts}
 
 
+NAVI_DIR = os.getenv("S20_NAVI_DIR", "/dev/shm")
+
+
+def navi_status() -> dict:
+  """The phone nav app link (s20navid guide file) and what the speed control acts on (planner_hook ctrl file)."""
+  out = {"conn": False, "source": "", "road_limit": 0, "cam": None}
+  try:
+    g = os.path.join(NAVI_DIR, "s20navi_guide.json")
+    if time.time() - os.path.getmtime(g) < 5:
+      with open(g) as f:
+        root = json.load(f)
+      out["conn"], out["source"] = True, root.get("source") or ""
+  except (OSError, ValueError):
+    pass
+  try:
+    with open(os.path.join(NAVI_DIR, "s20navi_ctrl.json")) as f:
+      c = json.load(f)
+    if time.time() - c.get("t", 0) < 2:
+      out["road_limit"] = int(c.get("road_limit_kph") or 0)
+      if c.get("source"):
+        out["cam"] = {k: c.get(k) for k in ("source", "dist", "limit", "cap_kph", "active", "enabled", "section_avg")}
+  except (OSError, ValueError):
+    pass
+  return out
+
+
 def main():
   sm = messaging.SubMaster(["modelV2", "carState", "selfdriveState", "radarState", "extrinsicsCalibration", "deviceState",
                             "narrowRoadCameraState", "pandaStates", "carParams"], ignore_alive=True)
   params = Params()
   info, t_info, phone_temp = {}, 0.0, (0.0, 0.0)
   settings, settings_vals, t_settings, seen_cmd = SettingsBridge(params, os.path.join(SHARE, "cmd")), {}, 0.0, None
+  navi, t_navi = navi_status(), 0.0
   view_from_calib = view_frame_from_device_frame.copy()
   tmp = OUT + ".tmp"
   last_write = 0.0
@@ -98,6 +125,8 @@ def main():
     settings.poll(engaged=ss.enabled)
     if time.monotonic() - t_settings > 1.0 or settings.last is not seen_cmd:  # right away after a command
       settings_vals, t_settings, seen_cmd = settings.values(), time.monotonic(), settings.last
+    if time.monotonic() - t_navi > 0.5:
+      navi, t_navi = navi_status(), time.monotonic()
     cp = sm["carParams"]
     model_alive = sm.seen["modelV2"] and sm.alive["modelV2"]
     pandas = [p for p in sm["pandaStates"] if str(p.pandaType) != "unknown"] if sm.seen["pandaStates"] and sm.alive["pandaStates"] else []
@@ -114,7 +143,7 @@ def main():
            "mode": os.getenv("S20_MODE", "manager"), "started": ds.started, "onroad": bool(ds.started or model_alive),
            "thermal": str(ds.thermalStatus) if sm.seen["deviceState"] else "", "mem": ds.memoryUsagePercent,
            "free_space": round(ds.freeSpacePercent), "panda": str(pandas[0].pandaType) if pandas else "",
-           "ignition": any(p.ignitionLine or p.ignitionCan for p in pandas), **info,
+           "ignition": any(p.ignitionLine or p.ignitionCan for p in pandas), **info, "navi": navi,
            "settings": {"values": settings_vals, "last": settings.last, "engaged": ss.enabled,
                         "has_long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
                         "alpha_avail": bool(sm.seen["carParams"] and cp.alphaLongitudinalAvailable),

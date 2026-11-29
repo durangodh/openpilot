@@ -131,3 +131,11 @@ openpilot 준비 36.0 s → **22.8 s**, 화면 앱 33.6 s → 29.3 s.
 시동 ON + manager 모드에서 `bash /root/openpilot/s20/tests/panda_check.sh` → 판다 상태(하네스 방향·시동·안전 모드·버스별
 속도/오류), 버스 0/1/2 의 주소별 Hz (C-CAN/M-CAN DBC 이름), 배선 점검(레이더 SCC 가 버스 2 에만, LKAS11 버스 2,
 섀시 메시지 버스 0, M-CAN 버스 1), carParams(차종·플래그·종방향). `/s20share/log/panda_check_*.txt` 와 원본 `can_*.csv` 저장.
+
+### 내비 연동 (티맵 / 네이버 / 카카오, g_blinker 방식)
+메인폰의 g_blinker 내비 LSPosed 모듈 → `s20navid` (UDP 7705 로 S20 IP 방송, WebSocket 7714 수신, JSON 만 구독) →
+`/dev/shm/s20navi_guide.json` → `s20/navi/speed.py` (과속카메라·방지턱·후면카메라·구간단속 감속, g_blinker 상수 그대로) →
+`longitudinal_planner.py` 의 크루즈 속도 상한 + 감속 한도 -(감속+0.2) [-2.5, -1.2] (`s20/navi/planner_hook.py`).
+설정 → 내비 (또는 APM 의 "내비" 그룹): `S20NaviSpeedCtrl`(기본 꺼짐: 표시만), `S20NaviApp`, `AutoNavi*`.
+설정값은 params 폴더의 일반 파일 (`s20/navi/params_extra.py`, params_keys.h 수정 없음). 주행 화면: 제한속도 표지판,
+카메라/방지턱/구간 + 거리 (감속 중 주황). tests: `s20/navi/test_*.py`.

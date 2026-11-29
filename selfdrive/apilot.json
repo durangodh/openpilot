@@ -90,6 +90,76 @@
    "max": 1,
    "default": 0,
    "unit": 1
+  },
+  {
+   "group": "\ub0b4\ube44",
+   "name": "S20NaviSpeedCtrl",
+   "title": "NAVI SPEED CONTROL",
+   "descr": "\ucf1c\uc9d0: \ub0b4\ube44(\ud2f0\ub9f5/\ub124\uc774\ubc84/\uce74\uce74\uc624)\uc758 \uacfc\uc18d\uce74\uba54\ub77c\u00b7\ubc29\uc9c0\ud131\u00b7\uad6c\uac04\ub2e8\uc18d\uc5d0 \ub9de\ucdb0 \ubbf8\ub9ac \uac10\uc18d (openpilot \uc885\ubc29\ud5a5\uc77c \ub54c)",
+   "min": 0,
+   "max": 1,
+   "default": 0,
+   "unit": 1
+  },
+  {
+   "group": "\ub0b4\ube44",
+   "name": "S20NaviApp",
+   "title": "NAVI APP",
+   "descr": "0 \ub054, 1 \ud2f0\ub9f5, 2 \ub124\uc774\ubc84, 3 \uce74\uce74\uc624, 4 \uc790\ub3d9(\ubcf4\ub0b4\ub294 \uc571)",
+   "min": 0,
+   "max": 4,
+   "default": 4,
+   "unit": 1
+  },
+  {
+   "group": "\ub0b4\ube44",
+   "name": "AutoNaviSpeedBumpSpeed",
+   "title": "BUMP SPEED",
+   "descr": "\ubc29\uc9c0\ud131 \ud1b5\uacfc \uc18d\ub3c4 km/h",
+   "min": 10,
+   "max": 60,
+   "default": 35,
+   "unit": 5
+  },
+  {
+   "group": "\ub0b4\ube44",
+   "name": "AutoNaviSpeedSafetyFactor",
+   "title": "CAMERA SPEED %",
+   "descr": "\uce74\uba54\ub77c \ubaa9\ud45c \uc18d\ub3c4 = \uc81c\ud55c\uc18d\ub3c4 x %",
+   "min": 80,
+   "max": 120,
+   "default": 105,
+   "unit": 1
+  },
+  {
+   "group": "\ub0b4\ube44",
+   "name": "AutoNaviSpeedCtrlEnd",
+   "title": "CAMERA ARRIVE TIME",
+   "descr": "\uce74\uba54\ub77c \uba87 \ucd08 \uc804\uae4c\uc9c0 \ubaa9\ud45c \uc18d\ub3c4\ub85c",
+   "min": 3,
+   "max": 20,
+   "default": 7,
+   "unit": 1
+  },
+  {
+   "group": "\ub0b4\ube44",
+   "name": "AutoNaviSpeedDecelRate",
+   "title": "CAMERA DECEL",
+   "descr": "\uce74\uba54\ub77c \uc55e \uac10\uc18d x0.01 m/s2",
+   "min": 20,
+   "max": 300,
+   "default": 80,
+   "unit": 10
+  },
+  {
+   "group": "\ub0b4\ube44",
+   "name": "AutoNaviSectionBoost",
+   "title": "SECTION BOOST",
+   "descr": "\uad6c\uac04\ub2e8\uc18d \ud3c9\uade0\uc774 \ub0ae\uc744 \ub54c \ub354 \ub0bc \uc218 \uc788\ub294 \uc18d\ub3c4 km/h (0 \ub054)",
+   "min": 0,
+   "max": 30,
+   "default": 10,
+   "unit": 5
   }
  ]
 }

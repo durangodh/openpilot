@@ -351,6 +351,8 @@ final class OverlayView extends View {
     centered(c, "MAX", 170, 105, 40, Color.rgb(160, 160, 160));
     centered(c, vc > 0 && vc < 255 ? String.format(Locale.US, "%.0f", metric ? vc : vc * 0.621371) : "–", 170, 210, 90, Color.WHITE);
 
+    navi(c, u.optJSONObject("navi"), metric);
+
     // alert
     JSONArray al = u.optJSONArray("alert");
     String a1 = al != null ? al.optString(0) : "", a2 = al != null ? al.optString(1) : "";
@@ -394,5 +396,39 @@ final class OverlayView extends View {
       } catch (Exception e) { wideOn = false; }
     }
     return wideOn;
+  }
+
+  /**
+   * navigation (s20navid / planner_hook via ui.json "navi"): the road speed limit as a sign under the MAX box, and the
+   * speed camera / bump / section the speed control acts on with its distance (orange while it is slowing the car)
+   */
+  private void navi(Canvas c, JSONObject n, boolean metric) {
+    if (n == null) return;
+    int road = n.optInt("road_limit");
+    float y = 270;
+    if (road > 0) {
+      box.setStyle(Paint.Style.FILL); box.setColor(Color.WHITE);
+      c.drawCircle(170, y + 70, 68, box);
+      box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(14); box.setColor(Color.rgb(220, 30, 30));
+      c.drawCircle(170, y + 70, 61, box);
+      box.setStyle(Paint.Style.FILL);
+      centered(c, Integer.toString(road), 170, y + 92, 62, Color.BLACK);
+      y += 160;
+    }
+    JSONObject cam = n.optJSONObject("cam");
+    if (cam == null) return;
+    String src = cam.optString("source");
+    int lim = (int) Math.round(cam.optDouble("limit")), dist = cam.optInt("dist");
+    String head = src.equals("bump") ? "방지턱" : src.equals("section") ? "구간 " + lim : src.equals("boost") ? "구간 " + lim + " ↑"
+        : "카메라 " + lim;
+    String sub = dist >= 1000 ? String.format(Locale.US, "%.1f km", dist / 1000.0) : dist + " m";
+    if ((src.equals("section") || src.equals("boost")) && cam.optDouble("section_avg") > 0)
+      sub += String.format(Locale.US, " · 평균 %.0f", cam.optDouble("section_avg"));
+    boolean act = cam.optBoolean("active");
+    box.setStyle(Paint.Style.FILL);
+    box.setColor(act ? Color.argb(220, 230, 120, 0) : Color.argb(170, 0, 0, 0));
+    c.drawRoundRect(40, y, 300, y + 120, 24, 24, box);
+    centered(c, head, 170, y + 52, 40, Color.WHITE);
+    centered(c, sub, 170, y + 100, 34, Color.argb(230, 255, 255, 255));
   }
 }

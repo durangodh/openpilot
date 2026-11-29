@@ -41,7 +41,7 @@ final class SettingsView extends FrameLayout {
   static final File CMD_DIR = new File("/data/s20pilot/share/cmd");
   static final int GREEN = Color.rgb(51, 171, 76), BTN = Color.rgb(57, 57, 57), LINE = Color.rgb(51, 51, 51),
       GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49);
-  private static final String[] PANELS = {"장치", "네트워크", "토글", "소프트웨어", "개발자", "S20"};
+  private static final String[] PANELS = {"장치", "네트워크", "토글", "내비", "소프트웨어", "개발자", "S20"};
   static final File SHARE = new File("/data/s20pilot/share");
 
   private final Supplier<JSONObject> ui;
@@ -218,8 +218,9 @@ final class SettingsView extends FrameLayout {
       case 0: device(); break;
       case 1: network(); break;
       case 2: toggles(); break;
-      case 3: software(); break;
-      case 4: developer(); break;
+      case 3: navi(); break;
+      case 4: software(); break;
+      case 5: developer(); break;
       default: s20(); break;
     }
     for (Runnable r : refreshers) r.run();
@@ -263,6 +264,74 @@ final class SettingsView extends FrameLayout {
     toggleRow("IsLdwEnabled", "차선 이탈 경고", "50 km/h 이상에서 깜빡이 없이 차선을 넘으면 경고합니다.", false);
     toggleRow("IsMetric", "미터법 사용", "속도를 mph 대신 km/h 로 표시합니다.", false);
     note("운전자 모니터링(실내 카메라)과 마이크 녹음은 S20 에서 쓰지 않아 뺐습니다.");
+  }
+
+  /** navigation apps on the main phone (TMAP / NAVER / Kakao LSPosed modules, like g_blinker) -> s20navid -> speed control */
+  private void navi() {
+    textRow("내비 연결", () -> {
+      JSONObject n = latestNavi();
+      if (n == null || !n.optBoolean("conn")) return "연결 안 됨 — 메인폰 내비 모듈이 같은 와이파이에서 S20 을 자동으로 찾습니다";
+      String src = n.optString("source");
+      return "연결됨: " + (src.equals("tmap") ? "티맵" : src.equals("naver") ? "네이버" : src.equals("kakao") ? "카카오내비" : src);
+    });
+    extraChoice("S20NaviApp", "내비 앱", "받을 내비 앱. 자동은 지금 보내고 있는 앱을 씁니다.",
+        new String[]{"끔", "티맵", "네이버", "카카오", "자동"}, new int[]{0, 1, 2, 3, 4});
+    extraToggle("S20NaviSpeedCtrl", "과속카메라·방지턱 감속",
+        "내비의 과속카메라, 방지턱, 구간단속에 맞춰 openpilot 이 미리 감속합니다 (openpilot 종방향 제어일 때). "
+            + "끄면 표시만 합니다.");
+    extraStepper("AutoNaviSpeedBumpSpeed", "방지턱 통과 속도", "방지턱 위를 지나는 속도", 5, " km/h");
+    extraStepper("AutoNaviSpeedSafetyFactor", "카메라 목표 속도", "제한속도 대비 % (105 = 제한 60 이면 63 km/h, 계기판 오차 보정)", 1, " %");
+    extraStepper("AutoNaviSpeedCtrlEnd", "카메라 도착 여유", "카메라 몇 초 전까지 목표 속도로 줄일지", 1, " 초");
+    extraStepper("AutoNaviSpeedDecelRate", "감속 세기", "카메라 앞 감속 (80 = 0.8 m/s²)", 10, "");
+    extraStepper("AutoNaviSectionBoost", "구간단속 보상 가속", "구간 평균이 낮을 때 제한보다 더 낼 수 있는 속도 (0 = 끔)", 5, " km/h");
+    note("메인폰에 g_blinker 내비 모듈(티맵/네이버/카카오 LSPosed)이 있어야 합니다. 같은 와이파이(핫스팟)면 따로 설정할 것은 없습니다.");
+  }
+
+  private JSONObject latestNavi() {
+    try { return ui.get().optJSONObject("navi"); } catch (Exception e) { return null; }
+  }
+
+  private void extraToggle(String key, String title, String desc) {
+    LinearLayout r = row(title, desc);
+    Button sw = button("", BTN);
+    sw.setMinWidth(dp(120));
+    sw.setOnClickListener(v -> send("put_extra", key, vals.optInt(key) == 1 ? 0 : 1));
+    actions(r, sw);
+    refreshers.add(() -> {
+      boolean on = vals.optInt(key) == 1;
+      sw.setText(on ? "켜짐" : "꺼짐");
+      sw.setBackground(round(on ? GREEN : Color.rgb(90, 90, 90), 30));
+      sw.setEnabled(online); sw.setAlpha(online ? 1f : 0.4f);
+    });
+  }
+
+  private void extraChoice(String key, String title, String desc, String[] labels, int[] values) {
+    LinearLayout r = row(title, desc);
+    Button[] bs = new Button[labels.length];
+    for (int i = 0; i < labels.length; i++) {
+      final int idx = i;
+      bs[i] = button(labels[i], BTN);
+      bs[i].setOnClickListener(v -> { send("put_extra", key, values[idx]); paint(bs, idx); });
+    }
+    actions(r, bs);
+    refreshers.add(() -> {
+      for (Button b : bs) { b.setEnabled(online); b.setAlpha(online ? 1f : 0.4f); }
+      if (!fresh(key)) for (int i = 0; i < values.length; i++) if (values[i] == vals.optInt(key)) paint(bs, i);
+    });
+  }
+
+  private void extraStepper(String key, String title, String desc, int step, String unit) {
+    LinearLayout r = row(title, desc);
+    TextView v = text(getContext(), "", 22, Color.WHITE, true);
+    v.setGravity(Gravity.CENTER); v.setMinWidth(dp(150));
+    Button minus = button("–", BTN), plus = button("+", BTN);
+    minus.setOnClickListener(x -> { int n = vals.optInt(key) - step; send("put_extra", key, n); v.setText(n + unit); });
+    plus.setOnClickListener(x -> { int n = vals.optInt(key) + step; send("put_extra", key, n); v.setText(n + unit); });
+    actions(r, minus, v, plus);
+    refreshers.add(() -> {
+      minus.setEnabled(online); plus.setEnabled(online);
+      if (!fresh(key)) v.setText(vals.optInt(key) + unit);
+    });
   }
 
   private void software() {

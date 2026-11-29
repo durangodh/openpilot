@@ -29,7 +29,8 @@ class TestSettingsBridge(unittest.TestCase):
   def setUp(self):
     self.tmp = tempfile.TemporaryDirectory()
     self.p = FakeParams()
-    self.b = SettingsBridge(self.p, os.path.join(self.tmp.name, "cmd"))
+    os.makedirs(os.path.join(self.tmp.name, "params"))
+    self.b = SettingsBridge(self.p, os.path.join(self.tmp.name, "cmd"), os.path.join(self.tmp.name, "params"))
 
   def tearDown(self):
     self.tmp.cleanup()
@@ -73,6 +74,13 @@ class TestSettingsBridge(unittest.TestCase):
     self.p.d["GithubUsername"], self.p.d["GithubSshKeys"] = "x", "ssh-rsa AAA"
     self.assertTrue(self.send({"op": "github_keys", "value": ""})["ok"])
     self.assertNotIn("GithubSshKeys", self.p.d)
+
+  def test_navi_extra_settings(self):
+    self.assertEqual(self.b.values()["S20NaviSpeedCtrl"], 0)  # off by default
+    self.assertTrue(self.send({"op": "put_extra", "key": "S20NaviSpeedCtrl", "value": 1})["ok"])
+    self.assertEqual(self.b.values()["S20NaviSpeedCtrl"], 1)
+    self.assertFalse(self.send({"op": "put_extra", "key": "AutoNaviSpeedBumpSpeed", "value": 200})["ok"])
+    self.assertFalse(self.send({"op": "put_extra", "key": "DongleId", "value": 1})["ok"])
 
   def test_bad_file_is_dropped(self):
     with open(os.path.join(self.b.cmd_dir, "bad.json"), "w") as f:
