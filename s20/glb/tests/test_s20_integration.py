@@ -108,6 +108,10 @@ class TestS20Wiring(unittest.TestCase):
     self.assertEqual(dh.lane_change_state, LCS.off)  # g_blinker: lane change assist off -> no lever lane change
 
   def test_bcan_blinker_reads_master_messages(self):
+    try:
+      import openpilot.cereal.messaging  # noqa: F401  (bcan_blinker needs msgq built)
+    except ImportError:
+      raise unittest.SkipTest("needs msgq built") from None
     from s20.glb.bcan_blinker import _Plan, CHANGING
     from s20.glb.bcan_blinker_core import lane_direction
     mv2 = log.Event.new_message().init("modelV2")
