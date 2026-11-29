@@ -21,6 +21,7 @@ from opendbc.car.interfaces import CarInterfaceBase, RadarInterfaceBase
 from openpilot.selfdrive.pandad import can_capnp_to_list, can_list_to_can_capnp
 from openpilot.selfdrive.car.cruise import VCruiseHelper
 from s20.controls.mad import MadLong, mad_enabled, set_safety_flag  # s20: g_blinker MAD buttons
+from s20.hud.mcan_hud import McanHudSender, mcan_hud_enabled, set_mcan_safety_flag  # s20: stock HUD TBT (M-CAN)
 
 REPLAY = "REPLAY" in os.environ
 
@@ -66,7 +67,7 @@ class Car:
 
   def __init__(self, CI=None, RI=None) -> None:
     self.can_sock = messaging.sub_sock('can', timeout=20)
-    self.sm = messaging.SubMaster(['pandaStates', 'carControl', 'onroadEvents'])
+    self.sm = messaging.SubMaster(['pandaStates', 'carControl', 'onroadEvents', 'radarState'])
     self.pm = messaging.PubMaster(['sendcan', 'carState', 'carParams', 'carOutput', 'radarTracks', 's20Mad'])
 
     self.can_rcv_cum_timeout_counter = 0
@@ -143,6 +144,10 @@ class Car:
     self.mad = mad_enabled(self.CP)
     if self.mad:
       set_safety_flag(self.CP)
+    # s20: g_blinker stock HUD turn-by-turn on the M-CAN (McanHudTbt): the panda makes bus 1 live for it
+    self.mcan_hud = McanHudSender() if mcan_hud_enabled(self.CP) else None
+    if self.mcan_hud is not None:
+      set_mcan_safety_flag(self.CP)
 
     # Write previous route's CarParams
     prev_cp = self.params.get("CarParamsPersistent")
@@ -269,6 +274,10 @@ class Car:
       # send car controls over can
       now_nanos = self.can_log_mono_time if REPLAY else int(time.monotonic() * 1e9)
       self.last_actuators_output, can_sends = self.CI.apply(CC, now_nanos)
+      if self.mcan_hud is not None:  # s20: stock HUD turn-by-turn frames on bus 1
+        lead = self.sm['radarState'].leadOne
+        lead_d = lead.dRel if self.sm.alive['radarState'] and lead.present else None
+        can_sends = list(can_sends) + self.mcan_hud.update(CS.vEgo, lead_d)
       self.pm.send('sendcan', can_list_to_can_capnp(can_sends, msgtype='sendcan', valid=CS.canValid))
 
       self.CC_prev = CC

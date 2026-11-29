@@ -114,6 +114,14 @@
   올라가기 전에는 버스 1 을 연결하지 말 것. 빌드 확인: `scons board/obj/panda_h7.bin.signed` (opendbc 패치 포함, -Werror 통과).
   pandad 가 서명이 다르면 자동으로 다시 씀. `tests/panda_check.sh` 가 버스 1 속도(100)를 확인. M-CAN 은 저속 고장허용 CAN 이라
   g_blinker 처럼 변환기(CANBridge-LS)를 거쳐 연결. 판다 쪽 MISRA 검사는 여기서 못 돌림 (cppcheck 모듈 없음)
+- **순정 HUD 회전 안내 (M-CAN)**, 설정 → 허드 → "순정 HUD 회전 안내" (기본 꺼짐, g_blinker McanHudTbt): `s20/hud/mcan_hud.py` =
+  g_blinker mcan_hud.py 그대로 (AVN 로그로 맞춘 0x115 회전·거리·교차로 모양, 0x123 거리 막대, 0x1E5 과속카메라 원, 0x4A9 방면 글자
+  ISO-TP, 톨게이트·지하차도·회전교차로·유턴·고속도로 출구·도착, 시계·도착시각·신호시간·앞차출발·카메라 거리 글자). 내비 상태는
+  `s20/hud/navi_route.py` (g_blinker NavigationRouteData, s20navid 가이드 파일). card 가 100 Hz 로 버스 1 에 보냄. g_blinker 테스트
+  36 개 그대로 통과 + 가이드 파일→프레임 테스트. 판다: `HyundaiSafetyFlags.S20_MCAN_TX` (2048) 이면 버스 1 이 살아나고
+  (아니면 듣기만), 안전코드가 버스 1 에 0x115/0x123/0x1E5/0x4A9 만 허용, 펌웨어가 우리 0x115/0x123/0x1E5 를 기억했다가 AVN 의 같은
+  ID 프레임 직후마다 다시 보냄 (0.3 초 이내 것만, AVN 깜빡임 방지 — g_blinker 와 같음). 안전테스트 `TestHyundaiLegacyMcanHud`.
+  **변환기(CANBridge-LS 등) 없이 켜지 말 것** (저속 내결함 M-CAN 에 고속 신호가 나감)
 - `tinygrad_repo` (서브모듈): `patches/tinygrad_a650.patch` — `s20/apply_patches.sh` 로 적용
   - `compiler_mesa.py`: IR3 컴파일러 a630 전용 제한에 a650 추가 (Mesa 장치 정보는 gpu_id 650 으로 조회)
   - `ops_qcom.py`: 개인 메모리(스택) 크기를 SP당 fiber 수(a630 2048, a650 4096)에 맞춤

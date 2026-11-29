@@ -16,6 +16,9 @@ DEFAULTS = {
   "S20Hud": 0,                       # send openpilot's data to the S20 HUD phone's Remote HUD app (s20/hud)
   "MadModeEnabled": 1,               # g_blinker buttons: MAIN = steering, SET/RES = longitudinal (s20/controls/mad.py)
   "AutoResumeFromGas": 1,            # MAD: gas resumes longitudinal paused by the brake (>= 30 km/h)
+  # stock HUD turn-by-turn over M-CAN (s20/hud/mcan_hud.py, g_blinker McanHud*); McanHudTbt needs a drive restart
+  "McanHudTbt": 0, "McanHudClock": 1, "McanHudEta": 1, "McanHudSignalTime": 1, "McanHudLeadGo": 1,
+  "McanHudCameraText": 1,
 }
 # the Remote HUD app's settings, names / defaults / ranges as g_blinker (selfdrive/apilot.json group S20HUD); they ride in
 # every HUD packet (s20/hud/remote_hud.py), the map scales and the navi layout in navid's discovery broadcast
@@ -36,7 +39,8 @@ HUD_DEFAULTS = {
 RANGES = {"S20NaviApp": (0, 4), "S20NaviSpeedCtrl": (0, 1), "AutoNaviSpeedCtrlEnd": (3, 20), "AutoNaviSpeedBumpTime": (1, 10),
           "AutoNaviSpeedBumpSpeed": (10, 60), "AutoNaviSpeedSafetyFactor": (80, 120), "AutoNaviSectionBoost": (0, 30),
           "AutoNaviSpeedDecelRate": (20, 300), "AutoNaviSpeedReleaseDist": (0, 100), "S20Hud": (0, 1),
-          "MadModeEnabled": (0, 1), "AutoResumeFromGas": (0, 1)}
+          "MadModeEnabled": (0, 1), "AutoResumeFromGas": (0, 1), "McanHudTbt": (0, 1), "McanHudClock": (0, 1),
+          "McanHudEta": (0, 1), "McanHudSignalTime": (0, 1), "McanHudLeadGo": (0, 1), "McanHudCameraText": (0, 1)}
 for _k, (_d, _lo, _hi) in HUD_DEFAULTS.items():
   DEFAULTS[_k], RANGES[_k] = _d, (_lo, _hi)
 

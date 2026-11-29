@@ -1,8 +1,60 @@
 diff --git a/board/drivers/can_common.h b/board/drivers/can_common.h
-index 3633621..d8cb64f 100644
+index 3633621..b05a3a1 100644
 --- a/board/drivers/can_common.h
 +++ b/board/drivers/can_common.h
-@@ -116,7 +116,8 @@ void can_clear(can_ring *q) {
+@@ -12,6 +12,51 @@ uint32_t rx_buffer_overflow = 0;
+ can_health_t can_health[PANDA_CAN_CNT] = {{0}, {0}, {0}};
+ 
+ bool can_silent = true;
++
++// ******************* s20: stock HUD on the M-CAN tap *******************
++// The AVN keeps sending its own 0x115/0x123/0x1E5 ("no guidance", "no camera") at 5 Hz, which made the HUD flicker
++// between it and ours (g_blinker, 2026-10-31). Keep the host's last frame of each and send it again right after every
++// AVN frame, so the AVN value lasts only one frame time on the bus; only while the host keeps them fresh (it stops when
++// the navi guidance ends, and then the AVN frames go through untouched). As g_blinker's safety_hyundai_community.h.
++bool s20_mcan_live = false;
++#define S20_MCAN_ECHO_FRESH_US 300000U
++#define S20_MCAN_ECHO_CNT 3
++static CANPacket_t s20_mcan_echo[S20_MCAN_ECHO_CNT];
++static uint32_t s20_mcan_echo_ts[S20_MCAN_ECHO_CNT] = {0U, 0U, 0U};
++static bool s20_mcan_echo_valid[S20_MCAN_ECHO_CNT] = {false, false, false};
++
++static int s20_mcan_echo_index(uint32_t addr) {
++  int index = -1;
++  if (addr == 0x115U) {
++    index = 0;
++  } else if (addr == 0x123U) {
++    index = 1;
++  } else if (addr == 0x1E5U) {
++    index = 2;
++  } else {
++  }
++  return index;
++}
++
++void s20_mcan_set(uint16_t mode, uint16_t param) {
++  s20_mcan_live = (mode == SAFETY_HYUNDAI_LEGACY) && ((param & S20_MCAN_TX_PARAM) != 0U) &&
++                  ((param & S20_CAMERA_SCC_PARAM) != 0U);
++  for (int i = 0; i < S20_MCAN_ECHO_CNT; i++) {
++    s20_mcan_echo_valid[i] = false;
++  }
++}
++
++void s20_mcan_remember(const CANPacket_t *to_send) {
++  int index = s20_mcan_echo_index(to_send->addr);
++  if (s20_mcan_live && (index >= 0)) {
++    // the CAN RX interrupt reads it (s20_mcan_answer)
++    ENTER_CRITICAL();
++    (void)memcpy(&s20_mcan_echo[index], to_send, sizeof(CANPacket_t));
++    s20_mcan_echo_ts[index] = microsecond_timer_get();
++    s20_mcan_echo_valid[index] = true;
++    EXIT_CRITICAL();
++  }
++}
+ bool can_loopback = false;
+ 
+ // ********************* instantiate queues *********************
+@@ -116,7 +161,8 @@ void can_clear(can_ring *q) {
  // Panda:       Bus 0=CAN1   Bus 1=CAN2   Bus 2=CAN3
  bus_config_t bus_config[PANDA_CAN_CNT] = {
    { .bus_lookup = 0U, .can_num_lookup = 0U, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
@@ -12,11 +64,45 @@ index 3633621..d8cb64f 100644
    { .bus_lookup = 2U, .can_num_lookup = 2U, .can_speed = 5000U, .can_data_speed = 20000U, .canfd_auto = false, .canfd_enabled = false, .brs_enabled = false, .canfd_non_iso = false },
  };
  
+@@ -167,6 +213,9 @@ void can_send(CANPacket_t *to_push, uint8_t bus_number, bool skip_tx_hook) {
+     mpu_safety_close();
+   }
+   if (tx_allowed) {
++    if ((bus_number == S20_MCAN_BUS) && !skip_tx_hook) {
++      s20_mcan_remember(to_push);  // s20: the host's HUD frame, echoed after the AVN's
++    }
+     if (bus_number < PANDA_CAN_CNT) {
+       // add CAN packet to send queue
+       tx_buffer_overflow += can_push(can_queues[bus_number], to_push) ? 0U : 1U;
+@@ -183,6 +232,23 @@ void can_send(CANPacket_t *to_push, uint8_t bus_number, bool skip_tx_hook) {
+   }
+ }
+ 
++// s20: an AVN frame of a HUD ID just went by on the M-CAN tap: our fresh one goes right after it
++void s20_mcan_answer(uint32_t addr) {
++  int index = s20_mcan_echo_index(addr);
++  if (s20_mcan_live && (index >= 0) && s20_mcan_echo_valid[index]) {
++    uint32_t age = get_ts_elapsed(microsecond_timer_get(), s20_mcan_echo_ts[index]);
++    if (age < S20_MCAN_ECHO_FRESH_US) {
++      CANPacket_t echo;
++      ENTER_CRITICAL();
++      (void)memcpy(&echo, &s20_mcan_echo[index], sizeof(CANPacket_t));
++      EXIT_CRITICAL();
++      can_send(&echo, S20_MCAN_BUS, true);  // allowed by the tx hook when it was remembered
++    } else {
++      s20_mcan_echo_valid[index] = false;
++    }
++  }
++}
++
+ bool is_speed_valid(uint32_t speed, const uint32_t *all_speeds, uint8_t len) {
+   bool ret = false;
+   for (uint8_t i = 0U; i < len; i++) {
 diff --git a/board/drivers/drivers.h b/board/drivers/drivers.h
-index cee8070..ad3b8ea 100644
+index cee8070..9322bd7 100644
 --- a/board/drivers/drivers.h
 +++ b/board/drivers/drivers.h
-@@ -42,6 +42,11 @@ extern uint32_t rx_buffer_overflow;
+@@ -42,6 +42,19 @@ extern uint32_t rx_buffer_overflow;
  extern can_health_t can_health[PANDA_CAN_CNT];
  
  extern bool can_silent;
@@ -25,11 +111,19 @@ index cee8070..ad3b8ea 100644
 +// there, whatever the safety mode, and the host cannot change its speed
 +#define S20_MCAN_BUS 1U
 +#define S20_MCAN_SPEED 1000U  // 100 kbps
++// s20: g_blinker's stock HUD turn-by-turn: with the Hyundai legacy safety mode, the SCC harness flag (8) and
++// S20_MCAN_TX (2048, HyundaiSafetyFlags) the tap goes live; the safety lets only the HUD IDs out on it
++#define S20_MCAN_TX_PARAM 2048U
++#define S20_CAMERA_SCC_PARAM 8U
++extern bool s20_mcan_live;
++void s20_mcan_set(uint16_t mode, uint16_t param);
++void s20_mcan_remember(const CANPacket_t *to_send);
++void s20_mcan_answer(uint32_t addr);
  extern bool can_loopback;
  
  // ******************* functions prototypes *********************
 diff --git a/board/drivers/fdcan.h b/board/drivers/fdcan.h
-index 10be8b1..09f8e3b 100644
+index 10be8b1..04d67b9 100644
 --- a/board/drivers/fdcan.h
 +++ b/board/drivers/fdcan.h
 @@ -16,7 +16,7 @@ static bool can_set_speed(uint8_t can_number) {
@@ -37,10 +131,32 @@ index 10be8b1..09f8e3b 100644
      bus_config[bus_number].canfd_non_iso,
      can_loopback,
 -    can_silent
-+    can_silent || (bus_number == S20_MCAN_BUS)  // s20: M-CAN tap, listen-only
++    can_silent || ((bus_number == S20_MCAN_BUS) && !s20_mcan_live)  // s20: M-CAN tap, listen-only unless HUD output
    );
    return ret;
  }
+@@ -201,6 +201,9 @@ static void can_rx(uint8_t can_number) {
+     int bus_fwd_num = safety_fwd_hook(bus_number, to_push.addr);
+     safety_rx_invalid += safety_rx_hook(&to_push) ? 0U : 1U;
+     mpu_safety_close();
++    if ((bus_number == S20_MCAN_BUS) && s20_mcan_live) {
++      s20_mcan_answer(to_push.addr);  // s20: re-send our HUD frame right after the AVN's
++    }
+     if (bus_fwd_num >= 0) {
+       CANPacket_t to_send;
+ 
+diff --git a/board/main.c b/board/main.c
+index 5252b60..fb272d1 100644
+--- a/board/main.c
++++ b/board/main.c
+@@ -79,6 +79,7 @@ void set_safety_mode(uint16_t mode, uint16_t param) {
+       can_silent = false;
+       break;
+   }
++  s20_mcan_set(mode_copy, param);  // s20: M-CAN tap live only for the stock HUD output
+   can_init_all();
+ }
+ 
 diff --git a/board/main_comms.h b/board/main_comms.h
 index d39b382..c0e0735 100644
 --- a/board/main_comms.h

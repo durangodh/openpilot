@@ -355,6 +355,17 @@ final class SettingsView extends FrameLayout {
     extraToggle("EonClusterHudMirror", "좌우 미러", "유리 반사용: 화면 전체를 좌우로 뒤집습니다.");
     extraToggle("EonClusterHudPathFlip", "주행화면 좌우반전", "주행 장면만(경로·차선·차량·배경·가드레일) 뒤집고 글자는 그대로 둡니다.");
 
+    section("순정 HUD (M-CAN)");
+    extraToggle("McanHudTbt", "순정 HUD 회전 안내",
+        "이온 g_blinker 와 같게: 내비 회전 안내(화살표·거리·방면)·과속카메라·톨게이트를 차의 순정 HUD 에 M-CAN(판다 버스 1)으로 보냅니다. "
+            + "판다와 차 M-CAN 사이에 저속(내결함)↔고속 CAN 변환기가 있어야 합니다. 변환기 없이 켜지 마세요. "
+            + "순정 내비는 목적지 없이 두세요. 판다 펌웨어(S20 패치) 필요, 다음 시동부터 적용.");
+    extraToggle("McanHudCameraText", "카메라 거리 글자", "카메라350m, 후면단속300m, 구간3.2km 89 처럼 남은 거리(구간은 평균속도). 끄면 후면단속·구간단속 글자만.");
+    extraToggle("McanHudClock", "시계", "방향 글자 자리에 시계(오후 3:25): 다음 안내까지 1km 이상 직진과 정차 중에만.");
+    extraToggle("McanHudEta", "도착 시각", "1km 이상 직진 구간에서 방향 이름 대신 도착 예정 시각(도착 오후 3:40). 끄면 시계 설정을 따름.");
+    extraToggle("McanHudSignalTime", "신호 남은 시간", "정차 중 앞 신호가 빨간불이고 신호 정보(C-ITS)가 있으면 남은 시간(신호 23초).");
+    extraToggle("McanHudLeadGo", "앞차 출발", "정차 중 앞차가 출발했는데 내 차가 서 있으면 '앞차 출발' (최대 10초).");
+
     section("성능");
     extraStepper("EonClusterHudFps", "허드 FPS", "주행정보 송신·허드 렌더링 속도. 권장 10, 0 = 화면 정지(연결 유지)", 1, "", 0, 15);
     extraStepper("EonClusterHudMapFps", "지도 FPS", "내비 지도 수신·전송 속도. 권장 3, 부하 최소 2, 움직임 우선 5", 1, "", 2, 5);

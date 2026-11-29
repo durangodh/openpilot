@@ -169,18 +169,19 @@ index 25503f3..799e58e 100644
      ret.pcmCruise = not ret.openpilotLongitudinalControl
      ret.longitudinalActuatorDelay = 0.5
 diff --git a/opendbc/car/hyundai/values.py b/opendbc/car/hyundai/values.py
-index bcc185b..a21802a 100644
+index bcc185b..6e49ea2 100644
 --- a/opendbc/car/hyundai/values.py
 +++ b/opendbc/car/hyundai/values.py
-@@ -66,6 +66,7 @@ class HyundaiSafetyFlags(IntFlag):
+@@ -66,6 +66,8 @@ class HyundaiSafetyFlags(IntFlag):
    CANFD_LKA_STEER_MSG_ALT = 128
    FCEV_GAS = 256
    ALT_LIMITS_2 = 512
 +  S20_MAD = 1024  # s20: g_blinker MAD buttons (legacy car with the SCC harness), set by openpilot's card
++  S20_MCAN_TX = 2048  # s20: stock HUD turn-by-turn on the M-CAN tap (bus 1), set by openpilot's card
  
  
  # Hyundai/Kia/Genesis SCC (Smart Cruise Control) and steering architecture:
-@@ -224,7 +225,8 @@ class CAR(Platforms):
+@@ -224,7 +226,8 @@ class CAR(Platforms):
        HyundaiCarDocs("Hyundai Genesis 2015-16", min_enable_speed=19 * CV.MPH_TO_MS, car_parts=CarParts.common([CarHarness.hyundai_j])),
        HyundaiCarDocs("Genesis G80 2017", "All", min_enable_speed=19 * CV.MPH_TO_MS, car_parts=CarParts.common([CarHarness.hyundai_j])),
      ],
@@ -191,10 +192,10 @@ index bcc185b..a21802a 100644
    )
    HYUNDAI_IONIQ = HyundaiPlatformConfig(
 diff --git a/opendbc/safety/declarations.h b/opendbc/safety/declarations.h
-index e29d33d..dc6fe36 100644
+index e29d33d..6b18cca 100644
 --- a/opendbc/safety/declarations.h
 +++ b/opendbc/safety/declarations.h
-@@ -328,6 +328,12 @@ typedef struct {
+@@ -328,6 +328,13 @@ typedef struct {
    bool honda_fwd_brake;
  
    uint8_t hyundai_last_button_interaction;  // button messages since the user pressed an enable button
@@ -204,6 +205,7 @@ index e29d33d..dc6fe36 100644
 +  bool s20_mad;
 +  bool s20_long_allowed;
 +  bool s20_main_on_prev;
++  bool s20_mcan_tx;  // s20: stock HUD turn-by-turn on the M-CAN tap (bus 1), HUD IDs only
  
    bool tesla_stock_aeb;
    // Only rising edges while controls are not allowed are considered for these systems:
@@ -222,7 +224,7 @@ index c812054..04ecfb4 100644
  
  // Safety checks for longitudinal actuation
 diff --git a/opendbc/safety/modes/hyundai.h b/opendbc/safety/modes/hyundai.h
-index d50bbc1..3cac136 100644
+index d50bbc1..ca6e222 100644
 --- a/opendbc/safety/modes/hyundai.h
 +++ b/opendbc/safety/modes/hyundai.h
 @@ -133,6 +133,17 @@ static uint32_t hyundai_compute_checksum(const CANPacket_t *msg) {
@@ -243,7 +245,34 @@ index d50bbc1..3cac136 100644
    // SCC12 is on bus 2 for camera-based SCC cars, bus 0 on all others
    if (!safety_setup.hyundai_longitudinal && msg_matches(msg, 0x421U, safety_setup.hyundai_camera_scc ? 2U : 0U)) {
      // 2 bits: 13-14
-@@ -211,6 +222,10 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
+@@ -178,6 +189,14 @@ static void hyundai_rx_hook(const CANPacket_t *msg) {
+   }
+ }
+ 
++// s20: g_blinker's stock HUD turn-by-turn on the Genesis DH M-CAN (panda bus 1, legacy + SCC harness only):
++// 0x115 HU_CLU_PE_02 (TBT), 0x123 HU_CLU_PE_07 (bar), 0x1E5 HU_CLU_PE_11 (speed cameras), 0x4A9 HUD text (ISO-TP)
++#define S20_MCAN_HUD_TX_MSGS \
++  {0x115, 1, 8, .check_relay = false}, \
++  {0x123, 1, 8, .check_relay = false}, \
++  {0x1E5, 1, 8, .check_relay = false}, \
++  {0x4A9, 1, 8, .check_relay = false},
++
+ static bool hyundai_tx_hook(const CANPacket_t *msg) {
+   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS = HYUNDAI_LIMITS(384, 3, 7);
+   const TorqueSteeringLimits HYUNDAI_STEERING_LIMITS_ALT = HYUNDAI_LIMITS(270, 2, 3);
+@@ -185,6 +204,11 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
+ 
+   bool tx = true;
+ 
++  // s20: nothing goes out on the M-CAN tap unless the HUD output is on (S20_MCAN_TX)
++  if (safety_setup.hyundai_legacy && (msg->bus == 1U) && !safety.s20_mcan_tx) {
++    tx = false;
++  }
++
+   // FCA11: Block any potential actuation
+   if (msg->addr == 0x38DU) {
+     uint8_t CR_VSM_DecCmd = msg->data[1];
+@@ -211,6 +235,10 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
      if ((aeb_decel_cmd != 0U) || aeb_req || aeb_stop_req) {
        violation = true;
      }
@@ -254,7 +283,7 @@ index d50bbc1..3cac136 100644
  
      if (violation) {
        tx = false;
-@@ -326,6 +341,10 @@ static safety_config hyundai_init(uint16_t param) {
+@@ -326,6 +354,10 @@ static safety_config hyundai_init(uint16_t param) {
    return ret;
  }
  
@@ -265,7 +294,7 @@ index d50bbc1..3cac136 100644
  static safety_config hyundai_legacy_init(uint16_t param) {
    // older hyundai models have less checks due to missing counters and checksums
    static const RxCheck hyundai_legacy_rx_checks[] = {
-@@ -333,12 +352,52 @@ static safety_config hyundai_legacy_init(uint16_t param) {
+@@ -333,12 +365,57 @@ static safety_config hyundai_legacy_init(uint16_t param) {
      HYUNDAI_LEGACY_WHL_SPD_TCS_RX_CHECKS
      HYUNDAI_SCC12_ADDR_CHECK(0)
    };
@@ -278,6 +307,7 @@ index d50bbc1..3cac136 100644
 +  };
 +  static const CanMsg HYUNDAI_LEGACY_CAMERA_SCC_TX_MSGS[] = {
 +    HYUNDAI_COMMON_TX_MSGS(2)
++    S20_MCAN_HUD_TX_MSGS
 +  };
 +  // s20: openpilot longitudinal like carrot: openpilot sends SCC11/12/14 built from the radar's own (its AEB fields kept),
 +  // the radar's SCC13 and FCA messages pass. During the radar's AEB its SCC12 passes instead of openpilot's
@@ -289,6 +319,7 @@ index d50bbc1..3cac136 100644
 +  };
 +  static const CanMsg HYUNDAI_LEGACY_CAMERA_SCC_LONG_TX_MSGS[] = {
 +    HYUNDAI_COMMON_TX_MSGS(2)
++    S20_MCAN_HUD_TX_MSGS
 +    {0x420, 0, 8, .check_relay = true},                                   // SCC11 Bus 0
 +    {0x421, 0, 8, .check_relay = true, .disable_static_blocking = true},  // SCC12 Bus 0 (radar's passes during its AEB)
 +    {0x389, 0, 8, .check_relay = true},                                   // SCC14 Bus 0
@@ -296,6 +327,7 @@ index d50bbc1..3cac136 100644
  
 -  hyundai_common_init(param);
 +  const uint16_t HYUNDAI_PARAM_S20_MAD = 1024;  // s20: g_blinker MAD buttons (SCC harness only)
++  const uint16_t HYUNDAI_PARAM_S20_MCAN_TX = 2048;  // s20: stock HUD TBT on the M-CAN tap (SCC harness only)
 +
 +  hyundai_common_init(param);  // sets hyundai_camera_scc (and, in debug builds, hyundai_longitudinal) from the param
    safety_setup.hyundai_legacy = true;
@@ -303,11 +335,13 @@ index d50bbc1..3cac136 100644
 -  safety_setup.hyundai_camera_scc = false;
 -  return BUILD_SAFETY_CFG(hyundai_legacy_rx_checks, HYUNDAI_TX_MSGS);
 +  safety.s20_mad = GET_FLAG(param, HYUNDAI_PARAM_S20_MAD);
++  safety.s20_mcan_tx = GET_FLAG(param, HYUNDAI_PARAM_S20_MCAN_TX);
 +  safety.s20_long_allowed = false;
 +  safety.s20_main_on_prev = false;
 +  if (!safety_setup.hyundai_camera_scc) {
 +    safety_setup.hyundai_longitudinal = false;  // longitudinal only with the SCC harness: the radar stays on
 +    safety.s20_mad = false;  // MAD needs cruise MAIN from the radar on bus 2
++    safety.s20_mcan_tx = false;  // DH with the SCC harness only
 +  }
 +  safety.hyundai_stock_aeb = false;
 +  safety_config ret;
@@ -322,7 +356,7 @@ index d50bbc1..3cac136 100644
  }
  
  static const safety_hooks hyundai_hooks = {
-@@ -350,8 +409,15 @@ static const safety_hooks hyundai_hooks = {
+@@ -350,8 +427,15 @@ static const safety_hooks hyundai_hooks = {
    .compute_checksum = hyundai_compute_checksum,
  };
  
@@ -462,7 +496,7 @@ index e90be4d..9fbe60e 100644
              volkswagen_shared = ('TestVolkswagenMqb', 'TestVolkswagenMlb', 'TestVolkswagenMeb')
              if attr.startswith(volkswagen_shared) and current_test.startswith(volkswagen_shared):
 diff --git a/opendbc/safety/tests/test_hyundai.py b/opendbc/safety/tests/test_hyundai.py
-index 5b45f33..4f6efbb 100755
+index 5b45f33..1d89b84 100755
 --- a/opendbc/safety/tests/test_hyundai.py
 +++ b/opendbc/safety/tests/test_hyundai.py
 @@ -152,6 +152,15 @@ class TestHyundaiLegacySafety(TestHyundaiSafety):
@@ -481,7 +515,7 @@ index 5b45f33..4f6efbb 100755
  class TestHyundaiLegacySafetyEV(TestHyundaiSafety):
    SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
    SAFETY_PARAM = HyundaiSafetyFlags.EV_GAS
-@@ -263,6 +272,197 @@ class TestHyundaiLongitudinalSafetyCameraSCC(HyundaiLongitudinalBase, TestHyunda
+@@ -263,6 +272,226 @@ class TestHyundaiLongitudinalSafetyCameraSCC(HyundaiLongitudinalBase, TestHyunda
      pass
  
  
@@ -644,6 +678,35 @@ index 5b45f33..4f6efbb 100755
 +      self.safety.safety_rx_hook(self._speed_msg(100))
 +      self.safety.safety_rx_hook(self._user_brake_msg(True))
 +      self.assertFalse(self.safety.get_controls_allowed())  # brake disengages as in master
++
++
++class TestHyundaiLegacyMcanHud(unittest.TestCase):
++  """s20: g_blinker's stock HUD turn-by-turn on the DH M-CAN tap (bus 1): only the HUD IDs, only with S20_MCAN_TX
++  (2048), only on the legacy car with the SCC harness."""
++  HUD_IDS = (0x115, 0x123, 0x1E5, 0x4A9)
++
++  def _tx(self, model, param, addr, bus):
++    from opendbc.safety.tests.libsafety import libsafety_py
++    safety = libsafety_py.libsafety
++    safety.set_safety_hooks(model, int(param))
++    safety.init_tests()
++    return safety.safety_tx_hook(libsafety_py.make_CANPacket(addr, bus, b"\x00" * 8))
++
++  def test_hud_ids_only_with_flag(self):
++    legacy, cam = CarParams.SafetyModel.hyundaiLegacy, HyundaiSafetyFlags.CAMERA_SCC
++    for long in (0, HyundaiSafetyFlags.LONG):
++      for addr in self.HUD_IDS:
++        self.assertTrue(self._tx(legacy, cam | long | 2048, addr, 1), hex(addr))
++        self.assertFalse(self._tx(legacy, cam | long, addr, 1), hex(addr))   # HUD output off
++        self.assertFalse(self._tx(legacy, cam | long | 2048, addr, 0), hex(addr))  # never on the car bus
++      for addr in (0x340, 0x420, 0x421, 0x100, 0x4F1):  # nothing else on the M-CAN
++        self.assertFalse(self._tx(legacy, cam | long | 2048, addr, 1), hex(addr))
++
++  def test_not_without_scc_harness_or_other_modes(self):
++    for model, param in ((CarParams.SafetyModel.hyundaiLegacy, 2048),
++                         (CarParams.SafetyModel.hyundai, HyundaiSafetyFlags.CAMERA_SCC | 2048)):
++      for addr in self.HUD_IDS:
++        self.assertFalse(self._tx(model, param, addr, 1), hex(addr))
 +
 +
 +class TestHyundaiLegacyMadStockScc(TestHyundaiLegacyMad):
