@@ -41,7 +41,7 @@ final class SettingsView extends FrameLayout {
   static final File CMD_DIR = new File("/data/s20pilot/share/cmd");
   static final int GREEN = Color.rgb(51, 171, 76), BTN = Color.rgb(57, 57, 57), LINE = Color.rgb(51, 51, 51),
       GREY = Color.rgb(170, 170, 170), RED = Color.rgb(201, 34, 49);
-  private static final String[] PANELS = {"장치", "네트워크", "토글", "차로", "내비", "허드", "소프트웨어", "S20"};
+  private static final String[] PANELS = {"장치", "토글", "차로", "내비", "허드", "소프트웨어", "S20"};
   static final File SHARE = new File("/data/s20pilot/share");
 
   private final Supplier<JSONObject> ui;
@@ -216,13 +216,12 @@ final class SettingsView extends FrameLayout {
     content.removeAllViews();
     refreshers.clear();
     switch (idx) {
-      case 0: device(); break;
-      case 1: network(); break;
-      case 2: toggles(); break;
-      case 3: lanes(); break;
-      case 4: navi(); break;
-      case 5: hud(); break;
-      case 6: software(); break;  // with the developer rows (the 개발자 panel was merged into it)
+      case 0: device(); break;  // with the network rows (the 네트워크 panel was merged into it)
+      case 1: toggles(); break;
+      case 2: lanes(); break;
+      case 3: navi(); break;
+      case 4: hud(); break;
+      case 5: software(); break;  // with the developer rows (the 개발자 panel was merged into it)
       default: s20(); break;
     }
     for (Runnable r : refreshers) r.run();
@@ -240,6 +239,9 @@ final class SettingsView extends FrameLayout {
         + "업데이트 뒤에도 이상할 때만 쓰세요. 진행: 시작 화면 퍼센트 / APM tmux log.", "재빌드", false,
         () -> confirm("전체 재빌드", "빌드 결과를 모두 지우고 처음부터 다시 빌드할까요? 30~90분 걸리고 그동안 openpilot 을 쓸 수 없습니다.", "재빌드",
             () -> root("전체 재빌드", "rebuild")));
+    section("네트워크");
+    network();
+    section("전원");
     LinearLayout r = row("재부팅 / 전원 끄기", "폰 전체를 다시 켜거나 끕니다.");
     Button rb = button("재부팅", BTN), off = button("전원 끄기", RED);
     rb.setOnClickListener(v -> confirm("재부팅", "폰을 재부팅할까요?", "재부팅", () -> root("재부팅", "reboot")));
