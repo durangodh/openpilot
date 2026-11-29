@@ -1,0 +1,10 @@
+#!/bin/bash
+# The phone's camera list (logical multi-cameras, lenses, focal lengths) from SSH: asks the Android side
+# (autostart.sh cmdloop, word "camlist") and prints /s20share/camlist.txt. Reads camera info only.
+#   s20camlist           the important lines
+#   s20camlist all       everything
+rm -f /s20share/camlist.txt
+mkdir -p /s20share/rootcmd && echo camlist > /s20share/rootcmd/$(date +%s%N).cmd
+for i in $(seq 1 600); do [ -f /s20share/camlist.txt ] && break; sleep 0.1; done
+[ -f /s20share/camlist.txt ] || { echo "s20camlist: no answer (is autostart.sh cmdloop running?)"; exit 1; }
+if [ "$1" = all ]; then cat /s20share/camlist.txt; else grep -E "===|physical|concurrent|focal lengths|not available" /s20share/camlist.txt; fi

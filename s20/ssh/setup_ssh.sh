@@ -21,6 +21,7 @@ mkdir -p /data /root/.comma/params/d
 [ -e /data/params ] || ln -s /root/.comma/params /data/params
 chmod 755 $OP/selfdrive/apilot.py 2>/dev/null || true
 
+ln -sf $OP/s20/ssh/s20camlist /usr/local/bin/s20camlist  # camera list from SSH (wide camera work)
 for c in reboot:reboot s20restart:restart; do
   name=${c%%:*}; action=${c##*:}
   cat > /usr/local/sbin/$name <<EOS

@@ -98,6 +98,8 @@ cmdloop() {
         mode_manager) setsid sh $SELF mode manager >> $LOG/autostart.log 2>&1 & ;;
         mode_demo) setsid sh $SELF mode demo >> $LOG/autostart.log 2>&1 & ;;
         update) setsid sh $SELF update >> $LOG/autostart.log 2>&1 & ;;
+        camlist)  # the camera list (s20cam.sh list) for `s20camlist` in SSH: read-only, no camera is opened
+          sh $S20/android/s20cam.sh list > $SHARE/camlist.tmp 2>&1; chmod 644 $SHARE/camlist.tmp; mv -f $SHARE/camlist.tmp $SHARE/camlist.txt ;;
         wifi_on) cmd wifi set-wifi-enabled enabled ;;
         wifi_off) cmd wifi set-wifi-enabled disabled ;;
         wifi_scan)
