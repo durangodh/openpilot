@@ -180,6 +180,16 @@ final class OverlayView extends View {
     c.drawText("길게 누르기: 설정 → S20 → 업데이트 / openpilot 다시 시작  ·  로그 /data/s20pilot/share/log", 60, H - 40, text);
   }
 
+  /** build percent from launch_s20.sh (building.txt: start time, percent), "" when unknown */
+  private static String buildPercent() {
+    try {
+      String[] l = new String(Files.readAllBytes(BUILDING.toPath()), StandardCharsets.UTF_8).split("\n");
+      return l.length > 1 && l[1].trim().matches("\\d{1,3}") ? l[1].trim() : "";
+    } catch (Exception e) {
+      return "";
+    }
+  }
+
   /** comma 3 style spinner: the comma with a turning ring, shown until openpilot (s20uid) is up */
   private void spinner(Canvas c, int W, int H) {
     c.drawColor(BG);
@@ -194,7 +204,9 @@ final class OverlayView extends View {
     }
     long sec = (System.currentTimeMillis() - t0) / 1000;
     boolean building = BUILDING.exists() && System.currentTimeMillis() - BUILDING.lastModified() < 3 * 3600 * 1000L;
-    centered(c, building ? "업데이트 적용 중 (빌드)" : "openpilot 시작 중", cx, r.bottom + 90, 46, Color.WHITE);
+    String pct = building ? buildPercent() : "";
+    centered(c, building ? "업데이트 적용 중 (빌드" + (pct.isEmpty() ? "" : " " + pct + "%") + ")" : "openpilot 시작 중",
+        cx, r.bottom + 90, 46, Color.WHITE);
     if (building) centered(c, "몇 분 걸릴 수 있습니다 · 진행: APM tmux log", cx, r.bottom + 150, 30, GREY);
     else if (sec > 90) centered(c, "오래 걸리면: 로그 /data/s20pilot/share/log  ·  길게 누르기: 설정", cx, r.bottom + 150, 30, GREY);
   }

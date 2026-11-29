@@ -15,11 +15,24 @@ BUILT=/root/.s20_built
 head=$(git rev-parse HEAD 2>/dev/null)
 if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" != "$head" ]; then
   echo "launch_s20: $(date '+%F %T') building $head (scons -j4; log /s20share/log/build.log)"
-  date +%s > /s20share/building.txt; chmod 644 /s20share/building.txt
-  set -o pipefail
-  S20=1 scons -j4 2>&1 | tee /s20share/log/build.log  # all of it in the tmux pane too (APM "tmux log")
-  rc=$?
-  set +o pipefail
+  start=$(date +%s)
+  printf '%s\n0\n' "$start" > /s20share/building.txt; chmod 644 /s20share/building.txt
+  # scons prints "progress: N" (SConstruct, not a tty): the percent goes to building.txt for the screen
+  # ("업데이트 적용 중 (빌드 50%)") and once per percent into this pane; the rest as it is (APM "tmux log")
+  last=-1
+  S20=1 scons -j4 2>&1 | tee /s20share/log/build.log | while IFS= read -r line; do
+    case "$line" in
+      progress:*)
+        p=${line#progress: }; p=${p%%.*}
+        if [ "$p" != "$last" ]; then
+          last=$p
+          printf '%s\n%s\n' "$start" "$p" > /s20share/building.tmp && mv -f /s20share/building.tmp /s20share/building.txt
+          echo "launch_s20: build $p%"
+        fi ;;
+      *) echo "$line" ;;
+    esac
+  done
+  rc=${PIPESTATUS[0]}
   rm -f /s20share/building.txt
   if [ $rc -ne 0 ] || ! grep -q "scons: done building targets" /s20share/log/build.log; then
     echo "launch_s20: BUILD FAILED ($head). Last lines of /s20share/log/build.log:"
