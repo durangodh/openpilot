@@ -122,6 +122,10 @@
   (아니면 듣기만), 안전코드가 버스 1 에 0x115/0x123/0x1E5/0x4A9 만 허용, 펌웨어가 우리 0x115/0x123/0x1E5 를 기억했다가 AVN 의 같은
   ID 프레임 직후마다 다시 보냄 (0.3 초 이내 것만, AVN 깜빡임 방지 — g_blinker 와 같음). 안전테스트 `TestHyundaiLegacyMcanHud`.
   **변환기(CANBridge-LS 등) 없이 켜지 말 것** (저속 내결함 M-CAN 에 고속 신호가 나감)
+  게이트웨이(g_blinker `tools/dh_mcan_gateway`, ESP32-C6) 사용 중: 판다 버스 1 은 EON 메인 판다 버스 1 자리 그대로 = 게이트웨이의
+  HUD 쪽. 게이트웨이가 HUD 쪽에서 우리 0x115 를 0.3 초 안에 보면 AVN 의 0x115/0x123/0x1E5/0x4A9 를 막음 (우리는 20 Hz 로 보냄).
+  그때는 판다의 다시 보내기(echo)가 할 일이 없고, 스위치를 "차량"(직결)로 돌려도 echo 가 깜빡임을 줄임. 확인: 게이트웨이 상태
+  화면의 "나가는 중 (순정 안내 막음)" / "막은 순정 안내" 숫자
 - `tinygrad_repo` (서브모듈): `patches/tinygrad_a650.patch` — `s20/apply_patches.sh` 로 적용
   - `compiler_mesa.py`: IR3 컴파일러 a630 전용 제한에 a650 추가 (Mesa 장치 정보는 gpu_id 650 으로 조회)
   - `ops_qcom.py`: 개인 메모리(스택) 크기를 SP당 fiber 수(a630 2048, a650 4096)에 맞춤
