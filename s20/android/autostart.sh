@@ -133,6 +133,9 @@ pilotloop() {
     echo $child > $RUN/openpilot.pid
     while kill -0 $child 2>/dev/null; do sleep 2; done
     say "openpilot exited, restarting in 5 s" >> $LOG/openpilot.log
+    # for the app's error screen (comma-like): when it stopped and the end of its log
+    { date +%s; tail -n 40 $LOG/openpilot.log; } > $SHARE/op_error.tmp 2>/dev/null
+    chmod 644 $SHARE/op_error.tmp; mv -f $SHARE/op_error.tmp $SHARE/op_error.txt
     sleep 5
   done
 }

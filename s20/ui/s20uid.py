@@ -138,7 +138,28 @@ def navi_status() -> dict:
   return out
 
 
+def write_error(text: str) -> None:
+  """the crash for the app's error screen (like comma's "openpilot failed to start" window)"""
+  try:
+    path = os.path.join(SHARE, "ui_error.json")
+    with open(path + ".tmp", "w") as f:
+      json.dump({"t": time.time(), "where": "s20uid", "text": text[-6000:]}, f)
+    os.chmod(path + ".tmp", 0o644)
+    os.replace(path + ".tmp", path)
+  except OSError:
+    pass
+
+
 def main():
+  try:
+    run()
+  except Exception:
+    import traceback
+    write_error(traceback.format_exc())
+    raise
+
+
+def run():
   sm = messaging.SubMaster(["modelV2", "carState", "selfdriveState", "radarState", "extrinsicsCalibration", "deviceState",
                             "narrowRoadCameraState", "pandaStates", "carParams", "longitudinalPlan", "lateralTorqueParameters",
                             "vehicleParameters"], ignore_alive=True)

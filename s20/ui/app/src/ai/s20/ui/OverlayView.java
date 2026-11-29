@@ -75,9 +75,10 @@ final class OverlayView extends View {
       @Override public void onLongPress(MotionEvent e) { openSettings.run(); }
     });
     Thread t = new Thread(() -> {
-      long lastMod = 0, lastNet = 0;
+      long lastMod = 0, lastNet = 0, lastErr = 0;
       while (true) {
         if (System.currentTimeMillis() - lastNet > 2000) { lastNet = System.currentTimeMillis(); net = SettingsView.readJson(NET); }
+        if (System.currentTimeMillis() - lastErr > 1000) { lastErr = System.currentTimeMillis(); readErrors(); }
         try {
           long m = UI.lastModified();
           if (m != lastMod) {
@@ -117,11 +118,63 @@ final class OverlayView extends View {
     showCamera.accept(onroad || preview);
     if (preview) keepCameraOn();
     homeShown = false;
-    if (!fresh && !preview) { spinner(c, W, H); return; }
+    if (!fresh && !preview) {
+      // like comma's "openpilot failed to start" window: the crash instead of an endless spinner
+      double last = u != null ? u.optDouble("t") : 0;
+      String[] err = errorFor(last);
+      if (err != null) errorScreen(c, W, H, err[0], err[1]); else spinner(c, W, H);
+      return;
+    }
     if (!onroad && !preview) { homeShown = true; home(c, W, H, u); return; }
     if (cam.fps < 1) centered(c, "카메라 켜는 중...", W / 2f, H / 2f, 48, Color.WHITE);
     if (!fresh) { centered(c, "카메라 미리보기 (openpilot 꺼짐)", W / 2f, 80, 40, Color.WHITE); fps(c, W); return; }
     onroad(c, W, H, u, onroad);
+  }
+
+  // ---- errors (s20uid crash: share/ui_error.json; openpilot stopped: share/op_error.txt from autostart.sh pilotloop) ----
+  static final File UI_ERR = new File("/data/s20pilot/share/ui_error.json"), OP_ERR = new File("/data/s20pilot/share/op_error.txt");
+  private volatile JSONObject uiErr;
+  private volatile String opErr = "";
+  private volatile double opErrT;
+
+  private void readErrors() {
+    uiErr = SettingsView.readJson(UI_ERR);
+    try {
+      String t = new String(Files.readAllBytes(OP_ERR.toPath()), StandardCharsets.UTF_8);
+      int nl = t.indexOf('\n');
+      opErrT = Double.parseDouble(t.substring(0, nl).trim());
+      opErr = t.substring(nl + 1);
+    } catch (Exception e) { opErrT = 0; opErr = ""; }
+  }
+
+  /** {title, text} of an error newer than the last screen data (and recent), or null */
+  private String[] errorFor(double lastUi) {
+    double now = System.currentTimeMillis() / 1000.0;
+    JSONObject e = uiErr;
+    if (e != null && e.optDouble("t") > lastUi && now - e.optDouble("t") < 60)
+      return new String[]{"openpilot 화면 데이터 오류 (" + e.optString("where") + ")", e.optString("text")};
+    if (opErrT > lastUi && now - opErrT < 60 && (System.currentTimeMillis() - t0) > 20000)
+      return new String[]{"openpilot 이 멈췄습니다 (다시 시작하는 중)", opErr};
+    return null;
+  }
+
+  private void errorScreen(Canvas c, int W, int H, String title, String body) {
+    c.drawColor(BG);
+    text.setTypeface(Typeface.DEFAULT_BOLD); text.setTextAlign(Paint.Align.LEFT);
+    text.setTextSize(48); text.setColor(Color.rgb(255, 90, 90));
+    c.drawText(title, 60, 90, text);
+    text.setTypeface(Typeface.MONOSPACE); text.setTextSize(24); text.setColor(Color.rgb(230, 230, 230));
+    String[] lines = body.split("\n");
+    int maxLines = (int) ((H - 220) / 30f), from = Math.max(0, lines.length - maxLines);
+    float y = 150;
+    for (int i = from; i < lines.length; i++) {
+      String l = lines[i];
+      int n = text.breakText(l, true, W - 120, null);
+      c.drawText(n < l.length() ? l.substring(0, Math.max(0, n - 1)) + "…" : l, 60, y, text);
+      y += 30;
+    }
+    text.setTypeface(Typeface.DEFAULT_BOLD); text.setTextSize(30); text.setColor(GREY);
+    c.drawText("길게 누르기: 설정 → S20 → 업데이트 / openpilot 다시 시작  ·  로그 /data/s20pilot/share/log", 60, H - 40, text);
   }
 
   /** comma 3 style spinner: the comma with a turning ring, shown until openpilot (s20uid) is up */
