@@ -83,7 +83,8 @@ bootwarn_state() {  # on | off | other (e.g. a recovery command waiting there)
   if cmp -s $RUN/misc32 $RUN/qmmi32; then echo on; elif cmp -s $RUN/misc32 $RUN/zero32; then echo off; else echo other; fi
 }
 bootwarn_report() {  # for the app: state, and the mode this boot started in
-  echo "$(bootwarn_state) $(getprop ro.bootmode) $(getprop ro.soc.manufacturer)" > $SHARE/bootwarn.tmp
+  { echo "$(bootwarn_state) $(getprop ro.bootmode) $(getprop ro.soc.manufacturer)"
+    echo "misc[0:32]: $(od -An -tx1 $RUN/misc32 2>/dev/null | tr -s ' \n' ' ')"; } > $SHARE/bootwarn.tmp
   chmod 644 $SHARE/bootwarn.tmp; mv -f $SHARE/bootwarn.tmp $SHARE/bootwarn.txt
 }
 bootwarn() {  # bootwarn on|off
@@ -139,6 +140,7 @@ pilotloop() {
 # so it drops a file with one word into $RUN_CMD and this root loop does it. Only these words are accepted.
 cmdloop() {
   mkdir -p $RUN_CMD && chmod 777 $RUN_CMD
+  bootwarn_report 2>/dev/null
   while true; do
     for f in $RUN_CMD/*.cmd; do
       [ -f "$f" ] || continue
