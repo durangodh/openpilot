@@ -40,6 +40,9 @@ class Controls:
     self.mad_long_engaged = True
     from s20.glb.route_steer import NooRouteSteer
     self.noo_route = NooRouteSteer() if os.getenv("S20") is not None else None
+    # s20: carrot's lateral settings (manual torque tune, steer ratio, steering delay, NNFF; s20/controls/carrot_lat.py)
+    from s20.controls.carrot_lat import Settings as CarrotLatSettings
+    self.carrot_lat = CarrotLatSettings() if os.getenv("S20") is not None else None
     cloudlog.info("controlsd got CarParams")
 
     self.CI = interfaces[self.CP.carFingerprint](self.CP)
@@ -66,7 +69,11 @@ class Controls:
     elif self.CP.lateralTuning.which() == 'pid':
       self.LaC = LatControlPID(self.CP, self.CI, DT_CTRL)
     elif self.CP.lateralTuning.which() == 'torque':
-      self.LaC = LatControlTorque(self.CP, self.CI, DT_CTRL)
+      if self.carrot_lat is not None:
+        from s20.controls.carrot_lat import LatControlTorqueS20
+        self.LaC = LatControlTorqueS20(self.CP, self.CI, DT_CTRL, self.carrot_lat)
+      else:
+        self.LaC = LatControlTorque(self.CP, self.CI, DT_CTRL)
 
   def update(self):
     self.sm.update(15)
@@ -83,6 +90,10 @@ class Controls:
     lp = self.sm['vehicleParameters']
     x = max(lp.stiffnessFactor, 0.1)
     sr = max(lp.steerRatio, 0.1)
+    if self.carrot_lat is not None:  # s20: carrot's SteerRatioRate / CustomSR
+      from s20.controls.carrot_lat import steer_ratio
+      cs_ = self.carrot_lat.get()
+      sr = steer_ratio(lp.steerRatio, cs_["SteerRatioRate"], cs_["CustomSR"])
     self.VM.update_params(x, sr)
 
     steer_angle_without_offset = math.radians(CS.steeringAngleDeg - lp.angleOffsetDeg)
@@ -137,9 +148,12 @@ class Controls:
         new_desired_curvature = self.noo_route.apply(
           new_desired_curvature, CS.vEgo, CC.latActive, CS.steeringPressed,
           self.sm['s20Noo'] if self.sm.alive['s20Noo'] else None,
-          self.sm["lateralDelay"].lateralDelay + LAT_SMOOTH_SECONDS)
+          self.s20_lat_delay() + LAT_SMOOTH_SECONDS)
     self.desired_curvature, curvature_limited = clip_curvature(CS.vEgo, self.desired_curvature, new_desired_curvature, lp.roll)
-    lat_delay = self.sm["lateralDelay"].lateralDelay + LAT_SMOOTH_SECONDS
+    lat_delay = self.s20_lat_delay() + LAT_SMOOTH_SECONDS
+    if self.carrot_lat is not None and hasattr(self.LaC, "model_data"):  # s20: NNFF reads the plan and the pitch
+      self.LaC.model_data = model_v2
+      self.LaC.pitch_in = float(self.calibrated_pose.orientation.y) if self.calibrated_pose is not None else 0.0
 
     actuators.curvature = self.desired_curvature
     steer, lateral_output, lac_log = self.LaC.update(CC.latActive, CS, self.VM, lp,
@@ -161,6 +175,14 @@ class Controls:
         setattr(actuators, p, 0.0)
 
     return CC, lac_log
+
+  def s20_lat_delay(self) -> float:
+    """lagd's learned steering delay, or carrot's SteerActuatorDelay setting (s20) when that is set"""
+    learned = self.sm["lateralDelay"].lateralDelay
+    if self.carrot_lat is None:
+      return learned
+    from s20.controls.carrot_lat import lat_delay
+    return lat_delay(learned, self.carrot_lat.get()["SteerActuatorDelay"])
 
   def publish(self, CC, lac_log):
     CS = self.sm['carState']

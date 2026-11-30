@@ -24,6 +24,10 @@ DEFAULTS = {
   "S20AlertCritical": 0,             # critical alert sounds (take control now, ...): off by request, the screen alert stays
   "ShowCarrotHud": 1,                # g_blinker: the carrot HUD box (bottom left of the driving screen), 0 hides it
   "S20CamFocus": 155,                # main camera focus x100 in the HAL's units (far 143, 3 m 200); 0 = autofocus
+  # carrot's lateral settings (s20/controls/carrot_lat.py); off / as learned by default
+  "LateralTorqueCustom": 0, "LateralTorqueAccelFactor": 2780, "LateralTorqueFriction": 98,
+  "LateralTorqueKpV": 80, "LateralTorqueKiV": 15, "LateralTorqueKf": 100,
+  "SteerRatioRate": 100, "CustomSR": 0, "SteerActuatorDelay": 0, "NNFF": 0,
 }
 # g_blinker's lane change / NOO / remote / ESP32 blinker settings (s20/glb), names, defaults and ranges as g_blinker
 GLB_DEFAULTS = {
@@ -59,7 +63,10 @@ RANGES = {"S20NaviApp": (0, 4), "S20NaviSpeedCtrl": (0, 1), "AutoNaviSpeedCtrlEn
           "AutoNaviSpeedBumpSpeed": (10, 60), "AutoNaviSpeedSafetyFactor": (80, 120), "AutoNaviSectionBoost": (0, 30),
           "AutoNaviSpeedDecelRate": (20, 300), "AutoNaviSpeedReleaseDist": (0, 100), "S20Hud": (0, 1),
           "MadModeEnabled": (0, 1), "AutoResumeFromGas": (0, 1), "McanHudTbt": (0, 1), "McanHudClock": (0, 1),
-          "McanHudEta": (0, 1), "McanHudSignalTime": (0, 1), "McanHudLeadGo": (0, 1), "McanHudCameraText": (0, 1), "S20AlertVolume": (20, 100), "S20AlertCritical": (0, 1), "S20AlertWarning": (0, 1), "ShowCarrotHud": (0, 1), "S20CamFocus": (0, 300)}
+          "McanHudEta": (0, 1), "McanHudSignalTime": (0, 1), "McanHudLeadGo": (0, 1), "McanHudCameraText": (0, 1), "S20AlertVolume": (20, 100), "S20AlertCritical": (0, 1), "S20AlertWarning": (0, 1), "ShowCarrotHud": (0, 1), "S20CamFocus": (0, 300),
+          "LateralTorqueCustom": (0, 1), "LateralTorqueAccelFactor": (500, 5000), "LateralTorqueFriction": (0, 300),
+          "LateralTorqueKpV": (10, 300), "LateralTorqueKiV": (0, 100), "LateralTorqueKf": (50, 200),
+          "SteerRatioRate": (30, 200), "CustomSR": (0, 300), "SteerActuatorDelay": (0, 100), "NNFF": (0, 1)}
 for _k, (_d, _lo, _hi) in (HUD_DEFAULTS | GLB_DEFAULTS).items():
   DEFAULTS[_k], RANGES[_k] = _d, (_lo, _hi)
 

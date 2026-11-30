@@ -209,6 +209,14 @@ Android 16 은 카메라 서비스가 `/system/bin/cameraserver` 안에 들어 �
 2026-11-30 데모 측정 (`tests/model_stat.sh`): 주행·광각 20.0 Hz, 모델 19.9 Hz, 35.4 ms 평균 / 45.2 ms 최대, 프레임 손실 0.5 % 최대 → **통과**; 주행·광각 프레임 평균 3.9 ms 차이, 짝 못 찾은 프레임 0 (`/s20share/s20camerad.txt`).
 SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드는 `echo main-only|uw-only > /data/s20pilot/camera.mode`.
 
+### 조향 튜닝 (캐럿 방식, `controls/carrot_lat.py`)
+ajouatom/openpilot carrot-wip 의 조향 설정을 master 토크 제어기에 옮김. 설정 → 차로 → "조향 튜닝 (캐럿 방식)", 1초 안에 반영,
+기본은 모두 꺼짐 / 학습값 그대로. `LateralTorqueCustom` (토크 계수·마찰·P/I 게인·피드포워드 배율을 직접; master 의 PID 는
+횡가속도 공간이라 P/I 기본은 master 의 0.8 / 0.15, DH 기본 튜닝 2.78 / 0.098), `SteerRatioRate` (학습 SR 배율), `CustomSR` (SR 고정),
+`SteerActuatorDelay` (lagd 학습 지연 대신 고정), `NNFF` (Twilsonco 신경망 피드포워드, 캐럿과 같은 토크 공간 PID 1.0 / 0.1,
+모델 `controls/nnff_models/HYUNDAI_GENESIS.json` = 캐럿 저장소의 DH 모델, 2023 다른 DH 데이터·순정 토크 한도; 조향이 꺼져 있을 때만
+전환). 화면의 LT / SR 표시는 실제로 쓰는 값 (직접 설정·SR 배율 반영). `controls/test_carrot_lat.py`.
+
 ### GPS (`s20gpsd`)
 화면 앱(GpsBridge)이 안드로이드 GNSS 위치를 `/s20share/gps.json` 에 쓰고, `s20gpsd` 가 `gpsLocationExternal`
 (출처 android, 2 초 넘은 위치는 hasFix=false) 로 보냄 — 콤마의 ubloxd 역할. 권한·위치 켜기는 autostart.sh.
