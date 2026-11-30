@@ -127,7 +127,10 @@ module body_solid() {
   translate([mount_x - eon_slot_w / 2, eon_y(eon_slot_a[1] - play), z_pad - eps])
     cube([eon_slot_w, eon_y(eon_slot_a[0] + play) - eon_y(eon_slot_a[1] - play), eon_z(eon_slot_b + 0.3) - z_pad + eps]);
   // joint lugs on the top and bottom walls, one on each side of the split
-  for (s = splits, z = [in_w + wall - eps, -wall - lug_h + eps]) translate([s[0] - s[1], -lip_t(), z]) cube([2 * s[1], y_out + lip_t(), lug_h]);
+  // joint lugs on the top wall, one on each side of each joint
+  for (s = splits) translate([s[0] - s[1], -lip_t(), in_w + wall - eps]) cube([2 * s[1], y_out + lip_t(), lug_h]);
+  // the bottom: a rail the lugs' depth along the whole length, flat underneath (the joints' bolts run inside it)
+  translate([-wall, -lip_t(), -wall - lug_h]) cube([in_l + 2 * wall, y_out + lip_t(), lug_h + eps]);
 }
 
 module body_cuts() {
@@ -154,15 +157,24 @@ module body_cuts() {
     // exhaust slots right of the fan
     for (i = [0 : 4]) translate([fan_x + fan / 2 + 8 + i * 8, y_back - 1, 14]) cube([4, back + 2, in_w - 28]);
   }
-  // air slots in the bottom wall (none under the joint lugs)
-  if (bottom_vents) for (i = [0 : 7]) let(x = 12 + i * 18) if (len([for (s = splits) if (x + 10 > s[0] - s[1] - 2 && x < s[0] + s[1] + 2) 1]) == 0)
-    translate([x, 1.5, -wall - 1]) cube([10, in_t - 3, wall + 2]);
+  // air slots through the bottom wall and rail (none at the joints' bolts)
+  if (bottom_vents) for (i = [0 : 7]) let(x = 12 + i * 18) if (len([for (s = splits) if (x + 10 > s[0] - s[1] - 8 && x < s[0] + s[1] + 8) 1]) == 0)
+    translate([x, 1.5, -wall - lug_h - 1]) cube([10, in_t - 3, wall + lug_h + 2]);
   // EON piece screws: pilots straight down into the pad (its screw axis is the pad's normal)
   for (dx = [-1, 1]) translate([mount_x + dx * eon_hole_dx / 2, eon_y(eon_hole_a), in_w + 1.2]) cylinder(d = m3_pilot, h = 40);
-  // joint bolts along x through both lugs, a nut trap in the right lug
-  for (s = splits, z = [in_w + wall + lug_h / 2, -wall - lug_h / 2]) {
-    translate([s[0] - s[1] - 1, (y_out - lip_t()) / 2, z]) rotate([0, 90, 0]) cylinder(d = m3, h = 2 * s[1] + 2);
-    translate([s[0] + s[1] - 3, (y_out - lip_t()) / 2, z]) rotate([0, 90, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 4, $fn = 6);
+  // joint bolts along x: on top through both lugs with a nut trap in the right one; at the bottom inside the rail,
+  // the head and the nut in pockets open to the underside (the nut drops in from below and cannot turn)
+  jy = (y_out - lip_t()) / 2;
+  for (s = splits) {
+    zt = in_w + wall + lug_h / 2;
+    translate([s[0] - s[1] - 1, jy, zt]) rotate([0, 90, 0]) cylinder(d = m3, h = 2 * s[1] + 2);
+    translate([s[0] + s[1] - 3, jy, zt]) rotate([0, 90, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 4, $fn = 6);
+    zb = -wall - lug_h / 2;
+    translate([s[0] - s[1], jy, zb]) rotate([0, 90, 0]) cylinder(d = m3, h = 2 * s[1] + 4);
+    translate([s[0] - s[1] - 7, jy - 3.5, -wall - lug_h - 1]) cube([7, 7, lug_h / 2 + 1 + 3.2]);  // head
+    hull() for (dz = [0, -lug_h]) translate([s[0] + s[1], jy, zb + dz]) rotate([0, 90, 0]) rotate([0, 0, 30])
+      cylinder(d = m3_nut / cos(30), h = 3, $fn = 6);                                               // nut
+    translate([s[0] + s[1] + 3, jy - 2, -wall - lug_h - 1]) cube([3, 4, lug_h / 2 + 1 + 2]);        // bolt tip
   }
 }
 
