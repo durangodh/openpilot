@@ -558,17 +558,43 @@ final class SettingsView extends FrameLayout {
   }
 
   private void extraStepper(String key, String title, String desc, int step, String unit, int lo, int hi) {
+    extraStepper(key, title, desc, step, unit, lo, hi, null);
+  }
+
+  /** label: what the current value means, shown under the description (null: none) */
+  private void extraStepper(String key, String title, String desc, int step, String unit, int lo, int hi,
+                            java.util.function.IntFunction<String> label) {
     LinearLayout r = row(title, desc);
     TextView v = text(getContext(), "", 22, Color.WHITE, true);
     v.setGravity(Gravity.CENTER); v.setMinWidth(dp(150));
+    TextView meaning = null;
+    if (label != null) {
+      meaning = text(getContext(), "", 17, Color.rgb(120, 200, 255), true);
+      meaning.setPadding(0, dp(8), dp(24), 0);
+      r.addView(meaning);
+    }
+    final TextView mv = meaning;
     Button minus = button("–", BTN), plus = button("+", BTN);
-    minus.setOnClickListener(x -> { int n = Math.max(lo, Math.min(hi, vals.optInt(key) - step)); send("put_extra", key, n); v.setText(n + unit); });
-    plus.setOnClickListener(x -> { int n = Math.max(lo, Math.min(hi, vals.optInt(key) + step)); send("put_extra", key, n); v.setText(n + unit); });
+    minus.setOnClickListener(x -> { int n = Math.max(lo, Math.min(hi, vals.optInt(key) - step)); send("put_extra", key, n); v.setText(n + unit); if (mv != null) mv.setText(label.apply(n)); });
+    plus.setOnClickListener(x -> { int n = Math.max(lo, Math.min(hi, vals.optInt(key) + step)); send("put_extra", key, n); v.setText(n + unit); if (mv != null) mv.setText(label.apply(n)); });
     actions(r, minus, v, plus);
     refreshers.add(() -> {
       minus.setEnabled(online); plus.setEnabled(online);
-      if (!fresh(key)) v.setText(vals.optInt(key) + unit);
+      if (!fresh(key)) { v.setText(vals.optInt(key) + unit); if (mv != null) mv.setText(label.apply(vals.optInt(key))); }
     });
+  }
+
+  /** what a main camera focus value (S20CamFocus, x100 HAL units) means */
+  static String focusLabel(int n) {
+    if (n <= 0) return "지금: 자동 초점 — 카메라가 스스로 맞춤 (주행 중 화각이 흔들릴 수 있어 비추천)";
+    String where = n < 140 ? "먼 곳보다 더 멀리 (먼 곳도 흐려질 수 있음)"
+        : n < 150 ? "먼 곳에 맞춤 (가까운 곳은 흐림)"
+        : n < 160 ? "먼 곳 위주"
+        : n <= 170 ? "먼 곳과 가까운 곳 사이 (권장)"
+        : n < 190 ? "가까운 곳 위주 (먼 곳이 조금 흐려질 수 있음)"
+        : n <= 210 ? "약 3m 앞에 맞춤 (먼 곳은 흐림)"
+        : "아주 가까운 곳 (주행에 맞지 않음)";
+    return "지금: " + where + (n == 165 ? " · 기본값" : "");
   }
 
   private void software() {
@@ -771,8 +797,9 @@ final class SettingsView extends FrameLayout {
     bd.setOnClickListener(v -> confirm("demo 모드", "판다 없이 모델만 돌려 주행 화면을 보여줍니다. GPU 를 계속 써서 폰이 따뜻해집니다.", "demo", () -> root("demo 모드", "mode_demo")));
     actions(m, cur, bm, bd);
     refreshers.add(() -> cur.setText(readMode() + "   "));
-    extraStepper("S20CamFocus", "주 카메라 초점", "주행 영상 카메라의 고정 초점 (바로 적용). 숫자가 클수록 가까운 곳이 선명. "
-        + "먼 곳 143, 3m 앞 200 정도, 기본 165. 0 = 자동 초점 (주행에는 권하지 않음: 화각이 흔들림)", 5, "", 0, 300);
+    extraStepper("S20CamFocus", "주 카메라 초점", "주행 영상 카메라의 고정 초점 (누르면 1초 안에 바로 적용, 다시 시작 없음). "
+        + "숫자가 클수록 가까운 곳이 선명하고, 작을수록 먼 곳이 선명합니다. 먼 곳 143, 3m 앞 200 정도, 기본 165. "
+        + "0 = 자동 초점. 주행에는 먼 곳이 더 중요하니 150~175 사이를 권합니다.", 5, "", 0, 300, SettingsView::focusLabel);
     LinearLayout bw = row("언락 경고 건너뛰기 (실험)", " ");
     TextView bwd = (TextView) bw.getTag();
     Button bwb = button("", BTN);
