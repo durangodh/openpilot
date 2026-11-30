@@ -327,7 +327,7 @@ start() {
   if alive pilotloop; then say "already running (autostart.sh restart to restart)"; return; fi
   say "start, mode $(mode)"
   echo "autostart_start $(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks; chmod 666 $SHARE/boot_marks 2>/dev/null
-  bootanim_sync
+  bootanim_module
   sh $S20/android/perf.sh > /dev/null 2>&1  # full speed while openpilot starts; powerloop saves power once offroad
   setenforce 0 2>/dev/null
   setsid sh $SELF powerloop > /dev/null 2>&1 &
@@ -401,18 +401,39 @@ EOF
   if cmp -s $SVC.tmp $SVC; then rm -f $SVC.tmp; else mv -f $SVC.tmp $SVC; chmod 755 $SVC; fi
 }
 
-# after an update: the boot animation in the Magisk module follows the repo's (from the next boot); another module
-# replacing the boot animation too would hide ours
-bootanim_sync() {
+# the boot animation (GENESIS, s20/ui/bootanim) in our Magisk module, from the next boot: made when missing, kept
+# equal to the repo's after an update. Another module that only swaps the boot animation (lineage_short_boot: the
+# Lineage screen at the end of the boot) would hide ours: it is turned off (its 'disable' file, as Magisk's switch;
+# on again there); one that does more is only reported
+bootanim_module() {
   ANIM=$S20/ui/bootanim/bootanimation.zip
-  [ -d $MOD ] && [ -f $ANIM ] || return 0
+  [ -f $ANIM ] || { say "WARN: $ANIM missing, boot logo not changed"; return 0; }
+  if [ ! -f $MOD/module.prop ]; then
+    rm -rf $MOD; mkdir -p $MOD
+    printf 'id=s20bootanim\nname=s20 openpilot boot logo\nversion=1\nversionCode=1\nauthor=s20pilot\ndescription=GENESIS boot animation for openpilot on the S20 FE\n' > $MOD/module.prop
+    n=0
+    for d in /product/media /system/product/media /system/media; do
+      if [ -f $d/bootanimation.zip ]; then
+        case $d in /product/*) t=$MOD/system/product/media ;; *) t=$MOD$d ;; esac
+        mkdir -p $t && cp -f $ANIM $t/bootanimation.zip && chmod 644 $t/bootanimation.zip && n=$((n+1))
+      fi
+    done
+    [ $n = 0 ] && { mkdir -p $MOD/system/product/media; cp -f $ANIM $MOD/system/product/media/; chmod 644 $MOD/system/product/media/bootanimation.zip; }
+    say "boot logo: Magisk module $MOD (from the next boot)"
+  fi
   for t in $(find $MOD/system -name bootanimation.zip 2>/dev/null); do
     cmp -s $ANIM $t || { cp -f $ANIM $t && chmod 644 $t && say "boot logo updated: $t (from the next boot)"; }
   done
   for m in /data/adb/modules/*; do
     [ "$m" = "$MOD" ] || [ -f $m/disable ] || [ -f $m/remove ] && continue
-    find $m/system -name 'bootanimation*.zip' 2>/dev/null | grep -q . \
-      && say "WARN: Magisk module $(basename $m) also replaces the boot animation: turn it off in Magisk to see ours"
+    find $m/system -name 'bootanimation*.zip' 2>/dev/null | grep -q . || continue
+    # only files under system/, all of them boot animations: nothing else of it is lost by turning it off
+    other=$(find $m/system -type f ! -name 'bootanimation*.zip' 2>/dev/null | head -n 1)
+    if [ -z "$other" ] && ! ls $m/*.sh $m/system.prop $m/sepolicy.rule $m/zygisk $m/webroot > /dev/null 2>&1; then
+      touch $m/disable && say "Magisk module $(basename $m) only swapped the boot animation: turned off (from the next boot)"
+    else
+      say "WARN: Magisk module $(basename $m) also replaces the boot animation (and more): turn it off in Magisk to see ours"
+    fi
   done
   return 0
 }
@@ -423,22 +444,7 @@ install() {
   say "autostart at boot: $SVC"
 
   # 2. boot logo: a Magisk module replaces the boot animation (from the next boot)
-  ANIM=$S20/ui/bootanim/bootanimation.zip
-  if [ -f $ANIM ]; then
-    rm -rf $MOD; mkdir -p $MOD
-    printf 'id=s20bootanim\nname=s20 openpilot boot logo\nversion=1\nversionCode=1\nauthor=s20pilot\ndescription=comma boot animation for openpilot on the S20 FE\n' > $MOD/module.prop
-    n=0
-    for d in /product/media /system/product/media /system/media; do
-      if [ -f $d/bootanimation.zip ]; then
-        case $d in /product/*) t=$MOD/system/product/media ;; *) t=$MOD$d ;; esac
-        mkdir -p $t && cp -f $ANIM $t/bootanimation.zip && chmod 644 $t/bootanimation.zip && n=$((n+1))
-      fi
-    done
-    [ $n = 0 ] && { mkdir -p $MOD/system/product/media; cp -f $ANIM $MOD/system/product/media/; chmod 644 $MOD/system/product/media/bootanimation.zip; }
-    say "boot logo: Magisk module $MOD (from the next boot)"
-  else
-    say "WARN: $ANIM missing, boot logo not changed"
-  fi
+  bootanim_module
 
   # 3. the screen app, as the home screen
   cp -f $S20/ui/app/s20ui.apk /data/local/tmp/s20ui.apk && chmod 644 /data/local/tmp/s20ui.apk
