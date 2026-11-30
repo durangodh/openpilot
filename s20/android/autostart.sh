@@ -136,7 +136,9 @@ camloop() {
 
 pilotloop() {
   child=""
-  trap 'stop_child; exit 0' TERM INT
+  # stop only our own openpilot: the shared pid file may already be the next loop's (stop() waits for us, but the
+  # trap runs late, after the current sleep)
+  trap '[ -n "$child" ] && { kill -TERM -$child 2>/dev/null; kill -TERM $child 2>/dev/null; }; exit 0' TERM INT
   while true; do
     rotate $LOG/openpilot.log
     m=$(mode)
@@ -404,7 +406,13 @@ start_screen() {
 stop() {
   touch $RUN/stopping  # pilotloop: the openpilot exit that follows is not an error
   for l in pilotloop powerloop camloop; do
-    alive $l && kill -TERM "$(cat $RUN/$l.pid)" 2>/dev/null
+    if alive $l; then
+      _lp=$(cat $RUN/$l.pid); kill -TERM "$_lp" 2>/dev/null
+      # wait until it is really gone (a shell runs its trap only after its current sleep): a loop still alive when
+      # the next start() runs would stop the new openpilot
+      for _ in 1 2 3 4 5 6; do kill -0 "$_lp" 2>/dev/null || break; sleep 1; done
+      kill -KILL "$_lp" 2>/dev/null
+    fi
     rm -f $RUN/$l.pid
   done
   stop_child
