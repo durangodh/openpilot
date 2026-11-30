@@ -193,6 +193,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"S20AlertCritical", {PERSISTENT, INT, "0"}},
     {"S20AlertWarning", {PERSISTENT, INT, "0"}},
     {"ShowCarrotHud", {PERSISTENT, INT, "1"}},
+    {"S20CamFocus", {PERSISTENT, INT, "165"}},
     {"LatOffsetCm", {PERSISTENT, INT, "0"}},
     {"BtRemoteDevice", {PERSISTENT, STRING}},
     {"BtRemoteMapping", {PERSISTENT, STRING}},

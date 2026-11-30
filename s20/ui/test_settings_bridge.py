@@ -92,6 +92,15 @@ class TestSettingsBridge(unittest.TestCase):
     self.assertEqual(self.b.values()["ShowCarrotHud"], 0)
     self.assertFalse(self.send({"op": "put_extra", "key": "ShowCarrotHud", "value": 2})["ok"])
 
+  def test_camera_focus_setting(self):  # S20CamFocus: x100 HAL units, 0 = autofocus; s20uid mirrors it for the bridge
+    self.assertEqual(self.b.values()["S20CamFocus"], 165)
+    self.assertTrue(self.send({"op": "put_extra", "key": "S20CamFocus", "value": 180})["ok"])
+    self.assertEqual(self.b.values()["S20CamFocus"], 180)
+    self.assertFalse(self.send({"op": "put_extra", "key": "S20CamFocus", "value": 400})["ok"])
+    from s20.ui.s20uid import focus_text
+    self.assertEqual(focus_text(180), "1.80d")
+    self.assertEqual(focus_text(0), "auto")
+
   def test_remote_learn(self):
     import os
     self.assertTrue(self.send({"op": "remote_learn", "value": "lane_left|short"})["ok"])

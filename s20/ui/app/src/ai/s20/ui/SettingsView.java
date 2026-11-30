@@ -771,6 +771,8 @@ final class SettingsView extends FrameLayout {
     bd.setOnClickListener(v -> confirm("demo 모드", "판다 없이 모델만 돌려 주행 화면을 보여줍니다. GPU 를 계속 써서 폰이 따뜻해집니다.", "demo", () -> root("demo 모드", "mode_demo")));
     actions(m, cur, bm, bd);
     refreshers.add(() -> cur.setText(readMode() + "   "));
+    extraStepper("S20CamFocus", "주 카메라 초점", "주행 영상 카메라의 고정 초점 (바로 적용). 숫자가 클수록 가까운 곳이 선명. "
+        + "먼 곳 143, 3m 앞 200 정도, 기본 165. 0 = 자동 초점 (주행에는 권하지 않음: 화각이 흔들림)", 5, "", 0, 300);
     LinearLayout bw = row("언락 경고 건너뛰기 (실험)", " ");
     TextView bwd = (TextView) bw.getTag();
     Button bwb = button("", BTN);

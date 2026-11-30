@@ -67,6 +67,7 @@ final class Streamer {
     Exposure ae;  // null: the camera's AE runs at an exact [fps, fps] range
     long t0 = System.nanoTime(), n0 = 0, m0 = 0;
     volatile long lastFrameDuration, lastExposure;  // as reported by the HAL
+    String focusWant = "";                            // the focus file's text the request was set from
     volatile float lastFocus = -1;                    // lens focus distance the HAL reports (diopters, 1/m)
 
     Cam(Spec s) throws Exception {
@@ -158,6 +159,38 @@ final class Streamer {
     });
   }
 
+  // focus. This HAL's focus distances are not real diopters (UNCALIBRATED: on the S20 FE main camera autofocus put a
+  // scene 10+ m away at "1.43" and a TV 3 m away at "2.0"), so its "0 = infinity" is past the real infinity and
+  // blurred, and its hyperfocal value was off too. Default: fixed at FAR_FOCUS (where autofocus puts far scenes, a
+  // little towards near so 3 m stays sharp). focus.txt: "auto" (continuous autofocus), "<n>d" (that HAL value), "inf"
+  static final float FAR_FOCUS = 1.65f;
+  static final String FOCUS_FILE = "/data/s20pilot/share/focus.txt";
+
+  private static String readFocus() {
+    try { return new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(FOCUS_FILE))).trim(); }
+    catch (Exception e) { return ""; }
+  }
+
+  private static void applyFocus(Cam c, String want) {
+    CaptureRequest.Builder rb = c.rb;
+    Float minFocus = c.ch.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+    Integer cal = c.ch.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION);
+    String calName = cal == null ? "?" : cal == 0 ? "uncalibrated" : cal == 1 ? "approximate" : "calibrated";
+    c.focusWant = want;
+    if (want.equals("auto")) {
+      rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
+      Log.i("camera " + c.pl.id + ": continuous autofocus (focus.txt), focus distances " + calName);
+      return;
+    }
+    float d = FAR_FOCUS;
+    if (want.equals("inf")) d = 0f;
+    else if (want.endsWith("d")) { try { d = Float.parseFloat(want.substring(0, want.length() - 1)); } catch (Exception e) { d = FAR_FOCUS; } }
+    d = Math.max(0f, Math.min(minFocus != null ? minFocus : 10f, d));
+    rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+    rb.set(CaptureRequest.LENS_FOCUS_DISTANCE, d);
+    Log.i("camera " + c.pl.id + String.format(": focus fixed at %.2f (HAL units, %s; focus.txt: auto, <n>d or inf)", d, calName));
+  }
+
   private void setup(Cam c) {
     CaptureRequest.Builder rb = c.rb;
     CameraCharacteristics ch = c.ch;
@@ -169,29 +202,16 @@ final class Streamer {
     if (dc != null && dc.length > 0) rb.set(CaptureRequest.DISTORTION_CORRECTION_MODE, CaptureRequest.DISTORTION_CORRECTION_MODE_OFF);
     Float minFocus = ch.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
     if (minFocus != null && minFocus > 0) {
-      // focus. This HAL's focus distances are not real diopters (UNCALIBRATED: on the S20 FE main camera autofocus
-      // put a scene 10+ m away at "1.43" and a TV 3 m away at "2.0"), so its "0 = infinity" is past the real infinity
-      // and blurred, and its hyperfocal value was off too. Default: fixed at FAR_FOCUS, where autofocus puts far
-      // scenes, a little towards near so 3 m stays sharp. /data/s20pilot/share/focus.txt for trying: "auto"
-      // (continuous autofocus), "<n>d" (that HAL value), or "inf" (its 0)
-      final float FAR_FOCUS = 1.65f;
-      String want = "";
-      try { want = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/data/s20pilot/share/focus.txt"))).trim(); }
-      catch (Exception e) { /* none: the default */ }
-      Integer cal = ch.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION);
-      String calName = cal == null ? "?" : cal == 0 ? "uncalibrated" : cal == 1 ? "approximate" : "calibrated";
-      if (want.equals("auto")) {
-        rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
-        Log.i("camera " + c.pl.id + ": continuous autofocus (focus.txt), focus distances " + calName);
-      } else {
-        float d = FAR_FOCUS;
-        if (want.equals("inf")) d = 0f;
-        else if (want.endsWith("d")) { try { d = Float.parseFloat(want.substring(0, want.length() - 1)); } catch (Exception e) { d = FAR_FOCUS; } }
-        d = Math.max(0f, Math.min(minFocus, d));
-        rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
-        rb.set(CaptureRequest.LENS_FOCUS_DISTANCE, d);
-        Log.i("camera " + c.pl.id + String.format(": focus fixed at %.2f (HAL units, %s; focus.txt: auto, <n>d or inf)", d, calName));
-      }
+      applyFocus(c, readFocus());
+      // live: the focus file (the app's setting S20CamFocus, mirrored by s20uid; or written over SSH) is read every
+      // second and a change goes to the next repeating request
+      handler.postDelayed(new Runnable() {
+        @Override public void run() {
+          String w = readFocus();
+          if (!w.equals(c.focusWant) && c.session != null) { applyFocus(c, w); c.repeat(); }
+          handler.postDelayed(this, 1000);
+        }
+      }, 1000);
     }
     Range<Integer>[] ranges = ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
     if (ranges != null) for (Range<Integer> r : ranges) {
