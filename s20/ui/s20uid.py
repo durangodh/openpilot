@@ -255,11 +255,6 @@ def run():
   tmp = OUT + ".tmp"
   last_write = 0.0
   marked = set()  # boot timing marks already written
-  try:  # boot stage mark: the screen data process is up (the app's boot progress)
-    with open(os.path.join(SHARE, "boot_marks"), "a") as m:
-      m.write(f"s20uid_start {time.clock_gettime(time.CLOCK_BOOTTIME):.2f}\n")
-  except OSError:
-    pass
   while True:
     sm.update(50)
     calib = sm["extrinsicsCalibration"]

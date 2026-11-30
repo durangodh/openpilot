@@ -3,9 +3,6 @@
 #   bash s20/launch_s20.sh            manager: openpilot like a comma 3 (offroad home screen, onroad with the panda + car)
 #   bash s20/launch_s20.sh demo       no panda: camera + driving model (demo car) + screen data, to test the screen
 cd "$(dirname "$0")/.." || exit 1
-# boot stage marks (s after the kernel started) for the screen app's boot progress and `s20boottime`
-mark() { echo "$1 $(cut -d' ' -f1 /proc/uptime)" >> /s20share/boot_marks 2>/dev/null; }
-mark launch_start
 source launch_env.sh
 source .venv/bin/activate || { echo "launch_s20: no .venv, run s20/build.sh first"; exit 1; }
 bash s20/apply_patches.sh > /dev/null || echo "launch_s20: WARN s20 patches did not apply"  # after a git pull
@@ -28,7 +25,6 @@ if [ -f /root/.s20_clean_build ]; then  # settings -> 장치 -> 전체 재빌드
 fi
 if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" != "$head" ]; then
   echo "launch_s20: $(date '+%F %T') building $head (scons -j4; log /s20share/log/build.log)"
-  mark build_start
   start=$(date +%s)
   printf '%s\n0\n' "$start" > /s20share/building.txt; chmod 644 /s20share/building.txt
   # scons prints "progress: N" (SConstruct, not a tty): the percent goes to building.txt for the screen
@@ -60,7 +56,6 @@ if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" != "$head" ]; then
   fi
   echo "$head" > $BUILT
   echo "launch_s20: build done"
-  mark build_done
 fi
 # for the app (settings -> S20 -> 업데이트): "<epoch> <commit>" of the last good build; the chroot's /root is not readable there
 if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" = "$head" ] && [ "$(cut -d' ' -f2 /s20share/built.txt 2>/dev/null)" != "$head" ]; then
@@ -70,7 +65,6 @@ export S20_BUS1_MCAN=${S20_BUS1_MCAN:-1}  # this car: panda bus 1 is M-CAN (not 
 
 # the camera bridge (s20cam, Android side) makes road.ring; s20camerad waits for fresh frames itself
 for i in $(seq 60); do [ -f /s20share/road.ring ] && break; sleep 1; done
-mark camera_ready
 # wide.ring: only with the ultra-wide toggle; s20camerad publishes it only while it is being written (a stale one is skipped)
 echo "launch_s20: $(date '+%F %T') mode $S20_MODE"
 echo "openpilot_launch $(cut -d' ' -f1 /proc/uptime)" >> /s20share/boot_marks 2>/dev/null

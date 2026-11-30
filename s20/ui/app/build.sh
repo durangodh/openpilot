@@ -5,9 +5,12 @@ set -e
 cd "$(dirname "$0")"
 : "${ANDROID_JAR:?}"; : "${BT:?}"
 rm -rf build && mkdir -p build/classes build/assets
-# start screen: g_blinker's boot logo (GENESIS) and spinner ring, as on the EON and the charging screen
-cp ../charger/genesis_logo.png build/assets/spinner_comma.png
-cp ../charger/spinner_track.png build/assets/spinner_track.png
+# comma logo + spinner ring from openpilot (git lfs files)
+IMG=../../../openpilot/selfdrive/assets/images
+for f in spinner_comma.png spinner_track.png; do
+  head -c 8 $IMG/$f | grep -q PNG || { echo "$IMG/$f is a git lfs pointer: git lfs pull --include='openpilot/selfdrive/assets/images/*'"; exit 1; }
+  cp $IMG/$f build/assets/
+done
 cp hud/*.png build/assets/  # g_blinker driving screen pictures (speed_bg, speed_bump, turn / lane-change arrows)
 "$BT/aapt2" link -o build/base.apk --manifest AndroidManifest.xml -I "$ANDROID_JAR" --min-sdk-version 30 --target-sdk-version 30 -A build/assets
 javac --release 17 -cp "$ANDROID_JAR" -d build/classes $(find src -name '*.java')
