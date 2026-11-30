@@ -175,6 +175,8 @@ cmdloop() {
             cs=$(pidof cameraserver | cut -d' ' -f1)
             f=$(grep -o '/[^ ]*libcameraservice[^ ]*\.so' /proc/$cs/maps 2>/dev/null | head -n 1)
             [ -n "$f" ] || f=$(find /system /system_ext /apex /vendor -name 'libcameraservice*.so' 2>/dev/null | head -n 1)
+            # Android 16: the camera service is linked into the cameraserver program itself
+            [ -n "$f" ] || f=$(readlink /proc/$cs/exe 2>/dev/null)
             echo "cameraserver pid $cs, its camera service library: ${f:-not found}"
             grep -o '/[^ ]*camera[^ ]*\.so' /proc/$cs/maps 2>/dev/null | sort -u | head -n 20 | sed 's/^/  loaded: /'
             if [ -n "$f" ] && cp -f "$f" $SHARE/libcameraservice.so; then
