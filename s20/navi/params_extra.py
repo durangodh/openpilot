@@ -23,7 +23,7 @@ DEFAULTS = {
   "S20AlertWarning": 0,              # warning sounds (prompts, pre-alert): off by request, the screen alert stays
   "S20AlertCritical": 0,             # critical alert sounds (take control now, ...): off by request, the screen alert stays
   "ShowCarrotHud": 1,                # g_blinker: the carrot HUD box (bottom left of the driving screen), 0 hides it
-  "S20CamFocus": 165,                # main camera focus x100 in the HAL's units (far 143, 3 m 200); 0 = autofocus
+  "S20CamFocus": 155,                # main camera focus x100 in the HAL's units (far 143, 3 m 200); 0 = autofocus
 }
 # g_blinker's lane change / NOO / remote / ESP32 blinker settings (s20/glb), names, defaults and ranges as g_blinker
 GLB_DEFAULTS = {

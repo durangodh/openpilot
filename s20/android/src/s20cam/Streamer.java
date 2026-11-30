@@ -163,7 +163,7 @@ final class Streamer {
   // scene 10+ m away at "1.43" and a TV 3 m away at "2.0"), so its "0 = infinity" is past the real infinity and
   // blurred, and its hyperfocal value was off too. Default: fixed at FAR_FOCUS (where autofocus puts far scenes, a
   // little towards near so 3 m stays sharp). focus.txt: "auto" (continuous autofocus), "<n>d" (that HAL value), "inf"
-  static final float FAR_FOCUS = 1.65f;
+  static final float FAR_FOCUS = 1.55f;
   static final String FOCUS_FILE = "/data/s20pilot/share/focus.txt";
 
   private static String readFocus() {

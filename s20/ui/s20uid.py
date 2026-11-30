@@ -242,7 +242,7 @@ def focus_text(v) -> str:
   try:
     v = int(v)
   except (TypeError, ValueError):
-    v = 165
+    v = 155
   return "auto" if v <= 0 else f"{v / 100:.2f}d"
 
 
@@ -302,7 +302,7 @@ def run():
     settings.poll(engaged=ss.enabled)
     if time.monotonic() - t_settings > 1.0 or settings.last is not seen_cmd:  # right away after a command
       settings_vals, t_settings, seen_cmd = settings.values(), time.monotonic(), settings.last
-      focus_file(settings_vals.get("S20CamFocus", 165))
+      focus_file(settings_vals.get("S20CamFocus", 155))
     if time.monotonic() - t_navi > 0.5:
       navi, t_navi = navi_status(), time.monotonic()
       tpms = read_tpms()

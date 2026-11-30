@@ -594,7 +594,7 @@ final class SettingsView extends FrameLayout {
         : n < 190 ? "가까운 곳 위주 (먼 곳이 조금 흐려질 수 있음)"
         : n <= 210 ? "약 3m 앞에 맞춤 (먼 곳은 흐림)"
         : "아주 가까운 곳 (주행에 맞지 않음)";
-    return "지금: " + where + (n == 165 ? " · 기본값" : "");
+    return "지금: " + where + (n == 155 ? " · 기본값" : "");
   }
 
   private void software() {
@@ -798,7 +798,7 @@ final class SettingsView extends FrameLayout {
     actions(m, cur, bm, bd);
     refreshers.add(() -> cur.setText(readMode() + "   "));
     extraStepper("S20CamFocus", "주 카메라 초점", "주행 영상 카메라의 고정 초점 (누르면 1초 안에 바로 적용, 다시 시작 없음). "
-        + "숫자가 클수록 가까운 곳이 선명하고, 작을수록 먼 곳이 선명합니다. 먼 곳 143, 3m 앞 200 정도, 기본 165. "
+        + "숫자가 클수록 가까운 곳이 선명하고, 작을수록 먼 곳이 선명합니다. 먼 곳 143, 3m 앞 200 정도, 기본 155. "
         + "0 = 자동 초점. 주행에는 먼 곳이 더 중요하니 150~175 사이를 권합니다.", 5, "", 0, 300, SettingsView::focusLabel);
     LinearLayout bw = row("언락 경고 건너뛰기 (실험)", " ");
     TextView bwd = (TextView) bw.getTag();
