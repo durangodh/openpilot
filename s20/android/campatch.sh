@@ -59,6 +59,9 @@ case "$1" in
     mounted && unmount
     restart; echo "off: original camera service"; status ;;
   status) status ;;
-  ensure) mounted && exit 0; sh "$0" on ;;  # on if not on yet (the camera bridge, dual mode)
+  ensure)  # on unless the RUNNING camera service already has both patches (a mounted copy alone is not enough)
+    pid=$(pidof cameraserver | cut -d' ' -f1)
+    [ -n "$pid" ] && [ "$(bytes /proc/$pid/exe)" = "88258052" ] && [ "$(bytes /proc/$pid/exe $OFF2)" = "26000014" ] && exit 0
+    echo "camera service not patched (pid ${pid:-none}): patching"; sh "$0" on ;;
   *) echo "usage: campatch.sh on|off|status"; exit 1 ;;
 esac

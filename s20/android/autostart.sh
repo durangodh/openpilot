@@ -71,7 +71,11 @@ CAM_FILE=/data/s20pilot/camera.mode
 # the cameras: both at once like a comma (main = road frame, ultra-wide = wide frame), always. The old single-camera
 # modes stay reachable from SSH for tests (echo main-only|uw-only > /data/s20pilot/camera.mode, autostart.sh
 # restart); the old settings switch's "main" / "uw" no longer count
-cammode() { case "$(cat $CAM_FILE 2>/dev/null)" in uw-only) echo uw ;; main-only) echo main ;; *) echo dual ;; esac; }
+cammode() {
+  # both cameras failed this boot (dual_failed holds the boot's id): the ultra-wide alone until the next boot
+  [ "$(cat $RUN/dual_failed 2>/dev/null)" = "$(cat /proc/sys/kernel/random/boot_id)" ] && { echo uw; return; }
+  case "$(cat $CAM_FILE 2>/dev/null)" in uw-only) echo uw ;; main-only) echo main ;; *) echo dual ;; esac
+}
 
 # ---- unlock warning (settings -> S20 -> "언락 경고 건너뛰기", experimental, off by default) ----
 # Samsung Snapdragon bootloaders boot in the factory test mode (QMMI) while the misc partition starts with "qmmi", and
@@ -112,6 +116,7 @@ bootwarn() {  # bootwarn on|off
 # ---- loops (each runs in its own session, started by "start") ----
 
 camloop() {
+  quick=0
   while true; do
     rotate $LOG/s20cam.log
     c=$(cammode); args=""
@@ -128,8 +133,17 @@ camloop() {
     fi
     echo $c > $SHARE/cam_active.txt; chmod 644 $SHARE/cam_active.txt
     say "camera bridge start (camera $c)" >> $LOG/s20cam.log
+    t0=$(cut -d. -f1 /proc/uptime)
     sh $S20/android/s20cam.sh auto ctrl=off $args >> $LOG/s20cam.log 2>&1
     say "camera bridge exited ($?), restarting in 3 s" >> $LOG/s20cam.log
+    # both cameras keep failing (a camera evicted within seconds): the ultra-wide alone for the rest of this boot,
+    # instead of the preview going dark / bright with every restart
+    if [ $c = dual ] && [ $(( $(cut -d. -f1 /proc/uptime) - t0 )) -lt 15 ]; then quick=$((quick + 1)); else quick=0; fi
+    if [ $quick -ge 3 ]; then
+      cat /proc/sys/kernel/random/boot_id > $RUN/dual_failed
+      say "dual cameras: the bridge failed 3 times in a row, ultra-wide alone until reboot" >> $LOG/s20cam.log
+      quick=0
+    fi
     sleep 3
   done
 }
