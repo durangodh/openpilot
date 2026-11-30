@@ -147,6 +147,8 @@ pilotloop() {
     child=$!
     echo $child > $RUN/openpilot.pid
     while kill -0 $child 2>/dev/null; do sleep 2; done
+    # stopped on purpose (mode change, restart, update): no error screen
+    if [ -f $RUN/stopping ]; then say "openpilot stopped (on purpose)" >> $LOG/openpilot.log; exit 0; fi
     say "openpilot exited, restarting in 5 s" >> $LOG/openpilot.log
     # for the app's error screen (comma-like): when it stopped and the end of its log
     { date +%s; tail -n 40 $LOG/openpilot.log; } > $SHARE/op_error.tmp 2>/dev/null
@@ -355,6 +357,7 @@ stop_child() {
 # ---- commands ----
 
 start() {
+  rm -f $RUN/stopping
   [ -f $SVC ] && write_svc
   if ! alive cmdloop; then setsid sh $SELF cmdloop > /dev/null 2>&1 & echo $! > $RUN/cmdloop.pid; fi  # app requests
   if ! alive netloop; then setsid sh $SELF netloop > /dev/null 2>&1 & echo $! > $RUN/netloop.pid; fi  # Wi-Fi state
@@ -399,6 +402,7 @@ start_screen() {
 }
 
 stop() {
+  touch $RUN/stopping  # pilotloop: the openpilot exit that follows is not an error
   for l in pilotloop powerloop camloop; do
     alive $l && kill -TERM "$(cat $RUN/$l.pid)" 2>/dev/null
     rm -f $RUN/$l.pid
