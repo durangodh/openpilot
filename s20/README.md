@@ -209,6 +209,13 @@ Android 16 은 카메라 서비스가 `/system/bin/cameraserver` 안에 들어 �
 2026-11-30 데모 측정 (`tests/model_stat.sh`): 주행·광각 20.0 Hz, 모델 19.9 Hz, 35.4 ms 평균 / 45.2 ms 최대, 프레임 손실 0.5 % 최대 → **통과**; 주행·광각 프레임 평균 3.9 ms 차이, 짝 못 찾은 프레임 0 (`/s20share/s20camerad.txt`).
 SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드는 `echo main-only|uw-only > /data/s20pilot/camera.mode`.
 
+### 코어 지정 (콤마처럼)
+S20 은 openpilot 이 PC 로 보지만 SD865 는 콤마와 같은 배치 (0-3 저전력, 4-6 고성능, 7 최고성능): `S20` 이면 콤마처럼 코어와
+실시간 우선순위를 줌 (`common/realtime.py`, pandad, loggerd; 실패해도 멈추지 않고 로그 한 줄). openpilot 은 top-app cpuset
+(0-7, autostart.sh pilotloop), 주행 중에는 퀄컴 core_ctl 이 큰 코어를 쉬게 하지 않도록 min_cpus = max (`android/perf.sh`),
+커널이 옮기면 5초마다 다시 고정. 2026-12-01 데모 (`tests/core_stat.sh`, `tests/model_stat.sh`): modeld 7번 코어 FIFO 54,
+모델 25.4 ms 평균 / 31.4 ms 최대, 프레임 손실 0 % (코어 지정 전 33.6 / 39.6 ms, 그 전 35.4 / 45.2 ms).
+
 ### 조향 튜닝 (캐럿 방식, `controls/carrot_lat.py`)
 ajouatom/openpilot carrot-wip 의 조향 설정을 master 토크 제어기에 옮김. 설정 → 차로 → "조향 튜닝 (캐럿 방식)", 1초 안에 반영,
 기본은 모두 꺼짐 / 학습값 그대로. `LateralTorqueCustom` (토크 계수·마찰·P/I 게인·피드포워드 배율을 직접; master 의 PID 는
