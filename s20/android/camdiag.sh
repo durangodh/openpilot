@@ -28,6 +28,8 @@ for pair in "a=0 b=2" "a=2 b=0"; do
 done
 # who refused the second camera: the camera service (cost / eviction) or the vendor HAL (open failed)?
 echo "==== WHO system log while the second camera was refused"
-logcat -d -v brief 2>/dev/null | grep -iE "evict|conflict|resource cost|max_cameras|MAX_CAMERAS|too many|EUSERS|Too many users|Users|connectHelper|handleEvictions|openCamera|initializeImpl|Camera3-Device|CamX.*(fail|error)|CHIUSECASE.*(fail|error)|camxhal3|cameraserver.*(error|fail)" | grep -v "s20cam\]" | head -40
+logcat -d -v brief -s CameraService:* Camera3-Device:* CameraDeviceClient:* CameraProviderManager:* Camera2ClientBase:* CameraService_proxy:* 2>/dev/null | grep -v "^-----" | head -30
+echo "---- vendor HAL lines about opening / sessions (not frame noise)"
+logcat -d -v brief 2>/dev/null | grep -E "CamX|CHIUSECASE|CHIPIPELINE|camxhal3" | grep -iE "open|session|max|resource|fail|reject|busy|usage|limit" | grep -viE "ReturnFrameworkResult|tonemap|FDE|DisplayConfig|ReleaseOneSubDevice|GetSensorMode|CreateAndSubmitCommand" | head -20
 echo "==== done: openpilot starts again"
 setsid sh -c "sleep 3; sh $S20/android/autostart.sh restart" >> /data/s20pilot/share/log/autostart.log 2>&1 &
