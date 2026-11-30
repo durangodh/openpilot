@@ -68,7 +68,10 @@ mode() { cat $MODE_FILE 2>/dev/null || echo manager; }
 # which camera makes the frames (settings -> S20 -> "광각 카메라로 두 영상"): main = the main camera (0) for the road
 # frame only (default); uw = the ultra-wide (2) alone for both the wide frame and the road frame (its middle, scaled up)
 CAM_FILE=/data/s20pilot/camera.mode
-cammode() { [ "$(cat $CAM_FILE 2>/dev/null)" = uw ] && echo uw || echo main; }
+# the cameras: both at once like a comma (main = road frame, ultra-wide = wide frame), always. The old single-camera
+# modes stay reachable from SSH for tests (echo main-only|uw-only > /data/s20pilot/camera.mode, autostart.sh
+# restart); the old settings switch's "main" / "uw" no longer count
+cammode() { case "$(cat $CAM_FILE 2>/dev/null)" in uw-only) echo uw ;; main-only) echo main ;; *) echo dual ;; esac; }
 
 # ---- unlock warning (settings -> S20 -> "언락 경고 건너뛰기", experimental, off by default) ----
 # Samsung Snapdragon bootloaders boot in the factory test mode (QMMI) while the misc partition starts with "qmmi", and
@@ -113,6 +116,17 @@ camloop() {
     rotate $LOG/s20cam.log
     c=$(cammode); args=""
     [ $c = uw ] && args="road=2 wide=2"
+    # both cameras at once (like a comma): the camera service patch (s20/android/campatch.sh, until reboot) lets the
+    # main and the ultra-wide stream together; every frame is written and s20camerad pairs them by time
+    if [ $c = dual ]; then
+      if sh $S20/android/campatch.sh ensure >> $LOG/s20cam.log 2>&1; then
+        args="road=0 wide=2 pick=0"
+      else  # patch not possible (another Android build?): both frames from the ultra-wide alone, as before
+        say "dual cameras: camera service patch failed, ultra-wide alone instead" >> $LOG/s20cam.log
+        c=uw; args="road=2 wide=2"
+      fi
+    fi
+    echo $c > $SHARE/cam_active.txt; chmod 644 $SHARE/cam_active.txt
     say "camera bridge start (camera $c)" >> $LOG/s20cam.log
     sh $S20/android/s20cam.sh auto ctrl=off $args >> $LOG/s20cam.log 2>&1
     say "camera bridge exited ($?), restarting in 3 s" >> $LOG/s20cam.log
@@ -163,7 +177,7 @@ cmdloop() {
         rebuild) rm -f /data/s20pilot/rootfs/root/.s20_built; touch /data/s20pilot/rootfs/root/.s20_clean_build
           setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         # camera choice; modeld picks its inputs when it starts, so the camera bridge and openpilot restart
-        cam_main|cam_uw)
+        cam_main|cam_uw|cam_dual)
           echo "${a#cam_}" > $CAM_FILE; chmod 644 $CAM_FILE
           setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         # the early boot screen in the Magisk boot image (s20/bootspin/install.sh), for `s20bootspin` in SSH

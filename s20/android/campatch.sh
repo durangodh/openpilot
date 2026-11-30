@@ -3,7 +3,7 @@
 # "resource cost" of 100 and every S20 FE camera costs 100, so it refuses the second camera ("rejected (existing
 # client(s) with higher priority)", s20camdiag). This lays a copy with the limit at 300 over /system/bin/cameraserver
 # (a bind mount, nothing on /system changes) and restarts the camera service. A reboot or "off" undoes it.
-#   sh campatch.sh on | off | status
+#   sh campatch.sh on | off | status | ensure (on unless it already is)
 # Only for the build it was made from (LineageOS 23 r8q 20261114): the program's sha256 and the bytes at the patch
 # places are checked first. Two patches (with only the first the service still refused: the HAL also lists the
 # cameras as conflicting):
@@ -59,5 +59,6 @@ case "$1" in
     mounted && unmount
     restart; echo "off: original camera service"; status ;;
   status) status ;;
+  ensure) mounted && exit 0; sh "$0" on ;;  # on if not on yet (the camera bridge, dual mode)
   *) echo "usage: campatch.sh on|off|status"; exit 1 ;;
 esac

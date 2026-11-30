@@ -771,24 +771,6 @@ final class SettingsView extends FrameLayout {
     bd.setOnClickListener(v -> confirm("demo 모드", "판다 없이 모델만 돌려 주행 화면을 보여줍니다. GPU 를 계속 써서 폰이 따뜻해집니다.", "demo", () -> root("demo 모드", "mode_demo")));
     actions(m, cur, bm, bd);
     refreshers.add(() -> cur.setText(readMode() + "   "));
-    LinearLayout w = row("광각 카메라로 두 영상 (실험)", "켜면 일반 카메라 대신 광각 카메라(1.74mm) 하나로 주행 영상(가운데를 잘라 확대)과 "
-        + "광각 영상을 함께 만들어, 콤마 3 처럼 모델에 두 영상을 넣습니다. 이 폰은 두 카메라를 동시에 켤 수 없어서 쓰는 방법입니다. "
-        + "바꾸면 카메라와 openpilot 이 다시 시작됩니다 (주행 중에는 못 바꿈).");
-    Button wb = button("", BTN);
-    wb.setMinWidth(dp(120));
-    wb.setOnClickListener(v -> {
-      boolean on = readCamMode().equals("uw");
-      confirm("광각 카메라로 두 영상", on ? "일반 카메라로 돌아갈까요? openpilot 이 다시 시작됩니다."
-          : "광각 카메라 하나로 두 영상을 만들까요? openpilot 이 다시 시작됩니다.", on ? "끄기" : "켜기",
-          () -> root("카메라 변경", on ? "cam_main" : "cam_uw"));
-    });
-    actions(w, wb);
-    refreshers.add(() -> {
-      boolean on = readCamMode().equals("uw");
-      wb.setText(on ? "켜짐" : "꺼짐");
-      wb.setBackground(round(on ? GREEN : Color.rgb(90, 90, 90), 30));
-      wb.setEnabled(!st.optBoolean("engaged")); wb.setAlpha(wb.isEnabled() ? 1f : 0.4f);
-    });
     LinearLayout bw = row("언락 경고 건너뛰기 (실험)", " ");
     TextView bwd = (TextView) bw.getTag();
     Button bwb = button("", BTN);

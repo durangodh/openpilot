@@ -264,7 +264,7 @@ final class OverlayView extends View {
         panda.isEmpty() ? (demo ? WARN : BAD) : GOOD); y += ch + 20;
     boolean camOk = camRingFresh();
     // like comma devices the camera runs only while driving: off is normal here
-    card(c, pad, y, sw - pad, y + ch, "카메라", (camOk ? "켜짐" : "주행 시 켜짐") + (wideCam() ? " · 광각" : ""), camOk ? GOOD : GREY);
+    card(c, pad, y, sw - pad, y + ch, "카메라", (camOk ? "켜짐" : "주행 시 켜짐") + camLabel(), camOk ? GOOD : GREY);
 
     // main panel
     float x0 = sw + 50, x1 = W - 50;
@@ -747,14 +747,19 @@ final class OverlayView extends View {
   private boolean wideOn;
   private long wideChecked;
 
-  private boolean wideCam() {
+  private String camModeLabel = "";
+
+  /** what the camera bridge runs (cam_active.txt): " · 두 카메라" (both at once, the default), " · 광각" (ultra-wide alone) or "" */
+  private String camLabel() {
     long now = android.os.SystemClock.elapsedRealtime();
     if (now - wideChecked > 2000) {
       wideChecked = now;
-      try {
-        wideOn = new String(java.nio.file.Files.readAllBytes(new java.io.File("/data/s20pilot/camera.mode").toPath())).trim().equals("uw");
-      } catch (Exception e) { wideOn = false; }
+      String m;
+      try { m = new String(java.nio.file.Files.readAllBytes(new java.io.File("/data/s20pilot/share/cam_active.txt").toPath())).trim(); }
+      catch (Exception e) { m = ""; }
+      camModeLabel = m.equals("uw") ? " · 광각" : m.equals("dual") ? " · 두 카메라" : "";
+      wideOn = !camModeLabel.isEmpty();
     }
-    return wideOn;
+    return camModeLabel;
   }
 }

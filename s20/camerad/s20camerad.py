@@ -7,6 +7,10 @@ The bridge makes the frames look like comma 3 frames (1928x1208, 2648 px road fo
 deviceType "pc" and sensor "unknown" openpilot uses its comma 3 camera config. The S20 FE camera runs at a fixed
 30 fps (the HAL ignores a 50 ms frame duration), so frames are picked on a 50 ms grid: 2 of every 3, 20 Hz on average.
 The bridge does that itself now (ring flag "picked", only those frames are copied); an older bridge's rings are picked here.
+
+Both cameras at once (the default: main camera = road, ultra-wide = wide, two sensors that do not expose a common
+shutter): the bridge writes every frame of both (pick=0); the road frames are picked here and each goes out together
+with the wide frame closest to it in time (at 30 fps at most ~17 ms apart; modeld pairs them by timestamp too).
 """
 import os, sys, time
 import numpy as np
@@ -62,6 +66,22 @@ class Cam:
     return self.buf
 
 
+def closest_frame(ring, ts: int, wait: float = 0.03):
+  """The frame in ring closest in time to ts (sensor ns): the last few slots; while its newest frame is still older
+  than ts, waits for the next one (up to wait seconds), which may be closer. None if the ring has nothing readable."""
+  end, best = time.monotonic() + wait, None
+  while True:
+    lid = ring.latest_id()
+    for fid in range(max(0, lid - 3), lid + 1):
+      r = ring.read(fid)
+      if r is not None and (best is None or abs(r[1] - ts) < abs(best[1] - ts)):
+        best = r
+    newest = ring.read(lid) if lid >= 0 else None
+    if newest is None or newest[1] >= ts or time.monotonic() > end:
+      return best
+    time.sleep(0.002)
+
+
 def main():
   cams = []
   for name, msg, stream in CAMERAS:
@@ -97,6 +117,12 @@ def main():
   if not cams:
     raise SystemExit(f"s20camerad: no camera rings in {SHARE}; start s20cam on the Android side first")
 
+  road = next((c for c in cams if c.msg == "narrowRoadCameraState"), None)
+  wide = next((c for c in cams if c.msg == "wideRoadCameraState"), None)
+  # two separate cameras (their rings are not picked by the bridge): the wide frames follow the road frames
+  pair = road is not None and wide is not None and not road.ring.picked and not wide.ring.picked
+  if pair:
+    print("s20camerad: two cameras: each road frame goes out with the wide frame closest to it in time")
   pm = messaging.PubMaster([c.msg for c in cams])
   vipc = VisionIpcServer("camerad")
   for c in cams:
@@ -104,10 +130,25 @@ def main():
     print(f"s20camerad: {c.msg} {c.ring.width}x{c.ring.height} focal {c.ring.focal:.1f} px, stride {c.stride}")
   vipc.start_listener()
 
-  sent, t_log = 0, time.monotonic()
+  def send(c, nv12, fid, sensor_ts, written_ns):
+    vipc.send(c.stream, c.to_vipc(nv12), c.frame_id, sensor_ts, sensor_ts + 1_000_000)
+    dat = messaging.new_message(c.msg, valid=True)
+    fd = getattr(dat, c.msg)
+    fd.frameId = c.frame_id
+    fd.frameIdSensor = fid
+    fd.timestampSof = sensor_ts
+    fd.timestampEof = sensor_ts + 1_000_000
+    fd.processingTime = (boottime_ns() - written_ns) / 1e9
+    fd.transform = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    pm.send(c.msg, dat)
+    c.frame_id += 1
+
+  sent, t_log, pair_dt, pairs, unpaired = 0, time.monotonic(), 0, 0, 0
   while True:
     idle = True
     for c in cams:
+      if pair and c is wide:
+        continue  # sent with the road frames
       fid = c.ring.latest_id()
       if 0 <= fid < c.last_id - 8:  # the bridge restarted: its frame ids start again from 0
         print(f"s20camerad: {c.msg} camera bridge restarted")
@@ -125,21 +166,20 @@ def main():
       c.prev_ts = sensor_ts
       if not c.ring.picked and not c.picker.take(sensor_ts, c.frame_ns):
         continue
-      vipc.send(c.stream, c.to_vipc(nv12), c.frame_id, sensor_ts, sensor_ts + 1_000_000)
-      dat = messaging.new_message(c.msg, valid=True)
-      fd = getattr(dat, c.msg)
-      fd.frameId = c.frame_id
-      fd.frameIdSensor = fid
-      fd.timestampSof = sensor_ts
-      fd.timestampEof = sensor_ts + 1_000_000
-      fd.processingTime = (boottime_ns() - written_ns) / 1e9
-      fd.transform = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
-      pm.send(c.msg, dat)
-      c.frame_id += 1
+      send(c, nv12, fid, sensor_ts, written_ns)
       sent += 1
+      if pair and c is road:
+        w = closest_frame(wide.ring, sensor_ts)
+        if w is not None and abs(w[1] - sensor_ts) < 40_000_000:
+          send(wide, w[3], w[0], w[1], w[2])
+          pair_dt += abs(w[1] - sensor_ts)
+          pairs += 1
+        else:
+          unpaired += 1
     if time.monotonic() - t_log > 10:
-      print(f"s20camerad: {sent / (time.monotonic() - t_log):.1f} frames/s sent")
-      sent, t_log = 0, time.monotonic()
+      extra = f", road/wide {pair_dt / max(pairs, 1) / 1e6:.1f} ms apart on average, {unpaired} unpaired" if pair else ""
+      print(f"s20camerad: {sent / (time.monotonic() - t_log):.1f} frames/s sent{extra}")
+      sent, t_log, pair_dt, pairs, unpaired = 0, time.monotonic(), 0, 0, 0
     if idle:
       time.sleep(0.002)
 

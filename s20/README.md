@@ -196,6 +196,18 @@ openpilot 준비 36.0 s → **22.8 s**, 화면 앱 33.6 s → 29.3 s.
 - **초기 화면 `s20spin`** (`bootspin/`, 충전 링 구간에만): 커널 직후부터 `/data` 가 붙을 때까지 GENESIS 로고 + 도는 스피너 + "openpilot booting" 을 화면에 직접 (DRM dumb buffer) 그림, 가로 거치에 맞게 돌려서. 첫 그림을 올리고 **바로 DRM master 를 놓고** (그 뒤는 버퍼 메모리에만 그림), 백라이트를 켬 (70 %). `/data` (init 의 `/proc/1/mounts`) 또는 post-fs-data 서비스 / 화면 HAL 이 보이면 멈춤, 부팅 애니메이션이 뜨면 종료, 최대 60 초, 충전 모드면 안 함. 로그 `/dev/s20spin.log`. Magisk 부트 이미지 `overlay.d`: SSH `s20bootspin install` (boot 백업 `/data/s20pilot/backup/boot.before_s20spin.img` 처음 한 번, 쓰고 다시 읽어 비교) / `remove` / `status`. 2026-11-30 첫 시도: 링이 검게 바뀌고 그림 안 보임 (백라이트), 화면 HAL (18.99 s) 뒤까지 master 를 쥐어 부팅 뒤에도 검은 화면 → `remove` 로 복구 (mksh 에서 명령 목록 버그 수정 후). 고친 판 미검증.
 - **부팅 애니메이션 / 시작 화면**: 원래대로 (콤마 스피너). 부팅 애니메이션은 `lineage_short_boot` 모듈이 덮어씀 (`s20bootspin status` 에 표시).
 
+### 두 카메라 동시 (콤마 방식, 기본)
+주 카메라(0) = 주행 영상, 초광각(2) = 광각 영상을 **동시에** 씀. 이 폰의 카메라 서비스는 원래 거절함: 카메라마다 비용 100 / 한도
+100, 그리고 삼성 HAL 이 0·2 를 "동시 사용 불가" 로 신고 (`s20camdiag` 로그 `rejected (existing client(s) with higher priority)`).
+Android 16 은 카메라 서비스가 `/system/bin/cameraserver` 안에 들어 있어서, 그 사본의 4바이트 두 곳을 고쳐 덮어씀
+(`android/campatch.sh`, bind mount, 재부팅하면 원래대로 → 카메라 브리지가 시작할 때마다 다시 켬):
+`CameraClientManager()` 의 한도 `mov w8,#100` → `#300` (파일 0xc1fac), `ClientDescriptor::isConflicting()` 의 HAL 목록 검사 건너뜀
+(0xf8ae8). 이 빌드(LineageOS 23 r8q 20261114, sha256 bd9871b0…) 와 바이트를 먼저 확인하고, 다르면 아무것도 안 바꾸고
+**초광각 하나 모드로 자동 전환**. 2026-11-30 확인: 패치 후 0+2 동시 30 fps, 20 fps 고정에서 640×480 / 1920×824 /
+4032×3024+4000×3000 모두 둘 다 20.0 fps. 브리지는 두 카메라의 모든 프레임을 쓰고(`pick=0`), `s20camerad` 가 주행 프레임을 20 Hz 로
+고르며 각 주행 프레임에 시간이 가장 가까운 광각 프레임을 짝지어 보냄 (30 fps 에서 최대 ~17 ms 차이; 로그에 평균 차이).
+SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드는 `echo main-only|uw-only > /data/s20pilot/camera.mode`.
+
 ### GPS (`s20gpsd`)
 화면 앱(GpsBridge)이 안드로이드 GNSS 위치를 `/s20share/gps.json` 에 쓰고, `s20gpsd` 가 `gpsLocationExternal`
 (출처 android, 2 초 넘은 위치는 hasFix=false) 로 보냄 — 콤마의 ubloxd 역할. 권한·위치 켜기는 autostart.sh.
