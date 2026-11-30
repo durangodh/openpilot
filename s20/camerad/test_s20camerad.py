@@ -15,6 +15,11 @@ class FakeRing:
   def latest_id(self):
     return len(self.frames) - 1
 
+  def sensor_ts(self, fid):
+    if fid < 0 or fid >= len(self.frames) or fid < len(self.frames) - 4:
+      return None
+    return self.frames[fid][1]
+
   def read(self, fid):
     if fid < 0 or fid >= len(self.frames) or fid < len(self.frames) - 4:
       return None  # overwritten
@@ -51,6 +56,16 @@ class TestClosestFrame(unittest.TestCase):
     t0 = time.monotonic()
     self.assertEqual(self.closest(r, 50_000_000, wait=0.03)[1], 0)
     self.assertLess(time.monotonic() - t0, 0.2)
+
+  def test_copies_only_the_chosen_frame(self):
+    r = FakeRing()
+    for ts in (0, 33_000_000, 66_000_000, 100_000_000):
+      r.add(ts)
+    reads = []
+    orig = r.read
+    r.read = lambda fid: reads.append(fid) or orig(fid)
+    self.closest(r, 70_000_000, wait=0)
+    self.assertEqual(reads, [2])
 
   def test_empty_ring(self):
     self.assertIsNone(self.closest(FakeRing(), 1, wait=0))

@@ -67,18 +67,20 @@ class Cam:
 
 
 def closest_frame(ring, ts: int, wait: float = 0.03):
-  """The frame in ring closest in time to ts (sensor ns): the last few slots; while its newest frame is still older
-  than ts, waits for the next one (up to wait seconds), which may be closer. None if the ring has nothing readable."""
-  end, best = time.monotonic() + wait, None
+  """The frame in ring closest in time to ts (sensor ns): the last few slots, compared by their timestamps only (a frame
+  is 3.5 MB: only the chosen one is copied); while the newest frame is still older than ts, waits for the next one (up
+  to wait seconds), which may be closer. None if the ring has nothing readable."""
+  end = time.monotonic() + wait
   while True:
     lid = ring.latest_id()
+    best, best_ts = None, None
     for fid in range(max(0, lid - 3), lid + 1):
-      r = ring.read(fid)
-      if r is not None and (best is None or abs(r[1] - ts) < abs(best[1] - ts)):
-        best = r
-    newest = ring.read(lid) if lid >= 0 else None
-    if newest is None or newest[1] >= ts or time.monotonic() > end:
-      return best
+      t = ring.sensor_ts(fid)
+      if t is not None and (best is None or abs(t - ts) < abs(best_ts - ts)):
+        best, best_ts = fid, t
+    newest = ring.sensor_ts(lid) if lid >= 0 else None
+    if newest is None or newest >= ts or time.monotonic() > end:
+      return ring.read(best) if best is not None else None
     time.sleep(0.002)
 
 
@@ -178,7 +180,13 @@ def main():
           unpaired += 1
     if time.monotonic() - t_log > 10:
       extra = f", road/wide {pair_dt / max(pairs, 1) / 1e6:.1f} ms apart on average, {unpaired} unpaired" if pair else ""
-      print(f"s20camerad: {sent / (time.monotonic() - t_log):.1f} frames/s sent{extra}")
+      line = f"s20camerad: {sent / (time.monotonic() - t_log):.1f} frames/s sent{extra}"
+      print(line)
+      try:  # also a small file for SSH (the manager's output is in tmux)
+        with open(os.path.join(SHARE, "s20camerad.txt"), "w") as f:
+          f.write(time.strftime("%H:%M:%S ") + line + "\n")
+      except OSError:
+        pass
       sent, t_log, pair_dt, pairs, unpaired = 0, time.monotonic(), 0, 0, 0
     if idle:
       time.sleep(0.002)

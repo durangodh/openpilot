@@ -17,6 +17,12 @@ class Ring:
   def latest_id(self) -> int:
     return struct.unpack_from("<Q", self.mm, 24)[0] - 1  # -1: nothing yet
 
+  def sensor_ts(self, frame_id: int):
+    """the sensor timestamp of frame_id (ns) without copying the frame, or None if it is not (or no longer) there"""
+    meta = 64 + 32 * (frame_id % self.slots)
+    seq, fid, sensor_ts, _ = struct.unpack_from("<4Q", self.mm, meta)
+    return sensor_ts if seq == frame_id + 1 and fid == frame_id else None
+
   def read(self, frame_id: int):
     """(frame_id, sensor_ts_ns, written_ns, nv12 bytes) for frame_id, or None if it was overwritten or torn."""
     slot = frame_id % self.slots
