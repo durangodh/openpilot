@@ -5,10 +5,10 @@
 //
 // Started by init from the Magisk boot image (s20spin.rc, install.sh). Never holds up the boot:
 //   - nothing to do in charger mode (androidboot.mode=charger) or without a display: exits
-//   - the panel only shows a new picture when one is committed (command mode: drawing into the shown buffer changes
-//     nothing), so it turns the spinner by flipping between two buffers, which needs the display (DRM master)
-//   - it gives the display up as soon as /data is mounted, or the display HAL / surfaceflinger runs (18.99 s here,
-//     /data at 17.2 s), the last frame stays; it exits a while after the boot animation runs (or 40 s)
+//   - it gives the display up (DRM master) right after its first frame and only draws into its buffer from then on,
+//     so the display HAL can take the screen over at any time
+//   - once /data is mounted (post-fs-data follows, then the display HAL) it stops turning, the last frame stays,
+//     and it exits when the boot animation runs (or 30 s)
 //   - hard limit 60 s
 // Test: s20spin --render OUT.ppm WIDTH HEIGHT ANGLE_DEG [DAT]   (one frame into a PPM, no display)
 //
@@ -17,7 +17,6 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
-#include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -167,21 +166,14 @@ static int render_test(const char *out, int w, int h, double deg, const char *da
 }
 
 // ---- boot state ----
-// the whole file: /proc files come a page (4 KB) per read, /proc/1/mounts is longer than that ('/data' at its end)
 static int read_file(const char *path, char *buf, size_t n) {
   int fd = open(path, O_RDONLY | O_CLOEXEC);
   if (fd < 0) return -1;
-  size_t got = 0;
-  for (;;) {
-    ssize_t r = read(fd, buf + got, n - 1 - got);
-    if (r < 0 && errno == EINTR) continue;
-    if (r <= 0) break;
-    got += r;
-    if (got >= n - 1) break;
-  }
+  ssize_t r = read(fd, buf, n - 1);
   close(fd);
-  buf[got] = 0;
-  return (int)got;
+  if (r < 0) return -1;
+  buf[r] = 0;
+  return (int)r;
 }
 
 static int charger_mode(void) {
@@ -225,36 +217,30 @@ static void backlight_on(void) {
   if (fd >= 0) { if (write(fd, "180", 3) < 0) {} close(fd); }
 }
 
-// a process whose program name (argv[0] without its directory) contains one of words (NULL-ended): the name it is
-// found by, or NULL. argv[0], not comm: comm is cut to 15 characters ('vendor.qti.hard' is also early HALs')
-static const char *process_find(const char *const *words, int *pid) {
+static int process_running(const char *name) {
   DIR *d = opendir("/proc");
-  if (!d) return NULL;
+  if (!d) return 0;
   struct dirent *e;
-  char path[300], cmd[256];
-  const char *found = NULL;
+  char path[300], comm[64];
+  int found = 0;
   while (!found && (e = readdir(d))) {
     if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
-    snprintf(path, sizeof(path), "/proc/%s/cmdline", e->d_name);
-    if (read_file(path, cmd, sizeof(cmd)) <= 0) continue;  // kernel threads: empty
-    const char *base = strrchr(cmd, '/');
-    base = base ? base + 1 : cmd;
-    for (int i = 0; words[i] && !found; i++) if (strstr(base, words[i])) found = words[i];
-    if (found && pid) *pid = atoi(e->d_name);
+    snprintf(path, sizeof(path), "/proc/%s/comm", e->d_name);
+    if (read_file(path, comm, sizeof(comm)) > 0) {
+      comm[strcspn(comm, "\n")] = 0;
+      found = strcmp(comm, name) == 0;
+    }
   }
   closedir(d);
   return found;
 }
 
-static const char *process_running(const char *const *words) { return process_find(words, NULL); }
-
 // ---- display ----
 typedef struct {
   int fd;
-  uint32_t crtc, conn, pitch;
-  uint32_t fb[2], handle[2];   // two buffers: one shown, one drawn into
-  uint8_t *map[2];
+  uint32_t crtc, conn, fb, handle, pitch;
   struct drm_mode_modeinfo mode;
+  uint8_t *map;
   uint64_t size;
 } Display;
 
@@ -303,38 +289,24 @@ static int display_open(Display *dp) {
     if (!ioctl(dp->fd, DRM_IOCTL_MODE_GETCRTC, &cur) && cur.mode_valid) dp->mode = cur.mode;  // keep the running mode
   }
   if (!dp->conn) { klog("no connected display"); return -1; }
-  for (int i = 0; i < 2; i++) {
-    struct drm_mode_create_dumb cd = {.width = dp->mode.hdisplay, .height = dp->mode.vdisplay, .bpp = 32};
-    if (ioctl(dp->fd, DRM_IOCTL_MODE_CREATE_DUMB, &cd)) { klog("create dumb: %s", strerror(errno)); return -1; }
-    dp->handle[i] = cd.handle; dp->pitch = cd.pitch; dp->size = cd.size;
-    struct drm_mode_fb_cmd fb = {.width = cd.width, .height = cd.height, .pitch = cd.pitch, .bpp = 32, .depth = 24, .handle = cd.handle};
-    if (ioctl(dp->fd, DRM_IOCTL_MODE_ADDFB, &fb)) { klog("addfb: %s", strerror(errno)); return -1; }
-    dp->fb[i] = fb.fb_id;
-    struct drm_mode_map_dumb md = {.handle = cd.handle};
-    if (ioctl(dp->fd, DRM_IOCTL_MODE_MAP_DUMB, &md)) { klog("map dumb"); return -1; }
-    dp->map[i] = mmap(0, cd.size, PROT_READ | PROT_WRITE, MAP_SHARED, dp->fd, md.offset);
-    if (dp->map[i] == MAP_FAILED) { klog("mmap"); return -1; }
-  }
+  struct drm_mode_create_dumb cd = {.width = dp->mode.hdisplay, .height = dp->mode.vdisplay, .bpp = 32};
+  if (ioctl(dp->fd, DRM_IOCTL_MODE_CREATE_DUMB, &cd)) { klog("create dumb: %s", strerror(errno)); return -1; }
+  dp->handle = cd.handle; dp->pitch = cd.pitch; dp->size = cd.size;
+  struct drm_mode_fb_cmd fb = {.width = cd.width, .height = cd.height, .pitch = cd.pitch, .bpp = 32, .depth = 24, .handle = cd.handle};
+  if (ioctl(dp->fd, DRM_IOCTL_MODE_ADDFB, &fb)) { klog("addfb: %s", strerror(errno)); return -1; }
+  dp->fb = fb.fb_id;
+  struct drm_mode_map_dumb md = {.handle = cd.handle};
+  if (ioctl(dp->fd, DRM_IOCTL_MODE_MAP_DUMB, &md)) { klog("map dumb"); return -1; }
+  dp->map = mmap(0, cd.size, PROT_READ | PROT_WRITE, MAP_SHARED, dp->fd, md.offset);
+  if (dp->map == MAP_FAILED) { klog("mmap"); return -1; }
   return 0;
 }
 
-static int display_set(Display *dp, int i) {
+static int display_show(Display *dp) {
   struct drm_mode_crtc sc = {.set_connectors_ptr = (uintptr_t)&dp->conn, .count_connectors = 1, .crtc_id = dp->crtc,
-                             .fb_id = dp->fb[i], .mode_valid = 1, .mode = dp->mode};
-  return ioctl(dp->fd, DRM_IOCTL_MODE_SETCRTC, &sc) ? -errno : 0;
-}
-
-// show buffer i: a page flip (the next refresh), or a full mode set when the driver has no flip; -errno on failure
-// (-EBUSY: the last flip is still pending, try again next frame)
-static int display_flip(Display *dp, int i, int *use_set) {
-  if (!*use_set) {
-    struct drm_mode_crtc_page_flip pf = {.crtc_id = dp->crtc, .fb_id = dp->fb[i]};
-    if (!ioctl(dp->fd, DRM_IOCTL_MODE_PAGE_FLIP, &pf)) return 0;
-    if (errno == EBUSY) return -EBUSY;
-    klog("page flip: %s, mode set every frame instead", strerror(errno));
-    *use_set = 1;
-  }
-  return display_set(dp, i);
+                             .fb_id = dp->fb, .mode_valid = 1, .mode = dp->mode};
+  if (ioctl(dp->fd, DRM_IOCTL_MODE_SETCRTC, &sc)) { klog("setcrtc: %s", strerror(errno)); return -1; }
+  return 0;
 }
 
 int main(int argc, char **argv) {
@@ -357,54 +329,37 @@ int main(int argc, char **argv) {
   uint8_t *bg = malloc((size_t)dp.pitch * h);
   if (!bg) return 0;
   draw_static(bg, dp.pitch, w, h, &a);
-  for (int i = 0; i < 2; i++) memcpy(dp.map[i], bg, (size_t)dp.pitch * h);
-  draw_track(dp.map[0], bg, dp.pitch, w, h, &a, 0);  // the first frame with its spinner
-  int err = display_set(&dp, 0);
-  if (err) { klog("setcrtc: %s", strerror(-err)); return 0; }
+  memcpy(dp.map, bg, (size_t)dp.pitch * h);
+  if (display_show(&dp)) return 0;
   backlight_on();
-  klog("showing %dx%d after %.1f s", w, h, now_s() - t0);
-  // what ends our hold on the display, well before the display HAL (composer, ~19 s here) wants it: /data mounted
-  // (~17 s), Magisk's daemon (post-fs-data); late: composer, surfaceflinger, the boot animation
-  static const char *const takers[] = {"magiskd", "composer", "surfaceflinger", "bootanim", NULL};
-  const char *who = NULL;
-  int shown = 0, use_set = 0;
-  long frame = 1, flips = 0, busy = 0, fails = 0;
+  // give the display up at once (DRM master): our buffer stays on screen and we keep drawing into its memory, but the
+  // display HAL can take the screen over whenever it starts (holding master past it left the screen black)
+  int dropped = ioctl(dp.fd, DRM_IOCTL_DROP_MASTER, 0) == 0;
+  klog("showing %dx%d after %.1f s, display given up: %s", w, h, now_s() - t0, dropped ? "yes" : strerror(errno));
+  struct drm_mode_fb_dirty_cmd dirty = {.fb_id = dp.fb};
+  int dirty_ok = 1;
+  long frame = 0;
   for (;;) {
     double t = now_s();
-    if (frame % 3 == 0) {  // every 0.1 s
-      if (data_mounted()) { klog("/data mounted after %.1f s", t - t0); break; }
-      who = process_running(takers);
-      if (who) { klog("%s runs after %.1f s", who, t - t0); break; }
+    draw_track(dp.map, bg, dp.pitch, w, h, &a, 2 * M_PI * (double)(frame % FPS) / FPS);  // one turn per second
+    // command-mode panels only refresh on request (needs master: fails quietly then; the logo stays up anyway)
+    if (dirty_ok && ioctl(dp.fd, DRM_IOCTL_MODE_DIRTYFB, &dirty)) dirty_ok = 0;
+    frame++;
+    if (frame % 6 == 0) {
+      if (data_mounted()) { klog("/data mounted after %.1f s: stopping", t - t0); break; }
+      // the display HAL (vendor.qti.hardware.display.*, its name cut to 15 characters), surfaceflinger, or
+      // post-fs-data's first services
+      if (process_running("surfaceflinger") || process_running("vendor.qti.hard") || process_running("tombstoned")) {
+        klog("boot moved on after %.1f s: stopping", t - t0); break;
+      }
     }
     if (t - t0 > 60) { klog("time limit"); break; }
-    int next = !shown;
-    draw_track(dp.map[next], bg, dp.pitch, w, h, &a, 2 * M_PI * (double)(frame % FPS) / FPS);  // one turn per second
-    err = display_flip(&dp, next, &use_set);
-    if (!err) { shown = next; flips++; frame++; }
-    else if (err == -EBUSY) busy++;
-    else if (++fails > 30) { klog("cannot show frames (%s): the logo stays", strerror(-err)); break; }
     double left = 1.0 / FPS - (now_s() - t);
     if (left > 0) usleep((useconds_t)(left * 1e6));
   }
-  // give the display up: the shown frame stays until the display HAL takes the screen over
-  int dropped = ioctl(dp.fd, DRM_IOCTL_DROP_MASTER, 0) == 0;
-  klog("%ld frames (%s, %ld busy, %ld failed), display given up: %s", flips, use_set ? "mode set" : "page flip", busy,
-       fails, dropped ? "yes" : strerror(errno));
-  // too late: the display HAL started while the display was ours, could not take it and leaves the screen black for
-  // good. Restart it (init starts it again, surfaceflinger follows) now that the display is free
-  if (who && strcmp(who, "magiskd")) {
-    static const char *const hal[] = {"composer", NULL};
-    int pid = 0;
-    if (process_find(hal, &pid) && pid > 1) {
-      usleep(200000);
-      klog("display HAL started before we let go: restarting it (pid %d): %s", pid, kill(pid, SIGKILL) ? strerror(errno) : "ok");
-    }
-  }
-  // our buffers go when we exit (and the screen with them if still ours): stay until the boot animation has drawn
-  static const char *const anim[] = {"bootanim", NULL};
+  // the last frame stays until the display HAL / boot animation draws; leave once that runs
   double t1 = now_s();
-  while (now_s() - t1 < 40 && !process_running(anim)) usleep(200000);
-  klog("boot animation %s after %.1f s more", process_running(anim) ? "runs" : "not seen", now_s() - t1);
-  sleep(8);
+  while (now_s() - t1 < 30 && !process_running("bootanimation")) usleep(250000);
+  usleep(1500000);
   return 0;
 }
