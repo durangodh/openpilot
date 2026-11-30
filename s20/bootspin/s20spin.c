@@ -5,8 +5,10 @@
 //
 // Started by init from the Magisk boot image (s20spin.rc, install.sh). Never holds up the boot:
 //   - nothing to do in charger mode (androidboot.mode=charger) or without a display: exits
-//   - once /data is mounted (post-fs-data follows, then the display HAL) it stops turning, gives up the display
-//     (DRM master) with the last frame still on it, and exits when surfaceflinger / bootanimation runs (or 30 s)
+//   - it gives the display up (DRM master) right after its first frame and only draws into its buffer from then on,
+//     so the display HAL can take the screen over at any time
+//   - once /data is mounted (post-fs-data follows, then the display HAL) it stops turning, the last frame stays,
+//     and it exits when the boot animation runs (or 30 s)
 //   - hard limit 60 s
 // Test: s20spin --render OUT.ppm WIDTH HEIGHT ANGLE_DEG [DAT]   (one frame into a PPM, no display)
 //
@@ -330,24 +332,32 @@ int main(int argc, char **argv) {
   memcpy(dp.map, bg, (size_t)dp.pitch * h);
   if (display_show(&dp)) return 0;
   backlight_on();
-  klog("showing %dx%d after %.1f s", w, h, now_s() - t0);
+  // give the display up at once (DRM master): our buffer stays on screen and we keep drawing into its memory, but the
+  // display HAL can take the screen over whenever it starts (holding master past it left the screen black)
+  int dropped = ioctl(dp.fd, DRM_IOCTL_DROP_MASTER, 0) == 0;
+  klog("showing %dx%d after %.1f s, display given up: %s", w, h, now_s() - t0, dropped ? "yes" : strerror(errno));
+  struct drm_mode_fb_dirty_cmd dirty = {.fb_id = dp.fb};
+  int dirty_ok = 1;
   long frame = 0;
   for (;;) {
     double t = now_s();
     draw_track(dp.map, bg, dp.pitch, w, h, &a, 2 * M_PI * (double)(frame % FPS) / FPS);  // one turn per second
+    // command-mode panels only refresh on request (needs master: fails quietly then; the logo stays up anyway)
+    if (dirty_ok && ioctl(dp.fd, DRM_IOCTL_MODE_DIRTYFB, &dirty)) dirty_ok = 0;
     frame++;
     if (frame % 6 == 0) {
-      if (data_mounted()) { klog("/data mounted after %.1f s: handing the display over", t - t0); break; }
-      // the display HAL (vendor.qti.hardware.display.*, its name cut to 15 characters) or surfaceflinger
-      if (process_running("surfaceflinger") || process_running("vendor.qti.hard")) {
-        klog("display services up: handing the display over"); break;
+      if (data_mounted()) { klog("/data mounted after %.1f s: stopping", t - t0); break; }
+      // the display HAL (vendor.qti.hardware.display.*, its name cut to 15 characters), surfaceflinger, or
+      // post-fs-data's first services
+      if (process_running("surfaceflinger") || process_running("vendor.qti.hard") || process_running("tombstoned")) {
+        klog("boot moved on after %.1f s: stopping", t - t0); break;
       }
     }
     if (t - t0 > 60) { klog("time limit"); break; }
     double left = 1.0 / FPS - (now_s() - t);
     if (left > 0) usleep((useconds_t)(left * 1e6));
   }
-  ioctl(dp.fd, DRM_IOCTL_DROP_MASTER, 0);  // the display HAL takes over; our last frame stays until it draws
+  // the last frame stays until the display HAL / boot animation draws; leave once that runs
   double t1 = now_s();
   while (now_s() - t1 < 30 && !process_running("bootanimation")) usleep(250000);
   usleep(1500000);

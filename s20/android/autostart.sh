@@ -412,7 +412,7 @@ bootanim_sync() {
   for m in /data/adb/modules/*; do
     [ "$m" = "$MOD" ] || [ -f $m/disable ] || [ -f $m/remove ] && continue
     find $m/system -name 'bootanimation*.zip' 2>/dev/null | grep -q . \
-      && say "WARN: Magisk module $(basename $m) also replaces the boot animation: turn it off in Magisk to see the GENESIS one"
+      && say "WARN: Magisk module $(basename $m) also replaces the boot animation: turn it off in Magisk to see ours"
   done
   return 0
 }
@@ -426,7 +426,7 @@ install() {
   ANIM=$S20/ui/bootanim/bootanimation.zip
   if [ -f $ANIM ]; then
     rm -rf $MOD; mkdir -p $MOD
-    printf 'id=s20bootanim\nname=s20 openpilot boot logo\nversion=1\nversionCode=1\nauthor=s20pilot\ndescription=GENESIS boot animation for openpilot on the S20 FE\n' > $MOD/module.prop
+    printf 'id=s20bootanim\nname=s20 openpilot boot logo\nversion=1\nversionCode=1\nauthor=s20pilot\ndescription=comma boot animation for openpilot on the S20 FE\n' > $MOD/module.prop
     n=0
     for d in /product/media /system/product/media /system/media; do
       if [ -f $d/bootanimation.zip ]; then
