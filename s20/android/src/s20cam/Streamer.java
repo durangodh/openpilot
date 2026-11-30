@@ -174,7 +174,7 @@ final class Streamer {
       // and blurred, and its hyperfocal value was off too. Default: fixed at FAR_FOCUS, where autofocus puts far
       // scenes, a little towards near so 3 m stays sharp. /data/s20pilot/share/focus.txt for trying: "auto"
       // (continuous autofocus), "<n>d" (that HAL value), or "inf" (its 0)
-      final float FAR_FOCUS = 1.55f;
+      final float FAR_FOCUS = 1.65f;
       String want = "";
       try { want = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/data/s20pilot/share/focus.txt"))).trim(); }
       catch (Exception e) { /* none: the default */ }
