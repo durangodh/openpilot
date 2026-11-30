@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cstdlib>
 
 #include "selfdrive/pandad/pandad.h"
 #include "common/swaglog.h"
@@ -14,6 +15,10 @@ int main(int argc, char *argv[]) {
     assert(err == 0);
     err = util::set_core_affinity({3});
     assert(err == 0);
+  } else if (getenv("S20") != nullptr) {
+    // s20: comma's core and priority on the S20 FE too, but not fatal (an Android cgroup may refuse real time)
+    if (util::set_realtime_priority(54) != 0) LOGW("s20: pandad SCHED_FIFO refused");
+    if (util::set_core_affinity({3}) != 0) LOGW("s20: pandad core 3 refused");
   }
 
   std::string serial = (argc > 1) ? argv[1] : "";

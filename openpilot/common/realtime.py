@@ -9,6 +9,22 @@ from setproctitle import getproctitle
 from openpilot.common.utils import MovingAverage
 from openpilot.common.hardware import PC
 
+# s20: the Galaxy S20 FE counts as PC, but its SD865 has comma's core layout (0-3 little, 4-6 big, 7 prime): pin and
+# prioritize like a comma device. Not fatal there (an Android cgroup may refuse real-time scheduling): logged once.
+S20 = os.getenv("S20") is not None
+_s20_warned = False
+
+
+def _rt_platform() -> bool:
+  return sys.platform == 'linux' and (not PC or S20)
+
+
+def _s20_failed(what: str, e: OSError) -> None:
+  global _s20_warned
+  if not _s20_warned:
+    _s20_warned = True
+    print(f"s20 realtime: {getproctitle()}: {what} failed ({e}), running without it", file=sys.stderr)
+
 
 # time step for each process
 DT_CTRL = 0.01  # controlsd
@@ -29,19 +45,34 @@ class Priority:
 
 
 def drop_realtime() -> None:
-  if sys.platform == 'linux' and not PC:
-    os.sched_setscheduler(0, os.SCHED_OTHER, os.sched_param(0))
+  if _rt_platform():
+    try:
+      os.sched_setscheduler(0, os.SCHED_OTHER, os.sched_param(0))
+    except OSError as e:
+      if not S20:
+        raise
+      _s20_failed("SCHED_OTHER", e)
 
 
 def set_core_affinity(cores: list[int]) -> None:
-  if sys.platform == 'linux' and not PC:
-    os.sched_setaffinity(0, cores)
+  if _rt_platform():
+    try:
+      os.sched_setaffinity(0, cores)
+    except OSError as e:
+      if not S20:
+        raise
+      _s20_failed(f"cores {cores}", e)
 
 
 def config_realtime_process(cores: int | list[int], priority: int) -> None:
   gc.disable()
-  if sys.platform == 'linux' and not PC:
-    os.sched_setscheduler(0, os.SCHED_FIFO, os.sched_param(priority))
+  if _rt_platform():
+    try:
+      os.sched_setscheduler(0, os.SCHED_FIFO, os.sched_param(priority))
+    except OSError as e:
+      if not S20:
+        raise
+      _s20_failed(f"SCHED_FIFO {priority}", e)
   c = cores if isinstance(cores, list) else [cores, ]
   set_core_affinity(c)
 

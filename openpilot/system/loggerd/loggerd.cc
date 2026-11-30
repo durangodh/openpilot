@@ -349,6 +349,8 @@ int main(int argc, char** argv) {
     // TODO: why does this impact camerad timings?
     //ret = util::set_realtime_priority(1);
     //assert(ret == 0);
+  } else if (getenv("S20") != nullptr && util::set_core_affinity({0, 1, 2, 3}) != 0) {
+    LOGW("s20: loggerd cores 0-3 refused");  // s20: the little cores like a comma device, not fatal
   }
 
   loggerd_thread();
