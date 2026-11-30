@@ -346,12 +346,13 @@ stop_helpers() {  # the app-request, network and SSH loops (they keep running ac
 }
 
 stop_child() {
-  [ -f $RUN/openpilot.pid ] || return
-  p=$(cat $RUN/openpilot.pid)
-  kill -TERM -$p 2>/dev/null; kill -TERM $p 2>/dev/null
-  for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 $p 2>/dev/null || break; sleep 1; done
-  kill -KILL -$p 2>/dev/null
-  rm -f $RUN/openpilot.pid
+  if [ -f $RUN/openpilot.pid ]; then
+    p=$(cat $RUN/openpilot.pid)
+    kill -TERM -$p 2>/dev/null; kill -TERM $p 2>/dev/null
+    for i in 1 2 3 4 5 6 7 8 9 10; do kill -0 $p 2>/dev/null || break; sleep 1; done
+    kill -KILL -$p 2>/dev/null
+    rm -f $RUN/openpilot.pid
+  fi
   # openpilot runs in the chroot's tmux session (its own process group): stop that too
   sh $S20/chroot/enter_chroot.sh "bash /root/openpilot/s20/tmux_launch.sh stop" > /dev/null 2>&1
 }
@@ -364,7 +365,7 @@ start() {
   if ! alive cmdloop; then setsid sh $SELF cmdloop > /dev/null 2>&1 & echo $! > $RUN/cmdloop.pid; fi  # app requests
   if ! alive netloop; then setsid sh $SELF netloop > /dev/null 2>&1 & echo $! > $RUN/netloop.pid; fi  # Wi-Fi state
   if ! alive sshloop; then setsid sh $SELF sshloop > /dev/null 2>&1 & echo $! > $RUN/sshloop.pid; fi  # SSH (APM)
-  if alive pilotloop; then say "already running (autostart.sh restart to restart)"; return; fi
+  if alive pilotloop || pgrep -f "autostart.sh pilotloop" > /dev/null; then say "already running (autostart.sh restart to restart)"; return; fi
   say "start, mode $(mode)"
   echo "autostart_start $(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks; chmod 666 $SHARE/boot_marks 2>/dev/null
   bootanim_sync
@@ -415,6 +416,11 @@ stop() {
     fi
     rm -f $RUN/$l.pid
   done
+  # any copy the pid files do not know about (two pilotloops took turns stopping each other's openpilot every 7 s:
+  # each new tmux session stops the other one)
+  for l in pilotloop powerloop camloop; do pkill -TERM -f "autostart.sh $l" 2>/dev/null; done
+  sleep 1
+  for l in pilotloop powerloop camloop; do pkill -KILL -f "autostart.sh $l" 2>/dev/null; done
   stop_child
   pkill -f s20cam.Main 2>/dev/null
   say "stopped"
