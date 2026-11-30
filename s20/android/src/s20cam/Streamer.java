@@ -67,6 +67,7 @@ final class Streamer {
     Exposure ae;  // null: the camera's AE runs at an exact [fps, fps] range
     long t0 = System.nanoTime(), n0 = 0, m0 = 0;
     volatile long lastFrameDuration, lastExposure;  // as reported by the HAL
+    volatile float lastFocus = -1;                    // lens focus distance the HAL reports (diopters, 1/m)
 
     Cam(Spec s) throws Exception {
       this.s = s; this.pl = s.plan; this.ch = Cam.this.chars();
@@ -87,6 +88,7 @@ final class Streamer {
           Log.i("camera " + pl.id + ": " + String.format("%.1f fps written" + (picker != null ? " (of 30, picked for the model)" : "") + ", luma %d", (ring.frames() - n0) * 1e9 / (now - t0), luma)
               + (ae != null ? ", " + ae : "")
               + String.format(", HAL frame %.1f ms exp %.2f ms", lastFrameDuration / 1e6, lastExposure / 1e6)
+              + (lastFocus > 0 ? String.format(", focus %.3f diopters (%.1f m)", lastFocus, 1 / lastFocus) : lastFocus == 0 ? ", focus infinity" : "")
               + (ring2 != null ? String.format(", road frame %.1f fps (%s)", (ring2.frames() - m0) * 1e9 / (now - t0), ring2.mode()) : ""));
           t0 = now; n0 = ring.frames(); m0 = ring2 != null ? ring2.frames() : 0;
         }
@@ -115,6 +117,8 @@ final class Streamer {
             Long ex = r.get(android.hardware.camera2.CaptureResult.SENSOR_EXPOSURE_TIME);
             if (fd != null) lastFrameDuration = fd;
             if (ex != null) lastExposure = ex;
+            Float fo = r.get(android.hardware.camera2.CaptureResult.LENS_FOCUS_DISTANCE);
+            if (fo != null) lastFocus = fo;
           }
         }, handler);
       } catch (Exception e) { problem(s, "repeating request", e); }
