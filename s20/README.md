@@ -1,6 +1,6 @@
 # s20pilot — Galaxy S20 FE(스냅드래곤 865) 포팅
 
-콤마 공식 master(0.11.4, af90646)를 갤럭시 S20 FE 5G에서 돌리기 위한 브랜치.
+콤마 공식 master(d95aef4, 2026-11-29 기준. 처음 af90646 0.11.4 에서 올림; tinygrad 는 S20 GPU 패치가 맞는 ec91b74 유지)를 갤럭시 S20 FE 5G에서 돌리기 위한 브랜치.
 구조: LineageOS(r8q) + Magisk 루팅 → 안드로이드 최소화 → 우분투 24.04 arm64 chroot 안에서 openpilot 실행.
 
 ## 기기 조건

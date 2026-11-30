@@ -1,5 +1,5 @@
 diff --git a/opendbc/car/car.capnp b/opendbc/car/car.capnp
-index 66b8eb8..28f54a8 100644
+index 66b8eb87..28f54a87 100644
 --- a/opendbc/car/car.capnp
 +++ b/opendbc/car/car.capnp
 @@ -204,6 +204,7 @@ struct CarState {
@@ -11,7 +11,7 @@ index 66b8eb8..28f54a8 100644
    # cruise state
    cruiseState @10 :CruiseState;
 diff --git a/opendbc/car/hyundai/carcontroller.py b/opendbc/car/hyundai/carcontroller.py
-index 16abe2e..dbeb887 100644
+index 16abe2e2..dbeb8877 100644
 --- a/opendbc/car/hyundai/carcontroller.py
 +++ b/opendbc/car/hyundai/carcontroller.py
 @@ -79,6 +79,9 @@ class CarController(CarControllerBase):
@@ -67,7 +67,7 @@ index 16abe2e..dbeb887 100644
  
      return can_sends
 diff --git a/opendbc/car/hyundai/carstate.py b/opendbc/car/hyundai/carstate.py
-index 05fca0b..4b1c4f2 100644
+index 05fca0bf..4b1c4f24 100644
 --- a/opendbc/car/hyundai/carstate.py
 +++ b/opendbc/car/hyundai/carstate.py
 @@ -56,6 +56,7 @@ class CarState(CarStateBase):
@@ -114,7 +114,7 @@ index 05fca0b..4b1c4f2 100644
      prev_cruise_buttons = self.cruise_buttons[-1]
      prev_main_buttons = self.main_buttons[-1]
 diff --git a/opendbc/car/hyundai/hyundaican.py b/opendbc/car/hyundai/hyundaican.py
-index e325b32..1caa081 100644
+index 237a2fce..5889a255 100644
 --- a/opendbc/car/hyundai/hyundaican.py
 +++ b/opendbc/car/hyundai/hyundaican.py
 @@ -125,6 +125,56 @@ def create_lfahda_mfc(packer, enabled):
@@ -175,7 +175,7 @@ index e325b32..1caa081 100644
    commands = []
  
 diff --git a/opendbc/car/hyundai/interface.py b/opendbc/car/hyundai/interface.py
-index 25503f3..73c9d81 100644
+index 25503f38..73c9d810 100644
 --- a/opendbc/car/hyundai/interface.py
 +++ b/opendbc/car/hyundai/interface.py
 @@ -15,6 +15,9 @@ Ecu = structs.CarParams.Ecu
@@ -239,7 +239,7 @@ index 25503f3..73c9d81 100644
 +    ret.s20MdpsNotSteering = self.s20_mdps_frames >= MDPS_NOT_STEERING_FRAMES
 +    return ret
 diff --git a/opendbc/car/hyundai/values.py b/opendbc/car/hyundai/values.py
-index bcc185b..89c3972 100644
+index bcc185b8..89c39724 100644
 --- a/opendbc/car/hyundai/values.py
 +++ b/opendbc/car/hyundai/values.py
 @@ -50,6 +50,10 @@ class CarControllerParams:
@@ -274,10 +274,10 @@ index bcc185b..89c3972 100644
    )
    HYUNDAI_IONIQ = HyundaiPlatformConfig(
 diff --git a/opendbc/safety/declarations.h b/opendbc/safety/declarations.h
-index e29d33d..6f9da2c 100644
+index 26c1387b..26e4a478 100644
 --- a/opendbc/safety/declarations.h
 +++ b/opendbc/safety/declarations.h
-@@ -328,6 +328,14 @@ typedef struct {
+@@ -327,6 +327,14 @@ typedef struct {
    bool honda_fwd_brake;
  
    uint8_t hyundai_last_button_interaction;  // button messages since the user pressed an enable button
@@ -293,7 +293,7 @@ index e29d33d..6f9da2c 100644
    bool tesla_stock_aeb;
    // Only rising edges while controls are not allowed are considered for these systems:
 diff --git a/opendbc/safety/longitudinal.h b/opendbc/safety/longitudinal.h
-index c812054..04ecfb4 100644
+index c812054e..04ecfb4b 100644
 --- a/opendbc/safety/longitudinal.h
 +++ b/opendbc/safety/longitudinal.h
 @@ -4,7 +4,8 @@
@@ -307,7 +307,7 @@ index c812054..04ecfb4 100644
  
  // Safety checks for longitudinal actuation
 diff --git a/opendbc/safety/modes/hyundai.h b/opendbc/safety/modes/hyundai.h
-index d50bbc1..1d9e537 100644
+index bff06fa2..22da333d 100644
 --- a/opendbc/safety/modes/hyundai.h
 +++ b/opendbc/safety/modes/hyundai.h
 @@ -133,6 +133,17 @@ static uint32_t hyundai_compute_checksum(const CANPacket_t *msg) {
@@ -328,7 +328,7 @@ index d50bbc1..1d9e537 100644
    // SCC12 is on bus 2 for camera-based SCC cars, bus 0 on all others
    if (!safety_setup.hyundai_longitudinal && msg_matches(msg, 0x421U, safety_setup.hyundai_camera_scc ? 2U : 0U)) {
      // 2 bits: 13-14
-@@ -178,13 +189,27 @@ static void hyundai_rx_hook(const CANPacket_t *msg) {
+@@ -179,13 +190,27 @@ static void hyundai_rx_hook(const CANPacket_t *msg) {
    }
  }
  
@@ -356,7 +356,7 @@ index d50bbc1..1d9e537 100644
    // FCA11: Block any potential actuation
    if (msg->addr == 0x38DU) {
      uint8_t CR_VSM_DecCmd = msg->data[1];
-@@ -211,6 +236,10 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
+@@ -212,6 +237,10 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
      if ((aeb_decel_cmd != 0U) || aeb_req || aeb_stop_req) {
        violation = true;
      }
@@ -367,7 +367,7 @@ index d50bbc1..1d9e537 100644
  
      if (violation) {
        tx = false;
-@@ -223,7 +252,8 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
+@@ -224,7 +253,8 @@ static bool hyundai_tx_hook(const CANPacket_t *msg) {
      bool steer_req = GET_BIT(msg, 27U);
  
      const TorqueSteeringLimits limits = safety_setup.hyundai_alt_limits_2 ? HYUNDAI_STEERING_LIMITS_ALT_2 :
@@ -377,7 +377,7 @@ index d50bbc1..1d9e537 100644
  
      if (steer_torque_cmd_checks(desired_torque, steer_req, limits)) {
        tx = false;
-@@ -326,6 +356,10 @@ static safety_config hyundai_init(uint16_t param) {
+@@ -327,6 +357,10 @@ static safety_config hyundai_init(uint16_t param) {
    return ret;
  }
  
@@ -388,7 +388,7 @@ index d50bbc1..1d9e537 100644
  static safety_config hyundai_legacy_init(uint16_t param) {
    // older hyundai models have less checks due to missing counters and checksums
    static const RxCheck hyundai_legacy_rx_checks[] = {
-@@ -333,12 +367,59 @@ static safety_config hyundai_legacy_init(uint16_t param) {
+@@ -334,12 +368,59 @@ static safety_config hyundai_legacy_init(uint16_t param) {
      HYUNDAI_LEGACY_WHL_SPD_TCS_RX_CHECKS
      HYUNDAI_SCC12_ADDR_CHECK(0)
    };
@@ -452,7 +452,7 @@ index d50bbc1..1d9e537 100644
  }
  
  static const safety_hooks hyundai_hooks = {
-@@ -350,8 +431,15 @@ static const safety_hooks hyundai_hooks = {
+@@ -351,8 +432,15 @@ static const safety_hooks hyundai_hooks = {
    .compute_checksum = hyundai_compute_checksum,
  };
  
@@ -469,7 +469,7 @@ index d50bbc1..1d9e537 100644
    .tx = hyundai_tx_hook,
    .get_counter = hyundai_get_counter,
 diff --git a/opendbc/safety/modes/hyundai_common.h b/opendbc/safety/modes/hyundai_common.h
-index 1949f56..a1ee5e8 100644
+index d7a142c7..904f4bab 100644
 --- a/opendbc/safety/modes/hyundai_common.h
 +++ b/opendbc/safety/modes/hyundai_common.h
 @@ -39,16 +39,19 @@ static void hyundai_common_init(uint16_t param) {
@@ -485,17 +485,17 @@ index 1949f56..a1ee5e8 100644
  
 -  // enter controls on rising edge of ACC and recent user button press, exit controls when ACC off
 -  if (cruise_engaged && !safety.cruise_engaged_prev && (safety.hyundai_last_button_interaction < HYUNDAI_PREV_BUTTON_SAMPLES)) {
--    safety.controls_allowed = true;
+-    enter_controls();
 -  }
 +    // enter controls on rising edge of ACC and recent user button press, exit controls when ACC off
 +    if (cruise_engaged && !safety.cruise_engaged_prev && (safety.hyundai_last_button_interaction < HYUNDAI_PREV_BUTTON_SAMPLES)) {
-+      safety.controls_allowed = true;
++      enter_controls();
 +    }
  
 -  if (!cruise_engaged) {
--    safety.controls_allowed = false;
+-    exit_controls();
 +    if (!cruise_engaged) {
-+      safety.controls_allowed = false;
++      exit_controls();
 +    }
    }
    safety.cruise_engaged_prev = cruise_engaged;
@@ -505,16 +505,16 @@ index 1949f56..a1ee5e8 100644
      bool set = (cruise_button != HYUNDAI_BTN_SET) && (safety.cruise_button_prev == HYUNDAI_BTN_SET);
      bool res = (cruise_button != HYUNDAI_BTN_RESUME) && (safety.cruise_button_prev == HYUNDAI_BTN_RESUME);
 -    if (set || res) {
--      safety.controls_allowed = true;
+-      enter_controls();
 -    }
 -
 -    // exit controls on cancel press
 -    if (cruise_button == HYUNDAI_BTN_CANCEL) {
--      safety.controls_allowed = false;
+-      exit_controls();
 +    if (safety.s20_mad) {
 +      // s20 MAD: SET/RES (with cruise MAIN on) allows steering and longitudinal, CANCEL takes longitudinal only
 +      if ((set || res) && safety.s20_main_on_prev) {
-+        safety.controls_allowed = true;
++        enter_controls();
 +        safety.s20_long_allowed = true;
 +      }
 +      if (cruise_button == HYUNDAI_BTN_CANCEL) {
@@ -522,12 +522,12 @@ index 1949f56..a1ee5e8 100644
 +      }
 +    } else {
 +      if (set || res) {
-+        safety.controls_allowed = true;
++        enter_controls();
 +      }
 +
 +      // exit controls on cancel press
 +      if (cruise_button == HYUNDAI_BTN_CANCEL) {
-+        safety.controls_allowed = false;
++        exit_controls();
 +      }
      }
  
@@ -539,10 +539,10 @@ index 1949f56..a1ee5e8 100644
 +// MAIN off takes everything away (g_blinker: MAIN engages lateral only, MAIN off disengages)
 +static void s20_main_check(const bool main_on) {
 +  if (main_on && !safety.s20_main_on_prev) {
-+    safety.controls_allowed = true;
++    enter_controls();
 +  }
 +  if (!main_on) {
-+    safety.controls_allowed = false;
++    exit_controls();
 +    safety.s20_long_allowed = false;
 +  }
 +  safety.s20_main_on_prev = main_on;
@@ -552,10 +552,10 @@ index 1949f56..a1ee5e8 100644
    // CRC-16 lookup table for poly 0x1021 (CRC-16/XMODEM)
    // generated with: python3 -c 'f=lambda c:[c:=((c<<1)^0x1021)&0xFFFF if c&0x8000 else (c<<1)&0xFFFF for _ in range(8)][-1];print(",\n".join("  "+", ".join(f"0x{f(i<<8):04X}U" for i in range(r,min(r+12,256))) for r in range(0,256,12)))'
 diff --git a/opendbc/safety/safety.h b/opendbc/safety/safety.h
-index 2b44a3d..5959301 100644
+index 0a642375..300bea16 100644
 --- a/opendbc/safety/safety.h
 +++ b/opendbc/safety/safety.h
-@@ -320,8 +320,19 @@ static void disengage_on_press(bool pressed, bool *pressed_prev, bool while_held
+@@ -317,8 +317,19 @@ static void disengage_on_press(bool pressed, bool *pressed_prev, bool while_held
  static void generic_rx_checks(void) {
    safety.gas_pressed_prev = safety.gas_pressed;
    // brake and regen also exit controls while held and moving
@@ -578,10 +578,10 @@ index 2b44a3d..5959301 100644
  }
  
 diff --git a/opendbc/safety/tests/common.py b/opendbc/safety/tests/common.py
-index e90be4d..9fbe60e 100644
+index f993460d..0e95277a 100644
 --- a/opendbc/safety/tests/common.py
 +++ b/opendbc/safety/tests/common.py
-@@ -1001,7 +1001,8 @@ class SafetyTest(SafetyTestBase):
+@@ -1132,7 +1132,8 @@ class SafetyTest(SafetyTestBase):
                continue
              if attr.startswith('TestHyundaiCanfd') and current_test.startswith('TestHyundaiCanfd'):
                continue
@@ -592,12 +592,12 @@ index e90be4d..9fbe60e 100644
              volkswagen_shared = ('TestVolkswagenMqb', 'TestVolkswagenMlb', 'TestVolkswagenMeb')
              if attr.startswith(volkswagen_shared) and current_test.startswith(volkswagen_shared):
 diff --git a/opendbc/safety/tests/test_hyundai.py b/opendbc/safety/tests/test_hyundai.py
-index 5b45f33..971783b 100755
+index 381190e1..41928221 100755
 --- a/opendbc/safety/tests/test_hyundai.py
 +++ b/opendbc/safety/tests/test_hyundai.py
-@@ -152,6 +152,21 @@ class TestHyundaiLegacySafety(TestHyundaiSafety):
+@@ -96,6 +96,20 @@ class TestHyundaiSafetyFCEV(TestHyundaiSafety):
+ class TestHyundaiLegacySafety(TestHyundaiSafety):
    SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
- 
  
 +class TestHyundaiLegacySafetyCameraSCC(TestHyundaiSafety):
 +  # s20: legacy car with the SCC (radar) wired to bus 2, e.g. the Genesis DH SCC harness
@@ -613,15 +613,14 @@ index 5b45f33..971783b 100755
 +  SAFETY_PARAM = HyundaiSafetyFlags.CAMERA_SCC | HyundaiSafetyFlags.S20_TORQUE_409
 +  MAX_TORQUE_LOOKUP = [0], [409]
 +
-+
  class TestHyundaiLegacySafetyEV(TestHyundaiSafety):
    SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
    SAFETY_PARAM = HyundaiSafetyFlags.EV_GAS
-@@ -263,6 +278,226 @@ class TestHyundaiLongitudinalSafetyCameraSCC(HyundaiLongitudinalBase, TestHyunda
+@@ -203,6 +217,225 @@ class TestHyundaiLongitudinalSafetyCameraSCC(hyundai_common.HyundaiLongitudinalB
      pass
  
  
-+class TestHyundaiLegacyLongitudinalSafetyCameraSCC(HyundaiLongitudinalBase, TestHyundaiSafety):
++class TestHyundaiLegacyLongitudinalSafetyCameraSCC(hyundai_common.HyundaiLongitudinalBase, TestHyundaiSafety):
 +  # s20: legacy car (Genesis DH) with the SCC harness (radar on bus 2) and openpilot longitudinal like carrot:
 +  # openpilot sends SCC11/12/14, the radar's SCC13/FCA pass, and the radar's SCC12 passes while it does AEB
 +  SAFETY_MODEL = CarParams.SafetyModel.hyundaiLegacy
@@ -639,10 +638,10 @@ index 5b45f33..971783b 100755
 +      "AEB_StopReq": int(aeb_stop_req),
 +      "CR_VSM_DecCmd": aeb_decel,
 +    }
-+    if bus == 2:  # the radar's SCC12 is rx checked: valid counter and checksum
-+      values["CR_VSM_Alive"] = self.cnt_cruise % 16
-+      self.__class__.cnt_cruise += 1
-+      return self.packer.make_can_msg_safety("SCC12", bus, values, fix_checksum=checksum)
++    if bus == 2:  # the radar's SCC12 is rx checked: its own packer, so openpilot's SCC12 (bus 0) does not move its counter
++      if not hasattr(self, "radar_packer"):
++        self.radar_packer = common.CANPackerSafety(self.DBC)
++      return self.radar_packer.make_can_msg_safety("SCC12", bus, values)
 +    return self.packer.make_can_msg_safety("SCC12", bus, values)
 +
 +  def test_no_aeb_scc12(self):
@@ -816,9 +815,8 @@ index 5b45f33..971783b 100755
 +  LONG = False
 +
 +  def _pcm(self, enable):
-+    values = {"ACCMode": enable, "CR_VSM_Alive": self.cnt_cruise % 16}
-+    self.__class__.cnt_cruise += 1
-+    return self.packer.make_can_msg_safety("SCC12", 2, values, fix_checksum=checksum)
++    values = {"ACCMode": enable}
++    return self.packer.make_can_msg_safety("SCC12", 2, values)
 +
 +  def test_set_res_allow_longitudinal_with_main_only(self):
 +    pass  # the stock SCC drives: no openpilot longitudinal

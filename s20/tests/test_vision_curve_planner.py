@@ -31,6 +31,7 @@ def messages(kph=100.0, curvature=0.003):
   m.position.t, m.position.x, m.position.y, m.position.z = t.tolist(), (t * v).tolist(), [0.0] * 33, [0.0] * 33
   m.velocity.x, m.velocity.y, m.velocity.z = [v] * 33, [0.0] * 33, [0.0] * 33
   m.orientationRate.x, m.orientationRate.y, m.orientationRate.z = [0.0] * 33, [0.0] * 33, [v * curvature] * 33
+  m.init("leadsV3", 3)  # modeld always sends three (no lead: probability 0); master's long MPC reads them
   cs = car.CarState.new_message()
   cs.vEgo, cs.vCruise = v, kph
   ctl = messaging.new_message("controlsState")

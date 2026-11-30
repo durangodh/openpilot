@@ -74,7 +74,7 @@ def and_(*fns):
 procs = [
   # S20: no comma connect registration (athena/uploader), no hardware encoder, Android owns the screen and audio,
   # no cabin camera / driver monitoring (left out on purpose)
-  DaemonProcess("manage_athenad", "openpilot.system.athena.manage_athenad", "AthenadPid", enabled=not S20),
+  DaemonProcess("manage_athenad", "openpilot.system.athena.manage_athenad", "AthenadPid", always_run, enabled=not S20),
 
   NativeProcess("loggerd", "openpilot/system/loggerd", ["./loggerd"], logging),
   NativeProcess("encoderd", "openpilot/system/loggerd", ["./encoderd"], only_onroad, enabled=not S20),
