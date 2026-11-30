@@ -171,10 +171,16 @@ cmdloop() {
           sh $S20/bootspin/install.sh "${a#bootspin_}" > $SHARE/bootspin.tmp 2>&1; chmod 644 $SHARE/bootspin.tmp
           mv -f $SHARE/bootspin.tmp $SHARE/bootspin.txt ;;
         camlib)  # the camera service library to the Download folder, for patching its camera cost limit (read only)
-          { for f in /system/lib64/libcameraservice.so /system/lib/libcameraservice.so; do
-              [ -f $f ] && { cp -f $f /sdcard/Download/libcameraservice.so; cp -f $f $SHARE/libcameraservice.so; chmod 644 $SHARE/libcameraservice.so
-                echo "copied $f ($(stat -c %s $f) bytes, sha256 $(sha256sum $f | cut -d' ' -f1))"; break; }
-            done
+          { # where cameraserver really loads it from (Android 16 moved things around): its memory map, then a search
+            cs=$(pidof cameraserver | cut -d' ' -f1)
+            f=$(grep -o '/[^ ]*libcameraservice[^ ]*\.so' /proc/$cs/maps 2>/dev/null | head -n 1)
+            [ -n "$f" ] || f=$(find /system /system_ext /apex /vendor -name 'libcameraservice*.so' 2>/dev/null | head -n 1)
+            echo "cameraserver pid $cs, its camera service library: ${f:-not found}"
+            grep -o '/[^ ]*camera[^ ]*\.so' /proc/$cs/maps 2>/dev/null | sort -u | head -n 20 | sed 's/^/  loaded: /'
+            if [ -n "$f" ] && cp -f "$f" $SHARE/libcameraservice.so; then
+              chmod 644 $SHARE/libcameraservice.so; cp -f "$f" /sdcard/Download/libcameraservice.so 2>/dev/null
+              echo "copied $f ($(stat -c %s "$f") bytes, sha256 $(sha256sum "$f" | cut -d' ' -f1))"
+            fi
             echo "android $(getprop ro.build.version.release) sdk $(getprop ro.build.version.sdk), $(getprop ro.lineage.display.version)"
             echo "in the phone's Download folder: libcameraservice.so (send it from the Files app)"; } > $SHARE/camlib.tmp 2>&1
           chmod 644 $SHARE/camlib.tmp; mv -f $SHARE/camlib.tmp $SHARE/camlib.txt ;;
