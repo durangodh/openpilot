@@ -27,11 +27,12 @@ clear = 0.4;       // play around the phone (add 1 mm foam / TPU pads inside if 
 
 /* [Camera island on the back, in the holder (driver's view)] */
 cam_x0 = 8;        // from the left end of the phone to the island
-cam_len = 41;      // island length along the phone
+cam_len = 40;      // island length along the phone (measured: 4 cm)
 cam_top = 8;       // from the top edge of the phone to the island
-cam_h = 26;        // island height
-cam_margin = 4;    // extra opening around the island
-cam_fov = 130;     // the window edges stay out of this cone (ultra-wide 123 deg)
+cam_h = 20;        // island height (measured: 2 cm)
+cam_margin = 2.5;  // extra opening around the island (the ultra-wide's 123 deg clear, and some room for a position error)
+cam_bump = 1.7;    // how far the island stands out of the phone's back (the window's edge is only air + back - this
+                   // above the island, so the 123 deg ultra-wide does not see it: 0.5 mm x tan 61.5 = 0.9 mm < margin)
 
 /* [Side buttons on the top edge, USB-C at the right end] */
 btn_x0 = 20;       // button relief in the top wall, from the left end
@@ -148,14 +149,14 @@ module body_solid() {
 module body_cuts() {
   // phone pocket
   cube([in_l, in_t, in_w]);
-  // camera window through the standoffs and the back plate, widening outwards at cam_fov / 2 from the island so the
-  // ultra-wide (123 deg) does not see the edges; open to the top
+  // camera window through the standoffs and the back plate: the island and cam_margin around it, chamfered 1 mm
+  // outwards; open towards the first joint at the island's height, so the island slides in with the left piece
+  // (it stands out further than the gap behind the phone)
   hull() {
     translate([cam_x0 - cam_margin, in_t - eps, in_w - cam_top - cam_h - cam_margin])
-      cube([cam_len + 2 * cam_margin, eps, cam_h + cam_top + cam_margin + wall + 1]);
-    grow = (air + back + 1) * tan(cam_fov / 2);
-    translate([cam_x0 - cam_margin - grow, y_out + 1, in_w - cam_top - cam_h - cam_margin - grow])
-      cube([cam_len + 2 * cam_margin + 2 * grow, eps, cam_h + cam_top + cam_margin + grow + wall + 1]);
+      cube([splits[0][0] + 1 - (cam_x0 - cam_margin), eps, cam_h + 2 * cam_margin]);
+    translate([cam_x0 - cam_margin - 1, y_out + eps, in_w - cam_top - cam_h - cam_margin - 1])
+      cube([splits[0][0] + 2 - (cam_x0 - cam_margin), eps, cam_h + 2 * cam_margin + 2]);
   }
   // side buttons: a relief inside the top wall (they are not pressed when the phone shifts up)
   translate([btn_x0, 0, in_w - 1]) cube([btn_x1 - btn_x0, in_t, 1 + btn_relief]);
