@@ -36,7 +36,10 @@
 - **ConditionalE2E**(`selfdrive/controls/lib/conditional_e2e.py`):
   - TrafficStopMode 0~3, C-ITS 신호 보조.
   - **FCW → E2E BRAKE ASSIST**(`FcwBlended`, 기본 꺼짐): MPC가 충돌을 예측하면 ACC→blended로 전환, 0.5초 유지, 정차 중 제외. 배지 "FCW". ACC 모드에서도 동작.
-- **학습**(`selfdrive/locationd/autotuned.py`):
+- **학습**(`selfdrive/locationd/autotuned.py`): **롱컨 학습만** 남아 있습니다.
+  - 조향 학습(LATERAL AUTO TUNE, AUTO STEER DELAY, AUTO LANE CENTER)과 NNFF는 2026-11-30 사용자 요청으로 제거했습니다. 다시 넣지 마세요.
+  - 조향은 차 기본값(F 2.747 / FR 0.098) 또는 CUSTOM TORQUE 수동값, 그리고 원래 있던 LiveTorque(torqued)를 씁니다.
+  - 조향 적분은 7km/h부터 켜집니다(`LatLowSpeedIMinKph`, 저속 직진 왼쪽 치우침 대응).
   - 기준을 채운 뒤에도 계속 학습합니다(보관량은 최근 기록으로 교체, 값은 조금씩 이동).
   - 롱컨 습관 학습은 **SCC 꺼짐 + 롱컨 꺼짐 + D단**일 때만 됩니다. 조향만 인게이지해도 학습됩니다.
 

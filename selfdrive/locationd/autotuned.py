@@ -1,46 +1,21 @@
 #!/usr/bin/env python3
-"""Closed-loop lateral auto-tune (selfdrive/controls/lib/lateral_autotune.py).
-
-Learns while LateralAutoTune or LateralAutoTuneDelay is on and writes LateralAutoTuneValues
-(JSON): factor / friction replace the LiveTorque values with LateralAutoTune, sad replaces
-SteerActuatorDelay with LateralAutoTuneDelay (live_tune.steer_actuator_delay). Status for the HUD / SSH:
-  cat /data/params/d/LateralAutoTuneValues
-It also records the driver's own longitudinal habits while LongLearn is on (long_learn.py,
-LongLearnData); selfdrive/debug/long_learn.py shows the suggested settings.
+"""Longitudinal learning (long_learn.py): records the driver's own longitudinal habits while
+LongLearn is on (LongLearnData), applies them with LongLearnApply and measures the long delay with
+LongAutoDelay. selfdrive/debug/long_learn.py shows the suggested settings.
+(The lateral auto tune, auto steer delay and auto lane centre were removed on 2026-11-30.)
 """
 import json
 import time
 
 import cereal.messaging as messaging
-from cereal import car, log
+from cereal import car
 from common.params import Params
-from selfdrive.controls.lib import live_tune
-from selfdrive.controls.lib.lateral_autotune import DELAY_MIN_WINDOWS, SIDE_MIN, LateralAutoTune
 from selfdrive.controls.lib.long_learn import (LONG_DELAY_MIN_WINDOWS, MIN_APPROACHES, MIN_BENDS, MIN_GAP_SAMPLES,
                                                MIN_STOPS, LongDelay, LongLearn, apply_step)
 
-LaneChangeState = log.LateralPlan.LaneChangeState
 LongCtrlState = car.CarControl.Actuators.LongControlState
 GearShifter = car.CarState.GearShifter
 SAVE_S = 60.0
-
-
-def load(params, base_factor, base_friction, sad, kf=1.0):
-  try:
-    saved = json.loads(params.get("LateralAutoTuneValues", encoding="utf8") or "{}")
-  except (TypeError, ValueError):
-    saved = {}
-  # Learned values belong to one car tune; a different base starts over.
-  if saved.get("base_factor") != round(base_factor, 4) or saved.get("base_friction") != round(base_friction, 4):
-    return LateralAutoTune(base_factor, base_friction, sad=saved.get("sad") or sad,
-                           delay_estimate=saved.get("delay"), delay_windows=saved.get("delay_windows"), kf=kf)
-  return LateralAutoTune(base_factor, base_friction, saved.get("factor"), saved.get("friction"),
-                         saved.get("sad") or sad, bool(saved.get("factor_learned")),
-                         delay_estimate=saved.get("delay"), delay_windows=saved.get("delay_windows"), kf=kf)
-
-
-def save(params, tuner):
-  params.put("LateralAutoTuneValues", json.dumps(dict(tuner.status(), wall=int(time.time()))))
 
 
 def load_delay(params):
@@ -98,43 +73,9 @@ def long_apply(params, learner, delay):
   params.put("LongLearnApplied", json.dumps(new))
 
 
-def status_text(params, tuner, learner):
-  """Two short lines for the EON screen (onroad.cc drawLearnStatus): LAT ... / LONG ..."""
+def status_text(params, learner):
+  """The LONG line for the EON screen (onroad.cc drawLearnStatus)."""
   lines = []
-  lat_tune = params.get_bool("LateralAutoTune")
-  lat_delay = params.get_bool("LateralAutoTuneDelay")
-  center = params.get_bool("LateralAutoCenter")
-  if tuner is not None and (lat_tune or lat_delay or center):
-    st = tuner.status()
-    nnff = params.get_bool("NNFF") and bool(params.get("NNFFModelName", encoding="utf8"))
-    parts = ["LAT " + ("nnff" if nnff else "auto" if lat_tune else "learn")]
-    if lat_tune or lat_delay:
-      # →: where the factor is heading from the current curve samples
-      target = st.get("factor_target")
-      head = "" if target is None else f" ->{target:.2f}"
-      parts.append(f"F {st['factor']:.2f}/{st['base_factor']:.2f}{head}  FR {st['friction']:.3f}")
-      sad = st.get("sad")
-      # progress only while something is still missing; once enough, the counts mean nothing more
-      windows = st['delay_windows']
-      wait = f" ({windows}/{DELAY_MIN_WINDOWS})" if windows < DELAY_MIN_WINDOWS else ""
-      parts.append(f"SAD {'-' if sad is None else f'{sad:.2f}'}{'*' if lat_delay else ''}{wait}")
-      if not st['factor_learned']:
-        parts.append(f"CURVE {st['samples_left']}/{st['samples_right']} ({SIDE_MIN})")
-      else:
-        # learned: what drives the next step instead of counts. LAG > 0: small moves late
-        # (friction goes up), < 0: early / overshoot (friction goes down); UPD: adjustments made.
-        lag = st.get("last_lag")
-        parts.append(f"LAG {'-' if lag is None else f'{lag:+.2f}s'}")
-        parts.append(f"UPD {st['updates']}")
-    if center:
-      # nothing learned yet: the planner still uses the manual PathOffset (cm)
-      raw = params.get("LateralAutoCenterValue", encoding="utf8")
-      try:
-        offset = float(raw) * 100 if raw else float(params.get("PathOffset", encoding="utf8") or 0)
-        parts.append(f"OFS {offset:+.0f}cm{'' if raw else ' (set)'}")
-      except (TypeError, ValueError):
-        parts.append("OFS -")
-    lines.append("  ".join(parts))
   long_on = params.get_bool("LongLearn")
   long_apply_on = params.get_bool("LongLearnApply")
   delay_on = params.get_bool("LongAutoDelay")
@@ -199,41 +140,25 @@ def status_text(params, tuner, learner):
 
 def main():
   params = Params()
-  CP = car.CarParams.from_bytes(params.get("CarParams", block=True))
-  torque_car = CP.lateralTuning.which() == 'torque'
-  tuner = None
-  if torque_car:
-    torque = CP.lateralTuning.torque
-    tuner = load(params, torque.latAccelFactor, torque.friction, live_tune.manual_steer_actuator_delay(), torque.kf)
   learner = load_long(params)
   delay = load_delay(params)
-  # One process for both learners: each extra carState subscriber takes one of its 15 msgq slots.
-  sm = messaging.SubMaster(['controlsState', 'carState', 'lateralPlan', 'radarState', 'carControl'],
-                           poll=['controlsState'])
-  lat_on = long_on = long_apply_on = delay_on = False
-  nnff_on = False
+  sm = messaging.SubMaster(['controlsState', 'carState', 'radarState', 'carControl'], poll=['controlsState'])
+  long_on = long_apply_on = delay_on = False
   long_delay = 0.5
   next_text = 0.0
   next_param = next_save = 0.0
-  dirty = False
-  steer_delay = live_tune.steer_actuator_delay()
   while True:
     now = time.monotonic()
     if now >= next_param:
-      # learns while either the factor/friction or the delay auto-tune is on
-      lat_on = torque_car and (params.get_bool("LateralAutoTune") or params.get_bool("LateralAutoTuneDelay"))
-      # NNFF: the NN gives the feedforward, so factor / friction mean nothing (the delay still does)
-      nnff_on = params.get_bool("NNFF") and bool(params.get("NNFFModelName", encoding="utf8"))
       long_on = params.get_bool("LongLearn")
       long_apply_on = params.get_bool("LongLearnApply")
       delay_on = params.get_bool("LongAutoDelay")
       long_delay = long_delay_now(params)
-      steer_delay = live_tune.steer_actuator_delay()  # the delay the controller uses now
       next_param = now + 2.0
     if now >= next_text:
       next_text = now + 5.0
-      params.put("LearnStatusText", status_text(params, tuner, learner))
-    if not lat_on and not long_on and not delay_on:
+      params.put("LearnStatusText", status_text(params, learner))
+    if not long_on and not delay_on:
       if long_apply_on and now >= next_save:   # applying from the records needs no live data
         next_save = now + SAVE_S
         long_apply(params, learner, delay)
@@ -255,25 +180,12 @@ def main():
       op_long = (cs.longControlState == LongCtrlState.pid and car_state.vEgo > 3.0 and
                  not car_state.gasPressed and not car_state.brakePressed)
       delay.update(op_long, sm['carControl'].actuators.accel, car_state.aEgo, long_delay)
-    if lat_on and cs.lateralControlState.which() == 'torqueState':
-      ts = cs.lateralControlState.torqueState
-      lane_change = sm['lateralPlan'].laneChangeState != LaneChangeState.off
-      if tuner.update(ts.active and cs.active, car_state.vEgo, car_state.steeringPressed, lane_change,
-                      ts.saturated, ts.desiredLateralAccel, ts.actualLateralAccel,
-                      ts.f, ts.p, ts.i, ts.d, steer_delay, learn_ff=not nnff_on):
-        dirty = True
     if now >= next_save:
       next_save = now + SAVE_S
-      if lat_on:
-        save(params, tuner)
       if long_on:
         params.put("LongLearnData", json.dumps(learner.to_json(), separators=(",", ":")))
       if long_apply_on or delay_on:
         long_apply(params, learner, delay)
-      dirty = False
-    elif dirty and tuner.updates == 1:
-      save(params, tuner)  # the first learned value is used without waiting a minute
-      dirty = False
 
 
 if __name__ == "__main__":

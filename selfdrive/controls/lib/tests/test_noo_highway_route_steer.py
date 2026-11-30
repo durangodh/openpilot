@@ -144,8 +144,6 @@ def load_lateral_planner():
     "selfdrive.controls.lib.desire_helper": stub(
       "selfdrive.controls.lib.desire_helper", DesireHelper=object, AUTO_LCA_START_TIME=1.0),
     "cereal": cereal, "cereal.messaging": stub("cereal.messaging"),
-    "selfdrive.controls.lib.lane_auto_center": stub(
-      "selfdrive.controls.lib.lane_auto_center", LaneAutoCenter=object),
   }
   source = Path(__file__).parents[1] / "lateral_planner.py"
   spec = importlib.util.spec_from_file_location("lateral_planner_under_test", source)

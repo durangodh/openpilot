@@ -909,16 +909,11 @@ void NvgWindow::drawCarrotInfoContent(QPainter &p) {
 
   // ---- 우상단 : 토크값 / SR ----
   QString right_str;
-  if (nnff_on) {
-    // NNFF: the car's NN gives the feedforward, latAccelFactor is not used
-    right_str.sprintf("LT(NNFF)  SR(%.2f/%.2f)", controls_state.getSteerRatio(), live_params.getSteerRatio());
-  } else {
-    right_str.sprintf("LT(%.2f/%.3f)  SR(%.2f/%.2f)",
-                      torque_state.getLatAccelFactor(),
-                      torque_state.getFriction(),
-                      controls_state.getSteerRatio(),
-                      live_params.getSteerRatio());
-  }
+  right_str.sprintf("LT(%.2f/%.3f)  SR(%.2f/%.2f)",
+                    torque_state.getLatAccelFactor(),
+                    torque_state.getFriction(),
+                    controls_state.getSteerRatio(),
+                    live_params.getSteerRatio());
 
   configFont(p, "Open Sans", 34, "Regular");
   QRect line(35, 12, width() - 55, 48);   // 상태바(bdr_s=20) 안쪽
@@ -1285,7 +1280,6 @@ void NvgWindow::drawCarrotHud(QPainter &p) {
     show_path_status_color = spsc.empty() ? 1 : std::atoi(spsc.c_str());
     show_route_map_always = params.getBool("ShowRouteMapAlways");
     s9_show_own_map = params.getBool("EonClusterHudShowOwnMap");
-    nnff_on = params.getBool("NNFF") && !params.get("NNFFModelName").empty();
     learn_lines.clear();
     for (const QString &l : QString::fromStdString(params.get("LearnStatusText")).split('\n')) {
       if (!l.trimmed().isEmpty()) learn_lines << l;

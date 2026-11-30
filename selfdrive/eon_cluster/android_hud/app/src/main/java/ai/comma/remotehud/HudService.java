@@ -5411,13 +5411,17 @@ public final class HudService extends Service {
             else if (line.startsWith("LONG")) lng = line;
         }
         float y = 8f;
-        y = drawLearnSection(c, p, lat, lang("조향", "STEERING"), latColor, y, muted, white);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(2f);
-        p.setColor(Color.rgb(90, 105, 140));
-        c.drawLine(18f, y + 4f, w - 18f, y + 4f, p);
-        p.setStyle(Paint.Style.FILL);
-        drawLearnSection(c, p, lng, lang("롱컨", "LONG"), longColor, y + 12f, muted, white);
+        // 조향 학습은 2026-11-30 제거: 예전 EON 이 LAT 줄을 보낼 때만 조향 칸을 그린다.
+        if (lat != null) {
+            y = drawLearnSection(c, p, lat, lang("조향", "STEERING"), latColor, y, muted, white);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(2f);
+            p.setColor(Color.rgb(90, 105, 140));
+            c.drawLine(18f, y + 4f, w - 18f, y + 4f, p);
+            p.setStyle(Paint.Style.FILL);
+            y += 12f;
+        }
+        drawLearnSection(c, p, lng, lang("롱컨", "LONG"), longColor, y, muted, white);
     }
 
     // 학습 상자 글자: 제목 32, 상태 26, 항목 이름 23, 값 34, 한 줄 64. 조향·롱컨 각 3줄까지 496 상자에 들어간다.
@@ -5466,8 +5470,7 @@ public final class HudService extends Service {
         String[] tokens = line.split("  ");
         String[] head = tokens[0].split(" ");
         String mode = head.length > 1 ? head[1] : "";
-        String modeText = mode.equals("nnff") ? "NNFF"
-                : mode.equals("auto") || mode.equals("apply") ? lang("적용 중", "APPLIED")
+        String modeText = mode.equals("auto") || mode.equals("apply") ? lang("적용 중", "APPLIED")
                 : lang("학습만", "LEARNING");
         text(c, p, title, 18f, top + 34f, LEARN_TITLE, color, Paint.Align.LEFT);
         text(c, p, modeText, w - 18f, top + 34f, LEARN_MODE, color, Paint.Align.RIGHT);

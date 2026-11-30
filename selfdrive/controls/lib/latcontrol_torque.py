@@ -1,4 +1,3 @@
-import json
 import math
 
 from cereal import log
@@ -6,7 +5,6 @@ from common.numpy_fast import interp
 from common.realtime import DT_CTRL
 from selfdrive.controls.lib import live_tune
 from selfdrive.controls.lib.latcontrol import LatControl, MIN_STEER_SPEED
-from selfdrive.controls.lib.nnff import NNFeedforward, load_model
 from selfdrive.controls.lib.pid import PIDController
 from selfdrive.controls.lib.vehicle_model import ACCELERATION_DUE_TO_GRAVITY
 from selfdrive.modeld.constants import T_IDXS
@@ -155,12 +153,6 @@ class LatControlTorque(LatControl):
     self.friction_upper_idx = len(T_IDXS)
     self.predicted_lateral_jerk = []
     self.predicted_lateral_jerk_frame_id = -1
-    # NNFF (carrot-wip / twilsonco): this car's NN feedforward, used while the NNFF param is on.
-    nn_model = load_model(CP.carFingerprint)
-    self.nnff = NNFeedforward(nn_model) if nn_model is not None else None
-    self.nnff_enabled = False
-    self.nnff_active = False
-    self.params.put("NNFFModelName", CP.carFingerprint if self.nnff is not None else "")
     self.read_torque_params(force=True)
 
   def reset(self):
@@ -169,8 +161,6 @@ class LatControlTorque(LatControl):
     # Hyundai's command-side torque limiter will ramp the fresh output from 0.
     self.pid.reset()
     self.curve_mag = 0.0
-    if self.nnff is not None:
-      self.nnff.reset()
 
   def _pget(self, key, default):
     try:
@@ -219,24 +209,6 @@ class LatControlTorque(LatControl):
       self.pid.k_f = self.kf_default
     self.lateral_torque_custom = custom
 
-    # LateralAutoTune (autotuned): its learned factor / friction replace the LiveTorque values.
-    prev_autotune = getattr(self, "autotune_active", False)
-    self.autotune_active = False
-    if custom <= 0 and self.params.get_bool("LateralAutoTune"):
-      try:
-        tuned = json.loads(self.params.get("LateralAutoTuneValues", encoding="utf8") or "{}")
-        factor, friction = float(tuned["factor"]), float(tuned["friction"])
-        if 0.5 <= factor <= 5.0 and 0.0 <= friction <= 0.5:
-          self.torque_params.latAccelFactor = factor
-          self.torque_params.friction = friction
-          self.autotune_active = True
-      except (TypeError, ValueError, KeyError):
-        pass
-    if prev_autotune and not self.autotune_active and custom <= 0:
-      self.torque_params.latAccelFactor = self.latAccelFactor_default
-      self.torque_params.friction = self.friction_default
-
-    self.nnff_enabled = self.nnff is not None and self.params.get_bool("NNFF")
     self.curve_i_deadzone = max(0.0, min(0.2, self._pget("LatCurveIDeadzone", CURVE_I_DEADZONE_DEFAULT) * 0.001))
     self.lat_accel_friction_factor = self._pget("LatAccelFrictionFactor", 70) * 0.01
     self.lat_jerk_friction_factor = self._pget("LatJerkFrictionFactor", 40) * 0.01
@@ -339,28 +311,6 @@ class LatControlTorque(LatControl):
       ff = self.torque_from_lateral_accel(gravity_adjusted_lateral_accel, self.torque_params,
                                           friction_input,
                                           lateral_accel_deadzone, friction_compensation=True)
-      # NNFF: the car's NN gives the feedforward and the error torque instead of the linear
-      # lateral accel / latAccelFactor + friction (DH: steering-angle car, so no jerk input and the
-      # friction input is the plain lateral accel error, as carrot-wip does).
-      self.nnff_active = False
-      if self.nnff_enabled and model_data is not None and \
-         len(model_data.orientation.x) == len(T_IDXS) and len(model_data.orientation.y) == len(T_IDXS) and \
-         len(model_data.acceleration.y) == len(T_IDXS):
-        try:
-          pitch = float(llk.orientationNED.value[1]) if len(llk.orientationNED.value) > 1 else 0.0
-        except (AttributeError, IndexError, TypeError):
-          pitch = 0.0
-        nn_ff, nn_error = self.nnff.update(CS.vEgo, CS.aEgo, desired_lateral_accel, setpoint, measurement,
-                                           setpoint - measurement, params.roll, pitch, model_data,
-                                           live_tune.steer_actuator_delay() + 0.2)
-        if math.isfinite(nn_ff) and math.isfinite(nn_error):
-          if self.nnff.friction_override:
-            nn_error += self.torque_from_lateral_accel(0.0, self.torque_params, setpoint - measurement,
-                                                       lateral_accel_deadzone, friction_compensation=True)
-          ff = nn_ff
-          pid_log.error = nn_error
-          self.nnff_active = True
-
       # pid.f = ff * k_f 이므로 k_f(TORQUE KF) 를 반영해 자른다.
       ff_limit = (self.steer_max - FF_HEADROOM) / max(abs(self.pid.k_f), 1e-3)
       ff = max(-ff_limit, min(ff_limit, ff))
