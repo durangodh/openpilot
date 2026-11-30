@@ -121,6 +121,7 @@ protected:
   int  show_path_status_color = 1;
   bool show_map_image = true;
   bool show_route_map_always = false;
+  bool nnff_on = false;         // NNFF param on and this car has an NN model
   bool s9_show_own_map = false;  // S9 켜져도 이온 자체 지도/ATC 계속 표시
   QStringList learn_lines;       // autotuned LearnStatusText: 조향 / 롱컨 학습값 (1초마다 읽음)
   uint64_t carrot_navi_last_read = 0;

@@ -1977,6 +1977,10 @@ VIPPanel::VIPPanel(QWidget* parent) : QWidget(parent) {
   list->addItem(new ParamValueControlF("SteerDeltaDown", "STEER DELTA DOWN",
       "aPilot 조향 토크 감소 제한.", "../assets/offroad/icon_openpilot.png", 1, 20, 1, 0, 7, this));
 
+  list->addItem(new ParamControl("NNFF",
+      "NNFF (NEURAL FEEDFORWARD)",
+      "켜짐: 이 차(DH = Hyundai Genesis 2015-16 플랫폼) 주행 데이터로 학습한 신경망이 조향 피드포워드와 오차 토크를 계산합니다(carrot-wip / twilsonco NNFF). LAT ACCEL FACTOR·FRICTION 대신 속도·노면 기울기·앞으로의 경로를 함께 봅니다. 켜져 있으면 LATERAL AUTO TUNE 은 FACTOR·FRICTION 학습을 멈춥니다(지연 학습은 계속). 화면 LT(NNFF). 모델이 없는 차에서는 아무 동작도 하지 않습니다. 재부팅 없이 1초 안에 적용.",
+      "../assets/offroad/icon_openpilot.png", this));
   list->addItem(new ParamControl("LateralAutoTune",
       "LATERAL AUTO TUNE",
       "켜짐: 주행하며 FACTOR·FRICTION 을 직접 맞춥니다 (LiveTorque 대신 사용).\n"

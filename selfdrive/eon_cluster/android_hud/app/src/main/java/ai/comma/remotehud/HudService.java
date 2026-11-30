@@ -5466,7 +5466,8 @@ public final class HudService extends Service {
         String[] tokens = line.split("  ");
         String[] head = tokens[0].split(" ");
         String mode = head.length > 1 ? head[1] : "";
-        String modeText = mode.equals("auto") || mode.equals("apply") ? lang("적용 중", "APPLIED")
+        String modeText = mode.equals("nnff") ? "NNFF"
+                : mode.equals("auto") || mode.equals("apply") ? lang("적용 중", "APPLIED")
                 : lang("학습만", "LEARNING");
         text(c, p, title, 18f, top + 34f, LEARN_TITLE, color, Paint.Align.LEFT);
         text(c, p, modeText, w - 18f, top + 34f, LEARN_MODE, color, Paint.Align.RIGHT);

@@ -102,8 +102,9 @@ class LateralAutoTune:
     self.factor_learned = bool(factor_learned)
 
   def update(self, active, v_ego, steering_pressed, lane_change, saturated, desired, actual,
-             f, p, i, d, steer_delay):
-    """One controlsState sample. f/p/i/d: torqueState terms, all in the controller's sign."""
+             f, p, i, d, steer_delay, learn_ff=True):
+    """One controlsState sample. f/p/i/d: torqueState terms, all in the controller's sign.
+    learn_ff=False (NNFF drives the feedforward): factor and friction are not learned, the delay is."""
     self.t += DT
     usable = active and not steering_pressed and not lane_change and v_ego > MIN_SPEED
     if not usable:
@@ -112,8 +113,9 @@ class LateralAutoTune:
       self.delay_actual.clear()
     else:
       self.history.append(desired)
-      self._factor_sample(saturated, desired, actual, f, p + i + d)
-      self._friction_sample(desired, actual, steer_delay)
+      if learn_ff:
+        self._factor_sample(saturated, desired, actual, f, p + i + d)
+        self._friction_sample(desired, actual, steer_delay)
       self.delay_desired.append(desired)
       self.delay_actual.append(actual)
       if len(self.delay_desired) == self.delay_desired.maxlen:

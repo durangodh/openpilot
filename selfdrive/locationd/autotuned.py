@@ -106,7 +106,8 @@ def status_text(params, tuner, learner):
   center = params.get_bool("LateralAutoCenter")
   if tuner is not None and (lat_tune or lat_delay or center):
     st = tuner.status()
-    parts = ["LAT " + ("auto" if lat_tune else "learn")]
+    nnff = params.get_bool("NNFF") and bool(params.get("NNFFModelName", encoding="utf8"))
+    parts = ["LAT " + ("nnff" if nnff else "auto" if lat_tune else "learn")]
     if lat_tune or lat_delay:
       # →: where the factor is heading from the current curve samples
       target = st.get("factor_target")
@@ -210,6 +211,7 @@ def main():
   sm = messaging.SubMaster(['controlsState', 'carState', 'lateralPlan', 'radarState', 'carControl'],
                            poll=['controlsState'])
   lat_on = long_on = long_apply_on = delay_on = False
+  nnff_on = False
   long_delay = 0.5
   next_text = 0.0
   next_param = next_save = 0.0
@@ -220,6 +222,8 @@ def main():
     if now >= next_param:
       # learns while either the factor/friction or the delay auto-tune is on
       lat_on = torque_car and (params.get_bool("LateralAutoTune") or params.get_bool("LateralAutoTuneDelay"))
+      # NNFF: the NN gives the feedforward, so factor / friction mean nothing (the delay still does)
+      nnff_on = params.get_bool("NNFF") and bool(params.get("NNFFModelName", encoding="utf8"))
       long_on = params.get_bool("LongLearn")
       long_apply_on = params.get_bool("LongLearnApply")
       delay_on = params.get_bool("LongAutoDelay")
@@ -256,7 +260,7 @@ def main():
       lane_change = sm['lateralPlan'].laneChangeState != LaneChangeState.off
       if tuner.update(ts.active and cs.active, car_state.vEgo, car_state.steeringPressed, lane_change,
                       ts.saturated, ts.desiredLateralAccel, ts.actualLateralAccel,
-                      ts.f, ts.p, ts.i, ts.d, steer_delay):
+                      ts.f, ts.p, ts.i, ts.d, steer_delay, learn_ff=not nnff_on):
         dirty = True
     if now >= next_save:
       next_save = now + SAVE_S
