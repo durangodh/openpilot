@@ -165,13 +165,24 @@ final class Streamer {
     if (dc != null && dc.length > 0) rb.set(CaptureRequest.DISTORTION_CORRECTION_MODE, CaptureRequest.DISTORTION_CORRECTION_MODE_OFF);
     Float minFocus = ch.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
     if (minFocus != null && minFocus > 0) {
-      // fixed focus at the hyperfocal distance (diopters, from the camera) rather than infinity: sharp from half of it
-      // to infinity, so a car 3 m ahead is not blurred either (at infinity the S20 FE main camera was soft at 3 m)
+      // focus: infinity (default; the hyperfocal distance the camera reports made it softer, 2026-11-30), or what
+      // /data/s20pilot/share/focus.txt says for trying: a distance in meters, or "auto" (continuous autofocus)
+      String want = "";
+      try { want = new String(java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/data/s20pilot/share/focus.txt"))).trim(); }
+      catch (Exception e) { /* none: infinity */ }
       Float hyper = ch.get(CameraCharacteristics.LENS_INFO_HYPERFOCAL_DISTANCE);
-      float d = hyper != null && hyper > 0 && hyper <= minFocus ? hyper : 0f;
-      rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
-      rb.set(CaptureRequest.LENS_FOCUS_DISTANCE, d);
-      Log.i("camera " + c.pl.id + ": focus fixed at " + (d > 0 ? String.format("%.2f m (hyperfocal, sharp from %.2f m)", 1 / d, 0.5 / d) : "infinity"));
+      if (want.equals("auto")) {
+        rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
+        Log.i("camera " + c.pl.id + ": continuous autofocus (focus.txt)");
+      } else {
+        float d = 0f;
+        try { if (!want.isEmpty()) d = Math.min(minFocus, 1f / Float.parseFloat(want)); } catch (Exception e) { d = 0f; }
+        rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
+        rb.set(CaptureRequest.LENS_FOCUS_DISTANCE, d);
+        Log.i("camera " + c.pl.id + ": focus fixed at " + (d > 0 ? String.format("%.2f m", 1 / d) : "infinity")
+              + " (camera's hyperfocal " + (hyper != null && hyper > 0 ? String.format("%.2f m", 1 / hyper) : "unknown")
+              + "; /data/s20pilot/share/focus.txt: meters or auto)");
+      }
     }
     Range<Integer>[] ranges = ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
     if (ranges != null) for (Range<Integer> r : ranges) {
