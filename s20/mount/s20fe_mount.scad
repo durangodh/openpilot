@@ -40,16 +40,19 @@ btn_relief = 1.2;  // the wall is this much thinner over the buttons
 usb_w = 16;        // USB-C / speaker opening in the right end wall (z), centred
 
 /* [Body] */
-wall = 2.4;        // side and end walls
+wall = 1.6;        // side and end walls: 4 lines of a 0.4 mm nozzle (light: it hangs on magnets)
 lip = 2.6;         // lip over the screen edge
-back = 3.0;        // back plate
-air = 2.5;         // air gap between the phone back and the back plate (fan air spreads in it)
+back = 1.6;        // back plate
+air = 0.6;         // play behind the phone (2.5 with a fan: its air spreads in the gap)
 // where the pieces meet (from the left end of the phone), and each joint's lug length per side: the first joint is
 // right of the camera window, its top lugs end before the EON piece; the second is right of the pad
 splits = [[54.5, 6], [110, 8]];
 
 /* [Joint: 2x M3 x 20 + nut, through lugs on the top and bottom walls] */
-lug_h = 6;         // out from the wall
+lug_h = 8.4;       // top lugs, from the phone pocket up (as before the walls got thinner: 2.4 wall + 6)
+rail_h = 7;        // the bottom rail under the bottom wall
+shell = 1.6;       // the bottom rail is hollow (closed) except at the joints: walls this thick (2 at its rounded edges)
+round_r = 3;       // outer edges and corners rounded
 m3 = 3.4;
 m3_nut = 6.4;      // nut trap across flats + play
 m3_pilot = 2.6;    // self-tapping M3
@@ -76,7 +79,7 @@ eon_slot_b = 18.2;       // ... to its floor (B), the full width
 eon_slot_w = 27.5;       // across
 play = 0.25;             // around the tongue
 tongue_w = 18.6;         // across (the channel's flat floor is 19.6 mm)
-pad_h = 4;               // pad above the top wall
+neck_h = 6.4;            // pad (the neck under the EON piece), from the phone pocket up: as before (2.4 wall + 4)
 mount_x = 80.2;          // piece centre from the left end of the phone (the phone's middle)
 
 $fn = 48;
@@ -88,12 +91,18 @@ in_w = phone_w + 2 * clear;
 in_t = phone_t + clear;
 y_back = in_t + air;                 // inner face of the back plate
 y_out = y_back + back;               // outer face of the back plate
-z_pad = in_w + wall + pad_h;         // pad top, just below the piece's prongs
+z_pad = in_w + neck_h;               // pad top, just below the piece's prongs
 // the EON piece's own coordinates -> ours: its A (towards the driver) is our -y with the channel's road-side wall
 // (+ play) at the back plate's outer face, so the tongue starts on the print bed; its B (screw axis) points down
 function eon_y(a) = y_out + eon_chan_a[0] + play - a;
 function eon_z(b) = z_pad + eon_tips_b + 0.3 - b;
 function lip_t() = 1.6;              // lip thickness at the screen
+
+// a box with all edges and corners rounded (r), at pos
+module rcube(pos, size, r) {
+  r = min(r, size[0] / 2, size[1] / 2, size[2] / 2);
+  translate(pos) hull() for (x = [r, size[0] - r], y = [r, size[1] - r], z = [r, size[2] - r]) translate([x, y, z]) sphere(r = r, $fn = 24);
+}
 
 module rounded_box(size, r) {
   hull() for (x = [r, size[0] - r], z = [r, size[2] - r])
@@ -102,35 +111,38 @@ module rounded_box(size, r) {
 
 // ---------- the whole body (phone pocket: x 0..in_l, z 0..in_w, y 0..in_t; y = 0 is the screen side) ----------
 module body_solid() {
-  // back plate, closed at both ends
-  translate([-wall, y_back, -wall]) rounded_box([in_l + 2 * wall, back, in_w + 2 * wall], 4);
-  // air-gap standoffs: strips along the bottom and top and at both ends
-  translate([-wall, in_t, -wall]) cube([in_l + 2 * wall, air + eps, wall + 3]);
-  translate([-wall, in_t, in_w - 3]) cube([in_l + 2 * wall, air + eps, wall + 3]);
-  for (x = [-wall, in_l - 3]) translate([x, in_t, -wall]) cube([wall + 3, air + eps, in_w + 2 * wall]);
-  // bottom, top and end walls up to the screen side
-  for (z = [-wall, in_w]) translate([-wall, -lip_t(), z]) cube([in_l + 2 * wall, y_back + lip_t(), wall]);
-  for (x = [-wall, in_l]) translate([x, -lip_t(), -wall]) cube([wall, y_back + lip_t(), in_w + 2 * wall]);
-  // lip over the screen edge
-  translate([0, -lip_t(), 0]) difference() {
-    translate([-wall, 0, -wall]) cube([in_l + 2 * wall, lip_t(), in_w + 2 * wall]);
-    translate([lip, -1, lip]) cube([in_l - 2 * lip, lip_t() + 2, in_w - 2 * lip]);
+  // the main box, all its outer edges rounded
+  intersection() {
+    union() {
+      // back plate, closed at both ends
+      translate([-wall, y_back, -wall]) cube([in_l + 2 * wall, back, in_w + 2 * wall]);
+      // standoffs behind the phone: strips along the bottom and top and at both ends
+      translate([-wall, in_t, -wall]) cube([in_l + 2 * wall, air + eps, wall + 3]);
+      translate([-wall, in_t, in_w - 3]) cube([in_l + 2 * wall, air + eps, wall + 3]);
+      for (x = [-wall, in_l - 3]) translate([x, in_t, -wall]) cube([wall + 3, air + eps, in_w + 2 * wall]);
+      // bottom, top and end walls up to the screen side
+      for (z = [-wall, in_w]) translate([-wall, -lip_t(), z]) cube([in_l + 2 * wall, y_back + lip_t(), wall]);
+      for (x = [-wall, in_l]) translate([x, -lip_t(), -wall]) cube([wall, y_back + lip_t(), in_w + 2 * wall]);
+      // lip over the screen edge
+      translate([0, -lip_t(), 0]) difference() {
+        translate([-wall, 0, -wall]) cube([in_l + 2 * wall, lip_t(), in_w + 2 * wall]);
+        translate([lip, -1, lip]) cube([in_l - 2 * lip, lip_t() + 2, in_w - 2 * lip]);
+      }
+      // the bottom: a rail the lugs' depth along the whole length, flat underneath (the joints' bolts run inside it)
+      translate([-wall, -lip_t(), -wall - rail_h]) cube([in_l + 2 * wall, y_out + lip_t(), rail_h + eps]);
+    }
+    rcube([-wall, -lip_t(), -wall - rail_h], [in_l + 2 * wall, y_out + lip_t(), in_w + 2 * wall + rail_h], round_r);
   }
-  // pad on the top wall, its full depth, and the tongue for the EON piece's channel
-  translate([mount_x - 14.25, -lip_t(), in_w]) cube([28.5, y_out + lip_t(), wall + pad_h]);
-  translate([mount_x - tongue_w / 2, eon_y(eon_chan_a[1] - play), z_pad - eps])
-    cube([tongue_w, eon_y(eon_chan_a[0] + play) - eon_y(eon_chan_a[1] - play), eon_z(eon_chan_b + 0.3) - z_pad + eps]);
-  // the tongue's front part reaches into the deeper floor
-  translate([mount_x - tongue_w / 2, eon_y(eon_chan_a[1] - play), z_pad - eps])
-    cube([tongue_w, eon_y(eon_groove[0] + play) - eon_y(eon_chan_a[1] - play), eon_z(eon_groove[1] + 0.3) - z_pad + eps]);
-  // fin in its thin slot: male in every female (prints as a ledge: support under it)
-  translate([mount_x - eon_slot_w / 2, eon_y(eon_slot_a[1] - play), z_pad - eps])
-    cube([eon_slot_w, eon_y(eon_slot_a[0] + play) - eon_y(eon_slot_a[1] - play), eon_z(eon_slot_b + 0.3) - z_pad + eps]);
-  // joint lugs on the top and bottom walls, one on each side of the split
-  // joint lugs on the top wall, one on each side of each joint
-  for (s = splits) translate([s[0] - s[1], -lip_t(), in_w + wall - eps]) cube([2 * s[1], y_out + lip_t(), lug_h]);
-  // the bottom: a rail the lugs' depth along the whole length, flat underneath (the joints' bolts run inside it)
-  translate([-wall, -lip_t(), -wall - lug_h]) cube([in_l + 2 * wall, y_out + lip_t(), lug_h + eps]);
+  // pad on the top wall (its full depth) and the joint lugs on top: rounded, their bottoms sunk into the wall
+  rcube([mount_x - 14.25, -lip_t(), in_w], [28.5, y_out + lip_t(), neck_h], 1.5);
+  for (s = splits) rcube([s[0] - s[1], -lip_t(), in_w], [2 * s[1], y_out + lip_t(), lug_h], 1.5);
+  // the tongue for the EON piece's channel, its front part reaching into the deeper floor, and the fin in its thin
+  // slot: male in every female (the fin prints as a ledge: support under it)
+  ty0 = eon_y(eon_chan_a[1] - play);
+  rcube([mount_x - tongue_w / 2, ty0, z_pad - 2], [tongue_w, eon_y(eon_chan_a[0] + play) - ty0, eon_z(eon_chan_b + 0.3) - z_pad + 2], 1);
+  rcube([mount_x - tongue_w / 2, ty0, z_pad - 2], [tongue_w, eon_y(eon_groove[0] + play) - ty0, eon_z(eon_groove[1] + 0.3) - z_pad + 2], 0.6);
+  fy0 = eon_y(eon_slot_a[1] - play);
+  rcube([mount_x - eon_slot_w / 2, fy0, z_pad - 2], [eon_slot_w, eon_y(eon_slot_a[0] + play) - fy0, eon_z(eon_slot_b + 0.3) - z_pad + 2], 0.5);
 }
 
 module body_cuts() {
@@ -157,24 +169,28 @@ module body_cuts() {
     // exhaust slots right of the fan
     for (i = [0 : 4]) translate([fan_x + fan / 2 + 8 + i * 8, y_back - 1, 14]) cube([4, back + 2, in_w - 28]);
   }
+  // the bottom rail hollow (closed inside), solid around the joints' bolts
+  let(cut = [for (sp = splits) [sp[0] - sp[1] - 10, sp[0] + sp[1] + 9]], xs = concat([-wall + round_r + shell], [for (c = cut) each c], [in_l + wall - round_r - shell]))
+    for (k = [0 : 2 : len(xs) - 1]) if (xs[k + 1] - xs[k] > 4)
+      translate([xs[k], -lip_t() + 2, -wall - rail_h + shell]) cube([xs[k + 1] - xs[k], y_out + lip_t() - 4, rail_h - shell]);
   // air slots through the bottom wall and rail (none at the joints' bolts)
   if (bottom_vents) for (i = [0 : 7]) let(x = 12 + i * 18) if (len([for (s = splits) if (x + 10 > s[0] - s[1] - 8 && x < s[0] + s[1] + 8) 1]) == 0)
-    translate([x, 1.5, -wall - lug_h - 1]) cube([10, in_t - 3, wall + lug_h + 2]);
+    translate([x, 1.5, -wall - rail_h - 1]) cube([10, in_t - 3, wall + rail_h + 2]);
   // EON piece screws: pilots straight down into the pad (its screw axis is the pad's normal)
   for (dx = [-1, 1]) translate([mount_x + dx * eon_hole_dx / 2, eon_y(eon_hole_a), in_w + 1.2]) cylinder(d = m3_pilot, h = 40);
   // joint bolts along x: on top through both lugs with a nut trap in the right one; at the bottom inside the rail,
   // the head and the nut in pockets open to the underside (the nut drops in from below and cannot turn)
   jy = (y_out - lip_t()) / 2;
   for (s = splits) {
-    zt = in_w + wall + lug_h / 2;
+    zt = in_w + 2.4 + (lug_h - 2.4) / 2;
     translate([s[0] - s[1] - 1, jy, zt]) rotate([0, 90, 0]) cylinder(d = m3, h = 2 * s[1] + 2);
     translate([s[0] + s[1] - 3, jy, zt]) rotate([0, 90, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 4, $fn = 6);
-    zb = -wall - lug_h / 2;
+    zb = -wall - rail_h + 3.3;  // nut and head pockets end 1.6 mm or more under the phone
     translate([s[0] - s[1], jy, zb]) rotate([0, 90, 0]) cylinder(d = m3, h = 2 * s[1] + 4);
-    translate([s[0] - s[1] - 7, jy - 3.5, -wall - lug_h - 1]) cube([7, 7, lug_h / 2 + 1 + 3.2]);  // head
-    hull() for (dz = [0, -lug_h]) translate([s[0] + s[1], jy, zb + dz]) rotate([0, 90, 0]) rotate([0, 0, 30])
+    translate([s[0] - s[1] - 7, jy - 3.5, -wall - rail_h - 1]) cube([7, 7, zb + 3.2 - (-wall - rail_h - 1)]);  // head
+    hull() for (dz = [0, -rail_h]) translate([s[0] + s[1], jy, zb + dz]) rotate([0, 90, 0]) rotate([0, 0, 30])
       cylinder(d = m3_nut / cos(30), h = 3, $fn = 6);                                               // nut
-    translate([s[0] + s[1] + 3, jy - 2, -wall - lug_h - 1]) cube([3, 4, lug_h / 2 + 1 + 2]);        // bolt tip
+    translate([s[0] + s[1] + 3, jy - 2, -wall - rail_h - 1]) cube([3, 4, zb + 2 - (-wall - rail_h - 1)]);  // bolt tip
   }
 }
 
