@@ -18,6 +18,11 @@ OFF2=$((0xf8ae8))
 ns() { if command -v nsenter > /dev/null; then nsenter -t 1 -m -- "$@"; else "$@"; fi; }  # init's mount namespace
 bytes() { dd if="$1" bs=1 skip=${2:-$OFF} count=4 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
 mounted() { ns grep -q " /system/bin/cameraserver " /proc/self/mountinfo 2>/dev/null; }
+# take the copy off: the running camera service keeps it busy, so stop that first (lazy unmount as a last resort)
+unmount() {
+  stop cameraserver 2>/dev/null; sleep 1
+  ns umount $SYS 2>/dev/null || ns umount -l $SYS
+}
 restart() {
   setprop ctl.restart cameraserver 2>/dev/null || { stop cameraserver; start cameraserver; }
   for i in 1 2 3 4 5 6 7 8 9 10; do sleep 1; pidof cameraserver > /dev/null && break; done
@@ -31,7 +36,8 @@ status() {
 }
 case "$1" in
   on)
-    mounted && { echo "an earlier copy is on: taking it off first"; ns umount $SYS; }
+    mounted && { echo "an earlier copy is on: taking it off first"; unmount; }
+    mounted && { echo "FAIL: the earlier copy is still on: nothing changed"; restart; exit 1; }
     sha=$(ns sha256sum $SYS | cut -d' ' -f1)
     ns cat $SYS > $OUT.orig
     b=$(bytes $OUT.orig); b2=$(bytes $OUT.orig $OFF2)
@@ -47,10 +53,10 @@ case "$1" in
     echo "label $(ls -Z $OUT | cut -d' ' -f1)"
     ns mount -o bind,ro $OUT $SYS || { echo "FAIL: mount"; exit 1; }
     restart
-    pidof cameraserver > /dev/null || { echo "FAIL: cameraserver did not come back: undoing"; ns umount $SYS; restart; status; exit 1; }
+    pidof cameraserver > /dev/null || { echo "FAIL: cameraserver did not come back: undoing"; unmount; restart; status; exit 1; }
     echo "on: camera service limit 300, the HAL's conflict list ignored (until reboot or 'off')"; status ;;
   off)
-    mounted && ns umount $SYS
+    mounted && unmount
     restart; echo "off: original camera service"; status ;;
   status) status ;;
   *) echo "usage: campatch.sh on|off|status"; exit 1 ;;
