@@ -7,5 +7,5 @@ mkdir -p /s20share/rootcmd && echo camdiag > /s20share/rootcmd/$(date +%s%N).cmd
 echo "s20camdiag: running (about 30 s) ..."
 for i in $(seq 1 900); do [ -f /s20share/camdiag.txt ] && break; sleep 0.1; done
 [ -f /s20share/camdiag.txt ] || { echo "s20camdiag: no answer (update + restart first)"; exit 1; }
-echo "======== 요약 (RESULT)"; grep -E "RESULT|logical multi-camera|physical [0-9]+:" /s20share/camdiag.txt
+echo "======== 요약 (RESULT)"; grep -E "RESULT" /s20share/camdiag.txt; sed -n '/==== WHO/,/==== done/p' /s20share/camdiag.txt
 echo "======== 전체 (s20camdiag | less 로 넘겨 보기, 파일 /s20share/camdiag.txt)"; cat /s20share/camdiag.txt
