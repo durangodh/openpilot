@@ -170,6 +170,8 @@ cmdloop() {
         bootspin_install|bootspin_remove|bootspin_status)
           sh $S20/bootspin/install.sh "${a#bootspin_}" > $SHARE/bootspin.tmp 2>&1; chmod 644 $SHARE/bootspin.tmp
           mv -f $SHARE/bootspin.tmp $SHARE/bootspin.txt ;;
+        camdiag)  # can two cameras stream at once (s20/android/camdiag.sh) for `s20camdiag` in SSH; restarts openpilot
+          sh $S20/android/camdiag.sh > $SHARE/camdiag.tmp 2>&1; chmod 644 $SHARE/camdiag.tmp; mv -f $SHARE/camdiag.tmp $SHARE/camdiag.txt ;;
         camlist)  # the camera list (s20cam.sh list) for `s20camlist` in SSH: read-only, no camera is opened
           sh $S20/android/s20cam.sh list > $SHARE/camlist.tmp 2>&1; chmod 644 $SHARE/camlist.tmp; mv -f $SHARE/camlist.tmp $SHARE/camlist.txt ;;
         bootlogo_list)  # Samsung boot screen pictures (up_param) for `s20bootlogo` in SSH: backup + list, read only

@@ -1,0 +1,10 @@
+#!/bin/bash
+# Can the phone stream two cameras at once (main + ultra-wide, like a comma)? Asks the Android side (autostart.sh
+# cmdloop, word "camdiag") to run s20/android/camdiag.sh as root and prints its report. openpilot restarts at the end
+# (the camera bridge is stopped for about 20 s). Changes no setting.
+rm -f /s20share/camdiag.txt
+mkdir -p /s20share/rootcmd && echo camdiag > /s20share/rootcmd/$(date +%s%N).cmd
+echo "s20camdiag: running (about 30 s) ..."
+for i in $(seq 1 900); do [ -f /s20share/camdiag.txt ] && break; sleep 0.1; done
+[ -f /s20share/camdiag.txt ] || { echo "s20camdiag: no answer (update + restart first)"; exit 1; }
+cat /s20share/camdiag.txt

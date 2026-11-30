@@ -21,6 +21,7 @@ import java.util.Set;
  *   list                                       print every camera: facing, focal length, sensor, intrinsics, YUV sizes
  *   auto [road=0] [wide=none|2] [dir=...] [fps=20] [flip=1] [dry]
  *                                              stream the road and wide cameras into ring files as comma-like frames
+ *   dual [a=0] [b=2] [secs=4]                  diagnostic: can two cameras stream at once (Dual.java)
  *   auto road=2 wide=2 [srcf=900] [undistort=1] [gpu=1] both frames from the ultra-wide alone (road = its middle,
  *                                              scaled up, corrected for the lens distortion; on the GPU unless gpu=0)
  */
@@ -41,6 +42,12 @@ public final class Main {
       imu = new Sensors(dir + "/imu.ring");
       imu.start(10_000);
       Looper.loop();
+    } else if (args[0].equals("dual")) {
+      // dual [a=0] [b=2] [secs=4]: can two cameras stream at once? (diagnostic, Dual.java)
+      java.util.Map<String, String> o = new java.util.HashMap<>();
+      for (int i = 1; i < args.length; i++) { String[] kv = args[i].split("=", 2); o.put(kv[0], kv.length > 1 ? kv[1] : ""); }
+      Dual.run(cm, o.getOrDefault("a", "0"), o.getOrDefault("b", "2"), Integer.parseInt(o.getOrDefault("secs", "4")));
+      System.exit(0);
     } else if (args[0].equals("auto")) {
       // auto [road=0] [wide=2|none] [dir=/data/s20pilot/share] [fps=20] [flip=0|1] [out=1928x1208] [roadf=2648] [widef=567]
       // defaults make the frames match openpilot's comma 3 camera config (AR0231/OX03C10: 2648 px road, 567 px wide)
