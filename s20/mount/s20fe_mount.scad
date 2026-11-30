@@ -53,6 +53,7 @@ m3_nut = 6.4;      // nut trap across flats + play
 m3_pilot = 2.6;    // self-tapping M3
 
 /* [Fan: 40 x 40 mm, 5 V] */
+vents = false;     // fan hole, its screw holes and the exhaust slots (back plate and bottom wall); off: solid
 fan = 40;
 fan_hole = 32;     // screw spacing (30 mm fan: 30 / 24)
 fan_x = 80;        // fan centre from the left end of the phone
@@ -131,14 +132,16 @@ module body_cuts() {
   translate([btn_x0, 0, in_w - 1]) cube([btn_x1 - btn_x0, in_t, 1 + btn_relief]);
   // USB-C / speaker opening in the right end wall and lip
   translate([in_l - lip - 1, -lip_t() - 1, in_w / 2 - usb_w / 2]) cube([lip + wall + 2, in_t + lip_t() + 1, usb_w]);
-  // fan: air hole and screw holes (M3 self-tapping)
-  translate([fan_x, y_back - 1, fan_z]) rotate([-90, 0, 0]) cylinder(d = fan - 2, h = back + 2);
-  for (dx = [-1, 1], dz = [-1, 1])
-    translate([fan_x + dx * fan_hole / 2, y_back - 1, fan_z + dz * fan_hole / 2]) rotate([-90, 0, 0]) cylinder(d = m3_pilot, h = back + 2);
-  // exhaust slots right of the fan and in the bottom wall (none under the joint lugs)
-  for (i = [0 : 4]) translate([fan_x + fan / 2 + 8 + i * 8, y_back - 1, 14]) cube([4, back + 2, in_w - 28]);
-  for (i = [0 : 7]) let(x = 12 + i * 18) if (x + 10 < split_x - lug_l - 2 || x > split_x + lug_l + 2)
-    translate([x, 1.5, -wall - 1]) cube([10, in_t - 3, wall + 2]);
+  if (vents) {
+    // fan: air hole and screw holes (M3 self-tapping)
+    translate([fan_x, y_back - 1, fan_z]) rotate([-90, 0, 0]) cylinder(d = fan - 2, h = back + 2);
+    for (dx = [-1, 1], dz = [-1, 1])
+      translate([fan_x + dx * fan_hole / 2, y_back - 1, fan_z + dz * fan_hole / 2]) rotate([-90, 0, 0]) cylinder(d = m3_pilot, h = back + 2);
+    // exhaust slots right of the fan and in the bottom wall (none under the joint lugs)
+    for (i = [0 : 4]) translate([fan_x + fan / 2 + 8 + i * 8, y_back - 1, 14]) cube([4, back + 2, in_w - 28]);
+    for (i = [0 : 7]) let(x = 12 + i * 18) if (x + 10 < split_x - lug_l - 2 || x > split_x + lug_l + 2)
+      translate([x, 1.5, -wall - 1]) cube([10, in_t - 3, wall + 2]);
+  }
   // EON piece screws: pilots straight down into the pad (its screw axis is the pad's normal)
   for (dx = [-1, 1]) translate([mount_x + dx * eon_hole_dx / 2, eon_y(eon_hole_a), in_w + 0.6]) cylinder(d = m3_pilot, h = wall + pad_h);
   // its fillet
