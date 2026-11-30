@@ -1,9 +1,10 @@
 // Galaxy S20 FE holder for openpilot on the car's EON magnetic mount (landscape, screen to the driver, rear camera to
 // the road). FrEON-style: the body is split into two U halves that slide onto the phone from each end and are bolted
 // together (2x M3 through lugs on the top and bottom walls); the EON mount's device piece
-// (EON_Magnetic_Mount_V3_EON_Chinese_Pins.stl, its magnets hold it on the half that stays on the windshield) is screwed
-// onto the pad on top with its own two M3 holes (M3 x 12, self-tapping into the 2.6 mm pilots, or heat-set inserts).
-// The pad's top is the piece's flat face, its pilots are under the piece's holes, so the phone sits as the EON did.
+// (EON_Magnetic_Mount_V3_EON_Chinese_Pins.stl, its magnets hold it on the half that stays on the windshield) sits on
+// the tongue on top: the tongue fills the piece's 8.2 mm channel (its "F" side) and its two M3 screws go down through
+// the piece into the tongue (M3 x 16, self-tapping into the 2.6 mm pilots). Its magnet face then looks forward and up
+// at the windshield, 21.5 deg from the phone's plane, as on the EON.
 //
 // Render one part: openscad -D 'part="left"' -o s20fe_mount_left.stl s20fe_mount.scad   (part = left | right | all)
 // Print in PETG or ASA (PLA softens behind the windshield in summer), 0.2 mm layers, 4 walls, 30 % infill, no
@@ -61,17 +62,16 @@ fan_x = 80;        // fan centre from the left end of the phone
 fan_z = 34;        // fan centre from the bottom edge of the phone
 
 /* [EON mount piece (measured from the STL)] */
-eon_tilt = 21.47;        // its screw axis leans this much from its base plate's normal
-eon_w = 28.5;            // its width (x) at the pad
+// in its own coordinates: x across (centre 19.225), A = its channel's thickness direction, B = its screw axis
+eon_tilt = 21.47;        // A and B are its y and z turned by this much
 eon_hole_dx = 13.5;      // its two M3 holes, centred
-eon_hole_a = 10.455;     // in its own coordinates: the holes' axis, front-to-back (A) ...
-eon_back_a = 8.25;       // ... the furthest forward its part behind the phone comes (A): = the back plate's outer face
-eon_face_b = 14.078;     // ... and its flat face along the screw axis (B)
-// the fillet between its flat face and its part behind the phone, (A, B) in its own coordinates: cut into the pad
-// (0.3 mm play), so the piece also keys in front to back
-eon_fillet = [[7.5, 10.4], [8.25, 10.8], [8.66, 11], [9.11, 11.5], [9.62, 12], [10.27, 12.5], [11.17, 13],
-              [12.91, 13.5], [14.3, 13.9], [14.6, 14.2], [7.5, 14.2]];
-pad_h = 6;               // pad above the top wall (screw depth: pad + wall)
+eon_hole_a = 10.455;     // the holes' axis (A)
+eon_chan_a = [7.2, 15.35];  // its channel (A), open towards +B ...
+eon_chan_b = 19.8;       // ... to its floor (B); the floor rounds up within 9.6 mm of its ends
+eon_tips_b = 25.6;       // the furthest its prongs reach (B): the pad stays below
+play = 0.25;             // around the tongue
+tongue_w = 18.6;         // across (the channel's flat floor is 19.6 mm)
+pad_h = 4;               // pad above the top wall
 mount_x = 80.2;          // piece centre from the left end of the phone (the phone's middle)
 
 $fn = 48;
@@ -83,11 +83,11 @@ in_w = phone_w + 2 * clear;
 in_t = phone_t + clear;
 y_back = in_t + air;                 // inner face of the back plate
 y_out = y_back + back;               // outer face of the back plate
-z_top = in_w + wall + pad_h;         // pad top = the EON piece's flat face
-// the EON piece's own coordinates -> ours: its x is ours (centred on mount_x), its A (front to back, towards the
-// driver) is our -y, its B (screw axis) our +z
-function eon_y(a) = y_out + eon_back_a - a;
-function eon_z(b) = z_top - eon_face_b + b;
+z_pad = in_w + wall + pad_h;         // pad top, just below the piece's prongs
+// the EON piece's own coordinates -> ours: its A (towards the driver) is our -y with the channel's road-side wall
+// (+ play) at the back plate's outer face, so the tongue starts on the print bed; its B (screw axis) points down
+function eon_y(a) = y_out + eon_chan_a[0] + play - a;
+function eon_z(b) = z_pad + eon_tips_b + 0.3 - b;
 function lip_t() = 1.6;              // lip thickness at the screen
 
 module rounded_box(size, r) {
@@ -111,8 +111,10 @@ module body_solid() {
     translate([-wall, 0, -wall]) cube([in_l + 2 * wall, lip_t(), in_w + 2 * wall]);
     translate([lip, -1, lip]) cube([in_l - 2 * lip, lip_t() + 2, in_w - 2 * lip]);
   }
-  // pad for the EON piece, the top wall's full depth
-  translate([mount_x - eon_w / 2, -lip_t(), in_w]) cube([eon_w, y_out + lip_t(), wall + pad_h]);
+  // pad on the top wall, its full depth, and the tongue for the EON piece's channel
+  translate([mount_x - 14.25, -lip_t(), in_w]) cube([28.5, y_out + lip_t(), wall + pad_h]);
+  translate([mount_x - tongue_w / 2, eon_y(eon_chan_a[1] - play), z_pad - eps])
+    cube([tongue_w, eon_y(eon_chan_a[0] + play) - eon_y(eon_chan_a[1] - play), eon_z(eon_chan_b + 0.3) - z_pad + eps]);
   // joint lugs on the top and bottom walls, one on each side of the split
   for (z = [in_w + wall - eps, -wall - lug_h + eps]) translate([split_x - lug_l, -lip_t(), z]) cube([2 * lug_l, y_out + lip_t(), lug_h]);
 }
@@ -145,10 +147,7 @@ module body_cuts() {
   if (bottom_vents) for (i = [0 : 7]) let(x = 12 + i * 18) if (x + 10 < split_x - lug_l - 2 || x > split_x + lug_l + 2)
     translate([x, 1.5, -wall - 1]) cube([10, in_t - 3, wall + 2]);
   // EON piece screws: pilots straight down into the pad (its screw axis is the pad's normal)
-  for (dx = [-1, 1]) translate([mount_x + dx * eon_hole_dx / 2, eon_y(eon_hole_a), in_w + 0.6]) cylinder(d = m3_pilot, h = wall + pad_h);
-  // its fillet
-  translate([mount_x - eon_w / 2 - 0.5, 0, 0]) rotate([90, 0, 90]) linear_extrude(eon_w + 1)
-    offset(r = 0.3) polygon([for (p = eon_fillet) [eon_y(p[0]), eon_z(p[1])]]);
+  for (dx = [-1, 1]) translate([mount_x + dx * eon_hole_dx / 2, eon_y(eon_hole_a), in_w + 1.2]) cylinder(d = m3_pilot, h = 40);
   // joint bolts along x through both lugs, a nut trap in the right lug
   for (z = [in_w + wall + lug_h / 2, -wall - lug_h / 2]) {
     translate([split_x - lug_l - 1, (y_out - lip_t()) / 2, z]) rotate([0, 90, 0]) cylinder(d = m3, h = 2 * lug_l + 2);
@@ -166,13 +165,13 @@ module half(right) {
   }
 }
 
-// the EON piece where it sits on the pad: its x along ours, its screw axis straight up, its base plate to the road
+// the EON piece where it sits on the tongue (turned half round about its A axis: its x runs the other way)
 module eon_piece_placed() {
   b = [0, cos(eon_tilt), sin(eon_tilt)];       // its screw axis, in its own coordinates
-  a = [0, -sin(eon_tilt), cos(eon_tilt)];      // its face's front-to-back direction (towards the driver)
-  multmatrix([[1, 0, 0, mount_x - 19.225],
+  a = [0, -sin(eon_tilt), cos(eon_tilt)];      // its channel's thickness direction (towards the driver)
+  multmatrix([[-1, 0, 0, mount_x + 19.225],
               [0, -a[1], -a[2], eon_y(0)],
-              [0, b[1], b[2], eon_z(0)],
+              [0, -b[1], -b[2], eon_z(0)],
               [0, 0, 0, 1]]) import(eon_piece);
 }
 
