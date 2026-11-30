@@ -206,6 +206,7 @@ Android 16 은 카메라 서비스가 `/system/bin/cameraserver` 안에 들어 �
 **초광각 하나 모드로 자동 전환**. 2026-11-30 확인: 패치 후 0+2 동시 30 fps, 20 fps 고정에서 640×480 / 1920×824 /
 4032×3024+4000×3000 모두 둘 다 20.0 fps. 브리지는 두 카메라의 모든 프레임을 쓰고(`pick=0`), `s20camerad` 가 주행 프레임을 20 Hz 로
 고르며 각 주행 프레임에 시간이 가장 가까운 광각 프레임을 짝지어 보냄 (30 fps 에서 최대 ~17 ms 차이; 로그에 평균 차이).
+2026-11-30 데모 측정 (`tests/model_stat.sh`): 주행·광각 20.0 Hz, 모델 19.9 Hz, 35.4 ms 평균 / 45.2 ms 최대, 프레임 손실 0.5 % 최대 → **통과**; 주행·광각 프레임 평균 3.9 ms 차이, 짝 못 찾은 프레임 0 (`/s20share/s20camerad.txt`).
 SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드는 `echo main-only|uw-only > /data/s20pilot/camera.mode`.
 
 ### GPS (`s20gpsd`)
