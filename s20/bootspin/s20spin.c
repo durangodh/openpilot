@@ -48,11 +48,16 @@ static void klog(const char *fmt, ...) {
   va_end(ap);
   if (n < 0) return;
   if (n > (int)sizeof(buf) - 2) n = sizeof(buf) - 2;
-  int fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
-  if (fd >= 0) {
-    char line[300];
-    int m = snprintf(line, sizeof(line), "s20spin: %.*s\n", n, buf);
-    if (write(fd, line, m) < 0) {}
+  char line[300];
+  struct timespec bt;
+  clock_gettime(CLOCK_BOOTTIME, &bt);
+  int m = snprintf(line, sizeof(line), "[%5.2f] s20spin: %.*s\n", bt.tv_sec + bt.tv_nsec / 1e9, n, buf);
+  // the kernel log drops user lines early in the boot (rate limit): also a file (s20bootspin status shows it)
+  const char *outs[] = {"/dev/kmsg", "/dev/s20spin.log"};
+  for (int i = 0; i < 2; i++) {
+    int fd = open(outs[i], O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0644);
+    if (fd < 0) continue;
+    if (write(fd, line + (i == 0 ? 8 : 0), m - (i == 0 ? 8 : 0)) < 0) {}
     close(fd);
   }
   fprintf(stderr, "s20spin: %.*s\n", n, buf);
@@ -181,9 +186,33 @@ static int charger_mode(void) {
 }
 
 static int data_mounted(void) {
-  static char b[65536];
-  if (read_file("/proc/mounts", b, sizeof(b)) < 0) return 0;
+  // init's mounts: started this early, we sit in init's bootstrap mount namespace, which never sees /data
+  static char b[131072];
+  if (read_file("/proc/1/mounts", b, sizeof(b)) < 0 && read_file("/proc/mounts", b, sizeof(b)) < 0) return 0;
   return strstr(b, " /data ") != NULL;
+}
+
+// the panel's backlight: off once the display is taken over from the bootloader's picture (charger / recovery set it
+// themselves too); 70 % of its maximum
+static void backlight_on(void) {
+  DIR *d = opendir("/sys/class/backlight");
+  struct dirent *e;
+  char path[300], v[32];
+  while (d && (e = readdir(d))) {
+    if (e->d_name[0] == '.') continue;
+    snprintf(path, sizeof(path), "/sys/class/backlight/%s/max_brightness", e->d_name);
+    long max = read_file(path, v, sizeof(v)) > 0 ? atol(v) : 255;
+    snprintf(path, sizeof(path), "/sys/class/backlight/%s/brightness", e->d_name);
+    int fd = open(path, O_WRONLY | O_CLOEXEC);
+    if (fd < 0) continue;
+    int n = snprintf(v, sizeof(v), "%ld", max * 7 / 10 > 0 ? max * 7 / 10 : 1);
+    int ok = write(fd, v, n) == n;
+    close(fd);
+    klog("backlight %s: %s of %ld%s", e->d_name, v, max, ok ? "" : " (write failed)");
+  }
+  if (d) closedir(d);
+  int fd = open("/sys/class/leds/lcd-backlight/brightness", O_WRONLY | O_CLOEXEC);
+  if (fd >= 0) { if (write(fd, "180", 3) < 0) {} close(fd); }
 }
 
 static int process_running(const char *name) {
@@ -221,6 +250,7 @@ static int display_open(Display *dp) {
     if (dp->fd < 0) usleep(100000);
   }
   if (dp->fd < 0) { klog("no /dev/dri/card0"); return -1; }
+  klog("display device open");
   ioctl(dp->fd, DRM_IOCTL_SET_MASTER, 0);
   struct drm_mode_card_res res = {0};
   if (ioctl(dp->fd, DRM_IOCTL_MODE_GETRESOURCES, &res) || !res.count_connectors || !res.count_crtcs) { klog("no resources"); return -1; }
@@ -299,6 +329,7 @@ int main(int argc, char **argv) {
   draw_static(bg, dp.pitch, w, h, &a);
   memcpy(dp.map, bg, (size_t)dp.pitch * h);
   if (display_show(&dp)) return 0;
+  backlight_on();
   klog("showing %dx%d after %.1f s", w, h, now_s() - t0);
   long frame = 0;
   for (;;) {
@@ -307,7 +338,10 @@ int main(int argc, char **argv) {
     frame++;
     if (frame % 6 == 0) {
       if (data_mounted()) { klog("/data mounted after %.1f s: handing the display over", t - t0); break; }
-      if (process_running("surfaceflinger")) { klog("surfaceflinger up: handing the display over"); break; }
+      // the display HAL (vendor.qti.hardware.display.*, its name cut to 15 characters) or surfaceflinger
+      if (process_running("surfaceflinger") || process_running("vendor.qti.hard")) {
+        klog("display services up: handing the display over"); break;
+      }
     }
     if (t - t0 > 60) { klog("time limit"); break; }
     double left = 1.0 / FPS - (now_s() - t);

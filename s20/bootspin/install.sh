@@ -72,7 +72,8 @@ case "$1" in
   status)
     unpack
     for f in $F; do has $f && echo "in boot: $f" || echo "not in boot: $f"; done
-    echo "---- this boot:"; dmesg 2>/dev/null | grep s20spin | tail -n 10
+    echo "---- this boot (s20spin's log, s after the kernel started):"; cat /dev/s20spin.log 2>/dev/null || echo "  (none)"
+    dmesg 2>/dev/null | grep "s20spin'" | tail -n 3
     echo "---- Magisk modules with a boot animation (the last step of the boot screens):"
     for m in /data/adb/modules/*; do
       z=$(find $m/system -name 'bootanimation*.zip' 2>/dev/null | head -n 1)
