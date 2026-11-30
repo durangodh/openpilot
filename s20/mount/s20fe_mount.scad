@@ -1,14 +1,14 @@
 // Galaxy S20 FE holder for openpilot on the car's EON magnetic mount (landscape, screen to the driver, rear camera to
-// the road). FrEON-style: the body is split into two U halves that slide onto the phone from each end and are bolted
-// together (2x M3 through lugs on the top and bottom walls); the EON mount's device piece
+// the road). FrEON-style: the body is split into three pieces (two end U's that slide onto the phone from each end and
+// a middle ring), each joint bolted (2x M3 through lugs on the top and bottom walls); the EON mount's device piece
 // (EON_Magnetic_Mount_V3_EON_Chinese_Pins.stl, its magnets hold it on the half that stays on the windshield) sits on
 // the tongue on top: the tongue fills the piece's 8.2 mm channel (its "F" side) and its two M3 screws go down through
 // the piece into the tongue (M3 x 16, self-tapping into the 2.6 mm pilots). Its magnet face then looks forward and up
 // at the windshield, 21.5 deg from the phone's plane, as on the EON.
 //
-// Render one part: openscad -D 'part="left"' -o s20fe_mount_left.stl s20fe_mount.scad   (part = left | right | all)
-// Print in PETG or ASA (PLA softens behind the windshield in summer), 0.2 mm layers, 4 walls, 30 % infill, no
-// supports: both halves lie on their back plate.
+// Render one part: openscad -D 'part="1"' -o s20fe_mount_1.stl s20fe_mount.scad   (part = 1 | 2 | 3 | all)
+// Print in PETG or ASA (PLA softens behind the windshield in summer), 0.2 mm layers, 4 walls, 30 % infill; every
+// piece lies on its back plate (max 60 x 98 mm on the bed), support only under the fin on the middle piece.
 //
 // Phone in the holder, seen from the driver: the camera island is top left, the side buttons on the top edge (left
 // half), the USB-C port at the right end. openpilot needs the camera within +-4 deg left/right of straight ahead.
@@ -44,10 +44,11 @@ wall = 2.4;        // side and end walls
 lip = 2.6;         // lip over the screen edge
 back = 3.0;        // back plate
 air = 2.5;         // air gap between the phone back and the back plate (fan air spreads in it)
-split_x = 110;     // where the two halves meet (from the left end of the phone): right of the fan, clear of the pad
+// where the pieces meet (from the left end of the phone), and each joint's lug length per side: the first joint is
+// right of the camera window, its top lugs end before the EON piece; the second is right of the pad
+splits = [[54.5, 6], [110, 8]];
 
 /* [Joint: 2x M3 x 20 + nut, through lugs on the top and bottom walls] */
-lug_l = 8;         // each half's lug along x
 lug_h = 6;         // out from the wall
 m3 = 3.4;
 m3_nut = 6.4;      // nut trap across flats + play
@@ -126,7 +127,7 @@ module body_solid() {
   translate([mount_x - eon_slot_w / 2, eon_y(eon_slot_a[1] - play), z_pad - eps])
     cube([eon_slot_w, eon_y(eon_slot_a[0] + play) - eon_y(eon_slot_a[1] - play), eon_z(eon_slot_b + 0.3) - z_pad + eps]);
   // joint lugs on the top and bottom walls, one on each side of the split
-  for (z = [in_w + wall - eps, -wall - lug_h + eps]) translate([split_x - lug_l, -lip_t(), z]) cube([2 * lug_l, y_out + lip_t(), lug_h]);
+  for (s = splits, z = [in_w + wall - eps, -wall - lug_h + eps]) translate([s[0] - s[1], -lip_t(), z]) cube([2 * s[1], y_out + lip_t(), lug_h]);
 }
 
 module body_cuts() {
@@ -154,25 +155,24 @@ module body_cuts() {
     for (i = [0 : 4]) translate([fan_x + fan / 2 + 8 + i * 8, y_back - 1, 14]) cube([4, back + 2, in_w - 28]);
   }
   // air slots in the bottom wall (none under the joint lugs)
-  if (bottom_vents) for (i = [0 : 7]) let(x = 12 + i * 18) if (x + 10 < split_x - lug_l - 2 || x > split_x + lug_l + 2)
+  if (bottom_vents) for (i = [0 : 7]) let(x = 12 + i * 18) if (len([for (s = splits) if (x + 10 > s[0] - s[1] - 2 && x < s[0] + s[1] + 2) 1]) == 0)
     translate([x, 1.5, -wall - 1]) cube([10, in_t - 3, wall + 2]);
   // EON piece screws: pilots straight down into the pad (its screw axis is the pad's normal)
   for (dx = [-1, 1]) translate([mount_x + dx * eon_hole_dx / 2, eon_y(eon_hole_a), in_w + 1.2]) cylinder(d = m3_pilot, h = 40);
   // joint bolts along x through both lugs, a nut trap in the right lug
-  for (z = [in_w + wall + lug_h / 2, -wall - lug_h / 2]) {
-    translate([split_x - lug_l - 1, (y_out - lip_t()) / 2, z]) rotate([0, 90, 0]) cylinder(d = m3, h = 2 * lug_l + 2);
-    translate([split_x + lug_l - 3, (y_out - lip_t()) / 2, z]) rotate([0, 90, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 4, $fn = 6);
+  for (s = splits, z = [in_w + wall + lug_h / 2, -wall - lug_h / 2]) {
+    translate([s[0] - s[1] - 1, (y_out - lip_t()) / 2, z]) rotate([0, 90, 0]) cylinder(d = m3, h = 2 * s[1] + 2);
+    translate([s[0] + s[1] - 3, (y_out - lip_t()) / 2, z]) rotate([0, 90, 0]) rotate([0, 0, 30]) cylinder(d = m3_nut / cos(30), h = 4, $fn = 6);
   }
 }
 
 module body() { difference() { body_solid(); body_cuts(); } }
 
-module half(right) {
-  intersection() {
-    body();
-    if (right) translate([split_x, -50, -50]) cube([200, 100, 200]);
-    else translate([-50, -50, -50]) cube([split_x + 50, 100, 200]);
-  }
+// piece i (1..3): between the joints
+module piece(i) {
+  x0 = i == 1 ? -50 : splits[i - 2][0];
+  x1 = i == 3 ? 250 : splits[i - 1][0];
+  intersection() { body(); translate([x0, -50, -50]) cube([x1 - x0, 100, 200]); }
 }
 
 // the EON piece where it sits on the tongue (turned half round about its A axis: its x runs the other way)
@@ -186,14 +186,12 @@ module eon_piece_placed() {
 }
 
 // print orientations: back plate on the bed
-if (part == "left") rotate([-90, 0, 0]) translate([0, -y_out, 0]) half(false);
-if (part == "right") rotate([-90, 0, 0]) translate([0, -y_out, 0]) half(true);
+for (i = [1 : 3]) if (part == str(i)) rotate([-90, 0, 0]) translate([0, -y_out, 0]) piece(i);
 if (part == "body") body();
-if (part == "exploded") { color("SteelBlue") half(false); color("CadetBlue") translate([25, 0, 0]) half(true); }
+if (part == "exploded") for (i = [1 : 3]) color(["SteelBlue", "CadetBlue", "LightSteelBlue"][i - 1]) translate([(i - 1) * 25, 0, 0]) piece(i);
 if (part == "eon_check") intersection() { body(); eon_piece_placed(); }  // must be empty
 if (part == "all") {
-  color("SteelBlue") half(false);
-  color("CadetBlue") translate([0.5, 0, 0]) half(true);
+  for (i = [1 : 3]) color(["SteelBlue", "CadetBlue", "LightSteelBlue"][i - 1]) translate([(i - 1) * 0.5, 0, 0]) piece(i);
   %translate([clear, clear * 0.5, clear]) cube([phone_l, phone_t, phone_w]);  // the phone
   color("Orange") eon_piece_placed();
 }
