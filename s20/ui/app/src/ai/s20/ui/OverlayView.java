@@ -141,6 +141,21 @@ final class OverlayView extends View {
   // ---- errors (s20uid crash: share/ui_error.json; openpilot stopped: share/op_error.txt from autostart.sh pilotloop) ----
   static final File UI_ERR = new File("/data/s20pilot/share/ui_error.json"), OP_ERR = new File("/data/s20pilot/share/op_error.txt");
   static final File BUILDING = new File("/data/s20pilot/share/building.txt");  // launch_s20.sh while scons runs
+  static final File MARKS = new File("/data/s20pilot/share/boot_marks"), MARKS_PREV = new File("/data/s20pilot/share/boot_marks.prev");
+  private BootProgress boot;
+  private long bootRead;
+  private int bootPct;
+
+  /** "openpilot booting N%": the start's real stages (BootProgress), read twice a second */
+  private int bootPercent() {
+    long now = android.os.SystemClock.elapsedRealtime();
+    if (now - bootRead > 500) {
+      bootRead = now;
+      if (boot == null) boot = new BootProgress(SettingsView.readText(MARKS_PREV));
+      bootPct = boot.update(SettingsView.readText(MARKS), now / 1000.0);  // CLOCK_BOOTTIME, like the marks
+    }
+    return bootPct;
+  }
   private volatile JSONObject uiErr;
   private volatile String opErr = "";
   private volatile double opErrT;
@@ -212,7 +227,7 @@ final class OverlayView extends View {
     long sec = (System.currentTimeMillis() - t0) / 1000;
     boolean building = BUILDING.exists() && System.currentTimeMillis() - BUILDING.lastModified() < 3 * 3600 * 1000L;
     String pct = building ? buildPercent() : "";
-    centered(c, building ? "업데이트 적용 중 (빌드" + (pct.isEmpty() ? "" : " " + pct + "%") + ")" : "openpilot 시작 중",
+    centered(c, building ? "업데이트 적용 중 (빌드" + (pct.isEmpty() ? "" : " " + pct + "%") + ")" : "openpilot booting " + bootPercent() + "%",
         cx, r.bottom + 90, 46, Color.WHITE);
     if (building) centered(c, "몇 분 걸릴 수 있습니다 · 진행: APM tmux log", cx, r.bottom + 150, 30, GREY);
     else if (sec > 90) centered(c, "오래 걸리면: 로그 /data/s20pilot/share/log  ·  길게 누르기: 설정", cx, r.bottom + 150, 30, GREY);

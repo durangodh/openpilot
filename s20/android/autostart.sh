@@ -60,6 +60,8 @@ alive() {
 BOOT=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 if [ -n "$BOOT" ] && [ "$(cat $RUN/pids.boot 2>/dev/null)" != "$BOOT" ]; then
   rm -f $RUN/*.pid; echo "$BOOT" > $RUN/pids.boot
+  # the last boot's stage times: the screen app's "openpilot booting N%" weighs the stages by them
+  [ -s $SHARE/boot_marks ] && cp -f $SHARE/boot_marks $SHARE/boot_marks.prev && chmod 644 $SHARE/boot_marks.prev
   rm -f $SHARE/boot_marks
 fi
 
