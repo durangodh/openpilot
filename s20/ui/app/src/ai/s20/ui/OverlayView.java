@@ -511,21 +511,15 @@ final class OverlayView extends View {
     carrotHud(c, u, hud, navi, metric, kph, enabled);
     // 10. camera / section limit sign or bump icon (top left)
     limitSign(c, navi, metric);
-    // 11. top info line: IP, SCC bus, LT / SR
-    topLine(c, hud);
+    // 11. top info line: IP, SCC bus, (13.) the debug line in UI debug mode, LT / SR
+    String st = debug ? String.format(Locale.US, "%s  calib:%s  model:%s  cam %.0f fps  plan:%s  a %.2f", state,
+        u.optString("calib"), u.optBoolean("model_ok") ? "ok" : "–", cam.fps, hud.optString("plan_src"), acc) : null;
+    topLine(c, hud, st);
     // 15. clock and date
     ct(c, new SimpleDateFormat("HH:mm", Locale.KOREAN).format(new java.util.Date()), ex(190), 205, 100, Color.WHITE, true);
     ct(c, new SimpleDateFormat("MM-dd(E)", Locale.KOREAN).format(new java.util.Date()), ex(190), 275, 60, Color.WHITE, true);
     // 18. alerts: text only (no box), small / mid / full like g_blinker
     alerts(c, u, hud.optString("alert_size"));
-    // 13. bottom debug line (UI debug mode)
-    if (debug) {
-      String st = String.format(Locale.US, "%s  calib:%s  model:%s  cam %.0f fps  plan:%s  a %.2f", state, u.optString("calib"),
-          u.optBoolean("model_ok") ? "ok" : "–", cam.fps, hud.optString("plan_src"), acc);
-      fill.setColor(Color.rgb(43, 140, 245)); c.drawCircle(ex(250), ey(1018), ey(9), fill);
-      text.setTextSize(30 * S); text.setColor(Color.argb(200, 255, 255, 255)); text.setTextAlign(Paint.Align.LEFT);
-      c.drawText(st, ex(270), ey(1030), text);
-    }
   }
 
   private void carrotHud(Canvas c, JSONObject u, JSONObject hud, JSONObject navi, boolean metric, double kph, boolean enabled) {
@@ -630,7 +624,7 @@ final class OverlayView extends View {
     if (section && avg > 0) ct(c, String.format(Locale.US, "평균 %.0f", avg), cx, 540, 34, avg > lim ? Color.rgb(255, 60, 60) : Color.WHITE, true);
   }
 
-  private void topLine(Canvas c, JSONObject hud) {
+  private void topLine(Canvas c, JSONObject hud, String debugLine) {
     text.setTextSize(34 * S); text.setTextAlign(Paint.Align.LEFT); text.setColor(Color.argb(200, 255, 255, 255));
     float x = ex(55), base = ey(70);
     String ip = net.optString("ip");
@@ -640,6 +634,7 @@ final class OverlayView extends View {
       text.setColor(Color.WHITE); c.drawText("SCC ", x, base, text); x += text.measureText("SCC ");
       rrect(c, x, ey(36), ey(36), ey(42), ey(8), Color.rgb(190, 0, 0), 0, 0);
       inBox(c, Integer.toString(bus), x, ey(36), ey(36), ey(42), 34, Color.WHITE);
+      x += ey(36) + ex(20);
     }
     JSONArray lt = hud.optJSONArray("lt"), sr = hud.optJSONArray("sr");
     StringBuilder r = new StringBuilder();
@@ -647,6 +642,14 @@ final class OverlayView extends View {
     if (sr != null) r.append(String.format(Locale.US, "SR(%.2f/%.2f)", sr.optDouble(0), sr.optDouble(1)));
     text.setTextAlign(Paint.Align.RIGHT); text.setColor(Color.argb(200, 255, 255, 255));
     c.drawText(r.toString(), SW - ex(40), base, text);
+    if (debugLine != null) {  // next to the IP / SCC, cut before LT / SR (it was at the bottom, over the carrot HUD box)
+      float right = SW - ex(40) - text.measureText(r.toString()) - ex(30);
+      fill.setColor(Color.rgb(43, 140, 245)); c.drawCircle(x + ey(9), base - ey(11), ey(9), fill);
+      x += ey(30);
+      text.setTextSize(30 * S); text.setTextAlign(Paint.Align.LEFT);
+      if (right > x) c.drawText(TextUtils.ellipsize(debugLine, new android.text.TextPaint(text), right - x,
+          TextUtils.TruncateAt.END).toString(), x, base, text);
+    }
   }
 
   /** g_blinker bottom-right navi panel: instruction, turn card (icon + distance), ETA / remaining, road or safety text */
