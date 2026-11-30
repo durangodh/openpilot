@@ -12,7 +12,8 @@ step "submodules"
 git submodule update --init --recursive --depth 1 2>&1 | tail -3 | tee -a $LOG || exit 1
 step "git lfs"
 command -v git-lfs >/dev/null || apt install -y git-lfs >>$LOG 2>&1
-git lfs install --local >/dev/null; git lfs pull >>$LOG 2>&1 || { echo "FAIL: git lfs pull"; exit 1; }
+git lfs install --local >/dev/null; git config lfs.fetchexclude 'openpilot/selfdrive/modeld/models/big_*'  # comma's big-GPU models, unused
+git lfs pull >>$LOG 2>&1 || { echo "FAIL: git lfs pull"; exit 1; }
 step "dependencies (apt + uv)"
 bash tools/setup_dependencies.sh >>$LOG 2>&1 || { echo "FAIL: setup_dependencies (see $LOG)"; tail -20 $LOG; exit 1; }
 source .venv/bin/activate

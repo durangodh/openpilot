@@ -480,7 +480,9 @@ update() {
   if [ "$cur" = "$new" ]; then
     update_result "업데이트 없음 — 최신 버전입니다 ($cur)"; return 0
   fi
-  if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && timeout 120 git pull -q --ff-only" > /dev/null 2>&1; then
+  # comma's big-GPU models (big_*_tinygrad.pkl, hundreds of MB in git lfs) are not used here: never downloaded (they
+  # made the pull run past its time limit and stop half way, 2026-11-30)
+  if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git config lfs.fetchexclude 'openpilot/selfdrive/modeld/models/big_*' && timeout 600 git pull -q --ff-only" >> $LOG/autostart.log 2>&1; then
     update_result "업데이트 실패 (git pull): $cur 그대로"; return 1
   fi
   # submodules (opendbc, panda, ...) follow the pulled commit; the S20 patches are put back by launch_s20.sh
