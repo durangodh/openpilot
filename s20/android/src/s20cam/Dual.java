@@ -36,6 +36,9 @@ final class Dual {
     One(String id) { this.id = id; }
   }
 
+  static int fixFps = 0;        // >0: ask both for exactly this frame rate (CONTROL_AE_TARGET_FPS_RANGE)
+  static int wantW = 640;       // stream width asked for (closest YUV size)
+
   static void run(CameraManager cm, String a, String b, int secs) throws Exception {
     HandlerThread t = new HandlerThread("dual");
     t.start();
@@ -155,7 +158,7 @@ final class Dual {
     StreamConfigurationMap map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
     Size best = null;
     for (Size s : map.getOutputSizes(ImageFormat.YUV_420_888))
-      if (best == null || Math.abs(s.getWidth() - 640) < Math.abs(best.getWidth() - 640)) best = s;
+      if (best == null || Math.abs(s.getWidth() - wantW) < Math.abs(best.getWidth() - wantW)) best = s;
     final Size size = best;
     c.reader = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.YUV_420_888, 4);
     c.reader.setOnImageAvailableListener(r -> {
@@ -168,6 +171,7 @@ final class Dual {
         try {
           CaptureRequest.Builder rb = c.dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
           rb.addTarget(s);
+          if (fixFps > 0) rb.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new android.util.Range<>(fixFps, fixFps));
           sess.setRepeatingRequest(rb.build(), null, h);
           c.state = "streaming " + size;
         } catch (Exception e) { c.state = "request failed: " + e; }

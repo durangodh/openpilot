@@ -21,7 +21,7 @@ import java.util.Set;
  *   list                                       print every camera: facing, focal length, sensor, intrinsics, YUV sizes
  *   auto [road=0] [wide=none|2] [dir=...] [fps=20] [flip=1] [dry]
  *                                              stream the road and wide cameras into ring files as comma-like frames
- *   dual [a=0] [b=2] [secs=4]                  diagnostic: can two cameras stream at once (Dual.java)
+ *   dual [a=0] [b=2] [secs=4] [fps=20] [w=1920] diagnostic: can two cameras stream at once (Dual.java)
  *   dual phys=52 [secs=4]                      diagnostic: two lenses at once through a logical multi-camera
  *   auto road=2 wide=2 [srcf=900] [undistort=1] [gpu=1] both frames from the ultra-wide alone (road = its middle,
  *                                              scaled up, corrected for the lens distortion; on the GPU unless gpu=0)
@@ -47,6 +47,8 @@ public final class Main {
       // dual [a=0] [b=2] [secs=4]: can two cameras stream at once? (diagnostic, Dual.java)
       java.util.Map<String, String> o = new java.util.HashMap<>();
       for (int i = 1; i < args.length; i++) { String[] kv = args[i].split("=", 2); o.put(kv[0], kv.length > 1 ? kv[1] : ""); }
+      Dual.fixFps = Integer.parseInt(o.getOrDefault("fps", "0"));
+      Dual.wantW = Integer.parseInt(o.getOrDefault("w", "640"));
       if (o.containsKey("phys")) Dual.runPhys(cm, o.get("phys"), Integer.parseInt(o.getOrDefault("secs", "4")));
       else Dual.run(cm, o.getOrDefault("a", "0"), o.getOrDefault("b", "2"), Integer.parseInt(o.getOrDefault("secs", "4")));
       System.exit(0);
