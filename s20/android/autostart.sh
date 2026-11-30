@@ -168,6 +168,10 @@ cmdloop() {
         cam_main|cam_uw)
           echo "${a#cam_}" > $CAM_FILE; chmod 644 $CAM_FILE
           setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
+        # the early boot screen in the Magisk boot image (s20/bootspin/install.sh), for `s20bootspin` in SSH
+        bootspin_install|bootspin_remove|bootspin_status)
+          sh $S20/bootspin/install.sh "${a#bootspin_}" > $SHARE/bootspin.tmp 2>&1; chmod 644 $SHARE/bootspin.tmp
+          mv -f $SHARE/bootspin.tmp $SHARE/bootspin.txt ;;
         camlist)  # the camera list (s20cam.sh list) for `s20camlist` in SSH: read-only, no camera is opened
           sh $S20/android/s20cam.sh list > $SHARE/camlist.tmp 2>&1; chmod 644 $SHARE/camlist.tmp; mv -f $SHARE/camlist.tmp $SHARE/camlist.txt ;;
         bootlogo_list)  # Samsung boot screen pictures (up_param) for `s20bootlogo` in SSH: backup + list, read only
@@ -178,7 +182,7 @@ cmdloop() {
             logcat -d -b events 2>/dev/null | grep -E "boot_progress_|sf_stop_bootanim|wm_boot_animation_done" | sed -E 's/.*(boot_progress_[a-z_]+|sf_stop_bootanim|wm_boot_animation_done)[^0-9]*([0-9]+).*/\1 \2/' | head -n 20
             echo "---- s20 marks (name, s after boot)"; cat $SHARE/boot_marks 2>/dev/null
             echo "---- slow init steps and waits (kernel log, times in s)"
-            dmesg 2>/dev/null | grep -E "init: .*(took [0-9]{3,}ms|took [0-9]+\.[0-9]+s|[Ww]ait|processing action \((early-fs|fs|post-fs|post-fs-data|zygote-start|late-fs|boot)\))|starting service '(surfaceflinger|bootanim|zygote|vold|apexd)'|[Mm]agisk" | head -n 60
+            dmesg 2>/dev/null | grep -E "init: .*(took [0-9]{3,}ms|took [0-9]+\.[0-9]+s|[Ww]ait|processing action \((early-fs|fs|post-fs|post-fs-data|zygote-start|late-fs|boot)\))|starting service '(surfaceflinger|bootanim|zygote|vold|apexd)'|[Mm]agisk|s20spin" | head -n 60
             echo "---- filesystems (what mount_all spent its time on)"
             dmesg 2>/dev/null | grep -iE "fs_mgr|fsck|f2fs|e2fsck|EXT4-fs \(|quota|checkpoint|wait_for_file|Waiting for|timed out" | head -n 40
             echo "---- vold / keys / fsck (logcat, seconds after boot)"
@@ -325,6 +329,7 @@ start() {
   if alive pilotloop; then say "already running (autostart.sh restart to restart)"; return; fi
   say "start, mode $(mode)"
   echo "autostart_start $(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks; chmod 666 $SHARE/boot_marks 2>/dev/null
+  bootanim_sync
   sh $S20/android/perf.sh > /dev/null 2>&1  # full speed while openpilot starts; powerloop saves power once offroad
   setenforce 0 2>/dev/null
   setsid sh $SELF powerloop > /dev/null 2>&1 &
@@ -398,6 +403,22 @@ EOF
   if cmp -s $SVC.tmp $SVC; then rm -f $SVC.tmp; else mv -f $SVC.tmp $SVC; chmod 755 $SVC; fi
 }
 
+# after an update: the boot animation in the Magisk module follows the repo's (from the next boot); another module
+# replacing the boot animation too would hide ours
+bootanim_sync() {
+  ANIM=$S20/ui/bootanim/bootanimation.zip
+  [ -d $MOD ] && [ -f $ANIM ] || return 0
+  for t in $(find $MOD/system -name bootanimation.zip 2>/dev/null); do
+    cmp -s $ANIM $t || { cp -f $ANIM $t && chmod 644 $t && say "boot logo updated: $t (from the next boot)"; }
+  done
+  for m in /data/adb/modules/*; do
+    [ "$m" = "$MOD" ] || [ -f $m/disable ] || [ -f $m/remove ] && continue
+    find $m/system -name 'bootanimation*.zip' 2>/dev/null | grep -q . \
+      && say "WARN: Magisk module $(basename $m) also replaces the boot animation: turn it off in Magisk to see the GENESIS one"
+  done
+  return 0
+}
+
 install() {
   # 1. start at boot (Magisk runs /data/adb/service.d/*.sh as root once /data is up)
   write_svc
@@ -407,7 +428,7 @@ install() {
   ANIM=$S20/ui/bootanim/bootanimation.zip
   if [ -f $ANIM ]; then
     rm -rf $MOD; mkdir -p $MOD
-    printf 'id=s20bootanim\nname=s20 openpilot boot logo\nversion=1\nversionCode=1\nauthor=s20pilot\ndescription=comma boot animation for openpilot on the S20 FE\n' > $MOD/module.prop
+    printf 'id=s20bootanim\nname=s20 openpilot boot logo\nversion=1\nversionCode=1\nauthor=s20pilot\ndescription=GENESIS boot animation for openpilot on the S20 FE\n' > $MOD/module.prop
     n=0
     for d in /product/media /system/product/media /system/media; do
       if [ -f $d/bootanimation.zip ]; then

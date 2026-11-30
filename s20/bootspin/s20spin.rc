@@ -1,0 +1,11 @@
+# s20: the early boot screen (GENESIS logo + spinner) instead of the bootloader's charging ring, from the Magisk boot
+# image (overlay.d, s20/bootspin/install.sh). s20spin stops by itself once /data is mounted, before the display HAL.
+service s20spin ${MAGISKTMP}/s20spin
+    user root
+    group root graphics
+    seclabel u:r:magisk:s0
+    disabled
+    oneshot
+
+on init
+    start s20spin

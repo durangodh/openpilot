@@ -1,0 +1,9 @@
+#!/bin/bash
+# The early boot screen (GENESIS + spinner instead of the charging ring) from SSH: s20bootspin install|remove|status
+# Asks the Android side (autostart.sh cmdloop) to run s20/bootspin/install.sh as root and prints what it said.
+case "$1" in install|remove|status) ;; *) echo "usage: s20bootspin install|remove|status"; exit 1 ;; esac
+rm -f /s20share/bootspin.txt
+mkdir -p /s20share/rootcmd && echo "bootspin_$1" > /s20share/rootcmd/$(date +%s%N).cmd
+for i in $(seq 1 600); do [ -f /s20share/bootspin.txt ] && break; sleep 0.1; done
+[ -f /s20share/bootspin.txt ] || { echo "s20bootspin: no answer (update + restart first)"; exit 1; }
+cat /s20share/bootspin.txt
