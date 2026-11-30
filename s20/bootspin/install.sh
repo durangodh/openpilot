@@ -51,22 +51,20 @@ case "$1" in
     else
       echo "backup kept: $BK/boot.before_s20spin.img"
     fi
-    c=""
-    has overlay.d || c="$c|mkdir 750 overlay.d"
-    has overlay.d/sbin || c="$c|mkdir 750 overlay.d/sbin"
-    IFS='|'; set -- ${c#|} "add 644 overlay.d/s20spin.rc $S20/bootspin/s20spin.rc" \
+    # one argument per magiskboot command, built with set -- (no IFS splitting: Android's mksh keeps empty fields)
+    set --
+    has overlay.d || set -- "$@" "mkdir 750 overlay.d"
+    has overlay.d/sbin || set -- "$@" "mkdir 750 overlay.d/sbin"
+    set -- "$@" "add 644 overlay.d/s20spin.rc $S20/bootspin/s20spin.rc" \
       "add 755 overlay.d/sbin/s20spin $S20/bootspin/s20spin" "add 644 overlay.d/sbin/s20spin.dat $S20/bootspin/s20spin.dat"
-    unset IFS
-    [ -z "$1" ] && shift
     $MB cpio ramdisk.cpio "$@" || fail "magiskboot cpio"
     for f in $F; do has $f || fail "$f not in the new ramdisk"; done
     write_back ;;
   remove)
     unpack
-    c=""
-    for f in $F; do has $f && c="$c|rm $f"; done
-    [ -z "$c" ] && { echo "s20spin is not in the boot image"; exit 0; }
-    IFS='|'; set -- ${c#|}; unset IFS
+    set --
+    for f in $F; do has $f && set -- "$@" "rm $f"; done
+    [ $# -eq 0 ] && { echo "s20spin is not in the boot image"; exit 0; }
     $MB cpio ramdisk.cpio "$@" || fail "magiskboot cpio"
     write_back ;;
   status)
