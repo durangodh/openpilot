@@ -1,0 +1,9 @@
+#!/bin/bash
+# Two cameras at once: lay the camera service copy with the cost limit 300 over the original (until reboot), or undo.
+#   s20campatch on | off | status      then s20camdiag to try main + ultra-wide together
+case "$1" in on|off|status) ;; *) echo "usage: s20campatch on|off|status"; exit 1 ;; esac
+rm -f /s20share/campatch.txt
+mkdir -p /s20share/rootcmd && echo "campatch_$1" > /s20share/rootcmd/$(date +%s%N).cmd
+for i in $(seq 1 300); do [ -f /s20share/campatch.txt ] && break; sleep 0.1; done
+[ -f /s20share/campatch.txt ] || { echo "s20campatch: no answer (update + restart first)"; exit 1; }
+cat /s20share/campatch.txt

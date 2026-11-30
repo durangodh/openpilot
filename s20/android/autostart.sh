@@ -170,6 +170,9 @@ cmdloop() {
         bootspin_install|bootspin_remove|bootspin_status)
           sh $S20/bootspin/install.sh "${a#bootspin_}" > $SHARE/bootspin.tmp 2>&1; chmod 644 $SHARE/bootspin.tmp
           mv -f $SHARE/bootspin.tmp $SHARE/bootspin.txt ;;
+        campatch_on|campatch_off|campatch_status)  # camera service cost limit 300 (s20/android/campatch.sh), `s20campatch`
+          sh $S20/android/campatch.sh "${a#campatch_}" > $SHARE/campatch.tmp 2>&1; chmod 644 $SHARE/campatch.tmp
+          mv -f $SHARE/campatch.tmp $SHARE/campatch.txt ;;
         camlib)  # the camera service library to the Download folder, for patching its camera cost limit (read only)
           { # where cameraserver really loads it from (Android 16 moved things around): its memory map, then a search
             cs=$(pidof cameraserver | cut -d' ' -f1)
