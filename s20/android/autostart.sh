@@ -483,6 +483,10 @@ update() {
   if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && timeout 120 git pull -q --ff-only" > /dev/null 2>&1; then
     update_result "업데이트 실패 (git pull): $cur 그대로"; return 1
   fi
+  # submodules (opendbc, panda, ...) follow the pulled commit; the S20 patches are put back by launch_s20.sh
+  if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && bash s20/submodules.sh" >> $LOG/autostart.log 2>&1; then
+    update_result "업데이트 $cur → $new, 하위 저장소 받기 실패 (인터넷 확인 후 다시 업데이트)"; return 1
+  fi
   update_result "업데이트 $cur → $new, 적용하고 다시 시작합니다"
   install
   stop; stop_helpers; sleep 2; start
