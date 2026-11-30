@@ -10,9 +10,9 @@ FrEON 처럼 몸통이 **두 조각(왼쪽·오른쪽 U)** 이라, 폰 양 끝�
 |---|---|---|
 | `s20fe_mount_left.stl` | 왼쪽 (카메라 창, EON 조각 받침) | 112 × 92 × 16 |
 | `s20fe_mount_right.stl` | 오른쪽 (USB-C 구멍, 너트 자리) | 53 × 92 × 16 |
+| `s20fe_mount.scad` | 원본 (OpenSCAD, 치수 변수) | |
 
 뒷판·아래 벽은 지금 **막혀 있습니다** (팬 구멍·통풍구 없음). 팬을 달 때는 `s20fe_mount.scad` 의 `vents = true` 로 다시 내보내세요.
-| `s20fe_mount.scad` | 원본 (OpenSCAD, 치수 변수) | |
 
 ## EON 조각과 맞춘 값 (보내 준 STL 에서 측정)
 
