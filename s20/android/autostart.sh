@@ -150,6 +150,11 @@ camloop() {
 
 pilotloop() {
   child=""
+  # Android puts us in the "foreground" cpuset (cores 0-6): the prime core 7, where comma pins the driving model,
+  # is left out and that pinning is refused. The top-app cpuset has all 8; openpilot started from here inherits it
+  for f in /dev/cpuset/top-app/cgroup.procs /dev/cpuset/top-app/tasks; do
+    [ -f $f ] && echo $$ > $f 2>/dev/null && { say "openpilot in the top-app cpuset (cores $(cat /dev/cpuset/top-app/cpus 2>/dev/null))" >> $LOG/openpilot.log; break; }
+  done
   # stop only our own openpilot: the shared pid file may already be the next loop's (stop() waits for us, but the
   # trap runs late, after the current sleep)
   trap '[ -n "$child" ] && { kill -TERM -$child 2>/dev/null; kill -TERM $child 2>/dev/null; }; exit 0' TERM INT
