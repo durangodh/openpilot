@@ -1,0 +1,8 @@
+#!/bin/bash
+# Copies the phone's camera service library (/system/lib64/libcameraservice.so) to its Download folder, to send it
+# for patching the camera service's cost limit (two cameras at once). Reads only; changes nothing.
+rm -f /s20share/camlib.txt
+mkdir -p /s20share/rootcmd && echo camlib > /s20share/rootcmd/$(date +%s%N).cmd
+for i in $(seq 1 100); do [ -f /s20share/camlib.txt ] && break; sleep 0.1; done
+[ -f /s20share/camlib.txt ] || { echo "s20camlib: no answer (update + restart first)"; exit 1; }
+cat /s20share/camlib.txt

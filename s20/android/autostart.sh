@@ -170,6 +170,14 @@ cmdloop() {
         bootspin_install|bootspin_remove|bootspin_status)
           sh $S20/bootspin/install.sh "${a#bootspin_}" > $SHARE/bootspin.tmp 2>&1; chmod 644 $SHARE/bootspin.tmp
           mv -f $SHARE/bootspin.tmp $SHARE/bootspin.txt ;;
+        camlib)  # the camera service library to the Download folder, for patching its camera cost limit (read only)
+          { for f in /system/lib64/libcameraservice.so /system/lib/libcameraservice.so; do
+              [ -f $f ] && { cp -f $f /sdcard/Download/libcameraservice.so; cp -f $f $SHARE/libcameraservice.so; chmod 644 $SHARE/libcameraservice.so
+                echo "copied $f ($(stat -c %s $f) bytes, sha256 $(sha256sum $f | cut -d' ' -f1))"; break; }
+            done
+            echo "android $(getprop ro.build.version.release) sdk $(getprop ro.build.version.sdk), $(getprop ro.lineage.display.version)"
+            echo "in the phone's Download folder: libcameraservice.so (send it from the Files app)"; } > $SHARE/camlib.tmp 2>&1
+          chmod 644 $SHARE/camlib.tmp; mv -f $SHARE/camlib.tmp $SHARE/camlib.txt ;;
         camdiag)  # can two cameras stream at once (s20/android/camdiag.sh) for `s20camdiag` in SSH; restarts openpilot
           sh $S20/android/camdiag.sh > $SHARE/camdiag.tmp 2>&1; chmod 644 $SHARE/camdiag.tmp; mv -f $SHARE/camdiag.tmp $SHARE/camdiag.txt ;;
         camlist)  # the camera list (s20cam.sh list) for `s20camlist` in SSH: read-only, no camera is opened

@@ -23,6 +23,7 @@ chmod 755 $OP/selfdrive/apilot.py 2>/dev/null || true
 
 ln -sf $OP/s20/ssh/s20camlist /usr/local/bin/s20camlist  # camera list from SSH (wide camera work)
 ln -sf $OP/s20/ssh/s20camdiag /usr/local/bin/s20camdiag  # can two cameras stream at once (read only, restarts openpilot)
+ln -sf $OP/s20/ssh/s20camlib /usr/local/bin/s20camlib  # camera service library to Download (for the two-camera patch)
 ln -sf $OP/s20/ssh/s20bootlogo /usr/local/bin/s20bootlogo  # Samsung boot screen pictures (up_param), read only
 ln -sf $OP/s20/ssh/s20bootspin /usr/local/bin/s20bootspin  # early boot screen (GENESIS spinner) in the boot image
 ln -sf $OP/s20/ssh/s20boottime /usr/local/bin/s20boottime  # boot stage times, read only
