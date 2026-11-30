@@ -15,6 +15,9 @@ show() {
     echo "CPU $(basename $p): $(cat $p/scaling_governor)  cur $(cat $p/scaling_cur_freq)  max $(cat $p/cpuinfo_max_freq)"
   done
   echo "temps: $(cat /sys/class/thermal/thermal_zone*/temp 2>/dev/null | head -8 | tr '\n' ' ')"
+  for c in /sys/devices/system/cpu/cpu*/core_ctl; do
+    [ -f $c/min_cpus ] && echo "core_ctl $(basename $(dirname $c)): min $(cat $c/min_cpus) max $(cat $c/max_cpus) active $(cat $c/active_cpus 2>/dev/null)"
+  done
 }
 
 save() {  # the phone's own settings, once per boot while they are still untouched
@@ -26,6 +29,7 @@ save() {  # the phone's own settings, once per boot while they are still untouch
     echo "$p/scaling_governor $(cat $p/scaling_governor)" >> $ORIG.tmp
     echo "$p/scaling_min_freq $(cat $p/scaling_min_freq)" >> $ORIG.tmp
   done
+  for c in /sys/devices/system/cpu/cpu*/core_ctl/min_cpus; do [ -f $c ] && echo "$c $(cat $c)" >> $ORIG.tmp; done
   mv -f $ORIG.tmp $ORIG
 }
 
@@ -59,6 +63,11 @@ case "$1" in
     for p in /sys/devices/system/cpu/cpufreq/policy*; do
       echo performance > $p/scaling_governor 2>/dev/null
       cat $p/cpuinfo_max_freq > $p/scaling_min_freq 2>/dev/null
+    done
+    # Qualcomm core_ctl parks idle big / prime cores (on the phone core 4 and 7 came and went): a process pinned to
+    # core 7 like comma's driving model is then refused or moved. Keep every core of each cluster on while driving
+    for c in /sys/devices/system/cpu/cpu*/core_ctl; do
+      [ -f $c/max_cpus ] && cat $c/max_cpus > $c/min_cpus 2>/dev/null
     done
     echo "set GPU and CPUs to performance"
     ;;

@@ -62,6 +62,26 @@ def set_core_affinity(cores: list[int]) -> None:
       if not S20:
         raise
       _s20_failed(f"cores {cores}", e)
+    if S20:
+      _s20_keep_affinity(cores)
+
+
+def _s20_keep_affinity(cores: list[int]) -> None:
+  """s20: Qualcomm core_ctl parks idle big / prime cores and the kernel then moves (or refuses) a process pinned there;
+  put this process's main thread back on its cores every 5 s once they are online again"""
+  import threading
+  pid = os.getpid()
+  want = set(cores)
+
+  def keep():
+    while True:
+      time.sleep(5.0)
+      try:
+        if os.sched_getaffinity(pid) != want:
+          os.sched_setaffinity(pid, cores)
+      except OSError:
+        pass
+  threading.Thread(target=keep, name="s20_affinity", daemon=True).start()
 
 
 def config_realtime_process(cores: int | list[int], priority: int) -> None:
