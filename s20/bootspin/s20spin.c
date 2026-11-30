@@ -17,6 +17,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <math.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -166,14 +167,21 @@ static int render_test(const char *out, int w, int h, double deg, const char *da
 }
 
 // ---- boot state ----
+// the whole file: /proc files come a page (4 KB) per read, /proc/1/mounts is longer than that ('/data' at its end)
 static int read_file(const char *path, char *buf, size_t n) {
   int fd = open(path, O_RDONLY | O_CLOEXEC);
   if (fd < 0) return -1;
-  ssize_t r = read(fd, buf, n - 1);
+  size_t got = 0;
+  for (;;) {
+    ssize_t r = read(fd, buf + got, n - 1 - got);
+    if (r < 0 && errno == EINTR) continue;
+    if (r <= 0) break;
+    got += r;
+    if (got >= n - 1) break;
+  }
   close(fd);
-  if (r < 0) return -1;
-  buf[r] = 0;
-  return (int)r;
+  buf[got] = 0;
+  return (int)got;
 }
 
 static int charger_mode(void) {
@@ -219,7 +227,7 @@ static void backlight_on(void) {
 
 // a process whose program name (argv[0] without its directory) contains one of words (NULL-ended): the name it is
 // found by, or NULL. argv[0], not comm: comm is cut to 15 characters ('vendor.qti.hard' is also early HALs')
-static const char *process_running(const char *const *words) {
+static const char *process_find(const char *const *words, int *pid) {
   DIR *d = opendir("/proc");
   if (!d) return NULL;
   struct dirent *e;
@@ -232,10 +240,13 @@ static const char *process_running(const char *const *words) {
     const char *base = strrchr(cmd, '/');
     base = base ? base + 1 : cmd;
     for (int i = 0; words[i] && !found; i++) if (strstr(base, words[i])) found = words[i];
+    if (found && pid) *pid = atoi(e->d_name);
   }
   closedir(d);
   return found;
 }
+
+static const char *process_running(const char *const *words) { return process_find(words, NULL); }
 
 // ---- display ----
 typedef struct {
@@ -352,15 +363,17 @@ int main(int argc, char **argv) {
   if (err) { klog("setcrtc: %s", strerror(-err)); return 0; }
   backlight_on();
   klog("showing %dx%d after %.1f s", w, h, now_s() - t0);
-  // what ends our hold on the display: the display HAL (composer), surfaceflinger, the boot animation
-  static const char *const takers[] = {"composer", "surfaceflinger", "bootanim", NULL};
+  // what ends our hold on the display, well before the display HAL (composer, ~19 s here) wants it: /data mounted
+  // (~17 s), Magisk's daemon (post-fs-data); late: composer, surfaceflinger, the boot animation
+  static const char *const takers[] = {"magiskd", "composer", "surfaceflinger", "bootanim", NULL};
+  const char *who = NULL;
   int shown = 0, use_set = 0;
   long frame = 1, flips = 0, busy = 0, fails = 0;
   for (;;) {
     double t = now_s();
     if (frame % 3 == 0) {  // every 0.1 s
       if (data_mounted()) { klog("/data mounted after %.1f s", t - t0); break; }
-      const char *who = process_running(takers);
+      who = process_running(takers);
       if (who) { klog("%s runs after %.1f s", who, t - t0); break; }
     }
     if (t - t0 > 60) { klog("time limit"); break; }
@@ -377,6 +390,16 @@ int main(int argc, char **argv) {
   int dropped = ioctl(dp.fd, DRM_IOCTL_DROP_MASTER, 0) == 0;
   klog("%ld frames (%s, %ld busy, %ld failed), display given up: %s", flips, use_set ? "mode set" : "page flip", busy,
        fails, dropped ? "yes" : strerror(errno));
+  // too late: the display HAL started while the display was ours, could not take it and leaves the screen black for
+  // good. Restart it (init starts it again, surfaceflinger follows) now that the display is free
+  if (who && strcmp(who, "magiskd")) {
+    static const char *const hal[] = {"composer", NULL};
+    int pid = 0;
+    if (process_find(hal, &pid) && pid > 1) {
+      usleep(200000);
+      klog("display HAL started before we let go: restarting it (pid %d): %s", pid, kill(pid, SIGKILL) ? strerror(errno) : "ok");
+    }
+  }
   // our buffers go when we exit (and the screen with them if still ours): stay until the boot animation has drawn
   static const char *const anim[] = {"bootanim", NULL};
   double t1 = now_s();
