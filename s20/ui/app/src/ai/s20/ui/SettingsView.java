@@ -584,7 +584,9 @@ final class SettingsView extends FrameLayout {
   }
 
   private void developer() {
-    toggleRow("ShowDebugInfo", "UI 디버그 모드", "주행 화면 아래에 상태 줄(카메라 fps, 캘리브레이션, CPU 온도)을 표시합니다.", false);
+    extraToggle("ShowCarrotHud", "왼쪽 HUD 박스", "켜짐: 주행 화면 왼쪽 아래 정보 박스(속도·크루즈·GAP·기어·주행모드·온도)를 표시합니다. "
+        + "꺼짐: 숨김 (블링커 LEFT HUD PANEL).");
+    toggleRow("ShowDebugInfo", "UI 디버그 모드", "주행 화면 맨 위 와이파이 주소 옆에 상태 줄(카메라 fps, 캘리브레이션, 계획)을 표시합니다.", false);
     toggleRow("SshEnabled", "SSH 사용", "EON 처럼 포트 8022 로 SSH 접속 (키로만, 비밀번호 없음). APM 과 콤마 기본 키로 접속됩니다. "
         + "접속 주소는 네트워크 메뉴에 나옵니다.", false);
     LinearLayout k = row("SSH 키 (GitHub)", " ");

@@ -22,6 +22,7 @@ DEFAULTS = {
   "S20AlertVolume": 80,              # alert sound volume % in the screen app (comma's sounds; critical ones ramp to 100)
   "S20AlertWarning": 0,              # warning sounds (prompts, pre-alert): off by request, the screen alert stays
   "S20AlertCritical": 0,             # critical alert sounds (take control now, ...): off by request, the screen alert stays
+  "ShowCarrotHud": 1,                # g_blinker: the carrot HUD box (bottom left of the driving screen), 0 hides it
 }
 # g_blinker's lane change / NOO / remote / ESP32 blinker settings (s20/glb), names, defaults and ranges as g_blinker
 GLB_DEFAULTS = {
@@ -57,7 +58,7 @@ RANGES = {"S20NaviApp": (0, 4), "S20NaviSpeedCtrl": (0, 1), "AutoNaviSpeedCtrlEn
           "AutoNaviSpeedBumpSpeed": (10, 60), "AutoNaviSpeedSafetyFactor": (80, 120), "AutoNaviSectionBoost": (0, 30),
           "AutoNaviSpeedDecelRate": (20, 300), "AutoNaviSpeedReleaseDist": (0, 100), "S20Hud": (0, 1),
           "MadModeEnabled": (0, 1), "AutoResumeFromGas": (0, 1), "McanHudTbt": (0, 1), "McanHudClock": (0, 1),
-          "McanHudEta": (0, 1), "McanHudSignalTime": (0, 1), "McanHudLeadGo": (0, 1), "McanHudCameraText": (0, 1), "S20AlertVolume": (20, 100), "S20AlertCritical": (0, 1), "S20AlertWarning": (0, 1)}
+          "McanHudEta": (0, 1), "McanHudSignalTime": (0, 1), "McanHudLeadGo": (0, 1), "McanHudCameraText": (0, 1), "S20AlertVolume": (20, 100), "S20AlertCritical": (0, 1), "S20AlertWarning": (0, 1), "ShowCarrotHud": (0, 1)}
 for _k, (_d, _lo, _hi) in (HUD_DEFAULTS | GLB_DEFAULTS).items():
   DEFAULTS[_k], RANGES[_k] = _d, (_lo, _hi)
 

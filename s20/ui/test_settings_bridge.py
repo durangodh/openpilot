@@ -86,6 +86,12 @@ class TestSettingsBridge(unittest.TestCase):
     self.assertTrue(self.send({"op": "put_extra", "key": "EonClusterHudViewPitch", "value": -30})["ok"])
     self.assertFalse(self.send({"op": "put_extra", "key": "EonClusterHudMapScaleTmap", "value": 10})["ok"])
 
+  def test_carrot_hud_toggle(self):  # g_blinker ShowCarrotHud: the left HUD box, shown by default
+    self.assertEqual(self.b.values()["ShowCarrotHud"], 1)
+    self.assertTrue(self.send({"op": "put_extra", "key": "ShowCarrotHud", "value": 0})["ok"])
+    self.assertEqual(self.b.values()["ShowCarrotHud"], 0)
+    self.assertFalse(self.send({"op": "put_extra", "key": "ShowCarrotHud", "value": 2})["ok"])
+
   def test_remote_learn(self):
     import os
     self.assertTrue(self.send({"op": "remote_learn", "value": "lane_left|short"})["ok"])

@@ -508,7 +508,7 @@ final class OverlayView extends View {
     // 8. navi panel (bottom right)
     naviPanel(c, navi != null ? navi.optJSONObject("route") : null);
     // 9. carrot HUD panel (bottom left)
-    carrotHud(c, u, hud, navi, metric, kph, enabled);
+    if (sv == null || sv.optInt("ShowCarrotHud", 1) != 0) carrotHud(c, u, hud, navi, metric, kph, enabled);  // g_blinker ShowCarrotHud
     // 10. camera / section limit sign or bump icon (top left)
     limitSign(c, navi, metric);
     // 11. top info line: IP, SCC bus, (13.) the debug line in UI debug mode, LT / SR
