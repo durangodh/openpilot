@@ -69,6 +69,10 @@ eon_hole_a = 10.455;     // the holes' axis (A)
 eon_chan_a = [7.2, 15.35];  // its channel (A), open towards +B ...
 eon_chan_b = 19.8;       // ... to its floor (B); the floor rounds up within 9.6 mm of its ends
 eon_tips_b = 25.6;       // the furthest its prongs reach (B): the pad stays below
+eon_groove = [13.85, 18.3];  // the channel's floor is deeper (B) from this A to the channel's wall
+eon_slot_a = [17.25, 19.75];  // its second, thin slot (A), between its two prongs ...
+eon_slot_b = 18.2;       // ... to its floor (B), the full width
+eon_slot_w = 27.5;       // across
 play = 0.25;             // around the tongue
 tongue_w = 18.6;         // across (the channel's flat floor is 19.6 mm)
 pad_h = 4;               // pad above the top wall
@@ -115,6 +119,12 @@ module body_solid() {
   translate([mount_x - 14.25, -lip_t(), in_w]) cube([28.5, y_out + lip_t(), wall + pad_h]);
   translate([mount_x - tongue_w / 2, eon_y(eon_chan_a[1] - play), z_pad - eps])
     cube([tongue_w, eon_y(eon_chan_a[0] + play) - eon_y(eon_chan_a[1] - play), eon_z(eon_chan_b + 0.3) - z_pad + eps]);
+  // the tongue's front part reaches into the deeper floor
+  translate([mount_x - tongue_w / 2, eon_y(eon_chan_a[1] - play), z_pad - eps])
+    cube([tongue_w, eon_y(eon_groove[0] + play) - eon_y(eon_chan_a[1] - play), eon_z(eon_groove[1] + 0.3) - z_pad + eps]);
+  // fin in its thin slot: male in every female (prints as a ledge: support under it)
+  translate([mount_x - eon_slot_w / 2, eon_y(eon_slot_a[1] - play), z_pad - eps])
+    cube([eon_slot_w, eon_y(eon_slot_a[0] + play) - eon_y(eon_slot_a[1] - play), eon_z(eon_slot_b + 0.3) - z_pad + eps]);
   // joint lugs on the top and bottom walls, one on each side of the split
   for (z = [in_w + wall - eps, -wall - lug_h + eps]) translate([split_x - lug_l, -lip_t(), z]) cube([2 * lug_l, y_out + lip_t(), lug_h]);
 }
