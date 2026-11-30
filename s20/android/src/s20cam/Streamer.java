@@ -165,8 +165,13 @@ final class Streamer {
     if (dc != null && dc.length > 0) rb.set(CaptureRequest.DISTORTION_CORRECTION_MODE, CaptureRequest.DISTORTION_CORRECTION_MODE_OFF);
     Float minFocus = ch.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
     if (minFocus != null && minFocus > 0) {
+      // fixed focus at the hyperfocal distance (diopters, from the camera) rather than infinity: sharp from half of it
+      // to infinity, so a car 3 m ahead is not blurred either (at infinity the S20 FE main camera was soft at 3 m)
+      Float hyper = ch.get(CameraCharacteristics.LENS_INFO_HYPERFOCAL_DISTANCE);
+      float d = hyper != null && hyper > 0 && hyper <= minFocus ? hyper : 0f;
       rb.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF);
-      rb.set(CaptureRequest.LENS_FOCUS_DISTANCE, 0f);  // infinity
+      rb.set(CaptureRequest.LENS_FOCUS_DISTANCE, d);
+      Log.i("camera " + c.pl.id + ": focus fixed at " + (d > 0 ? String.format("%.2f m (hyperfocal, sharp from %.2f m)", 1 / d, 0.5 / d) : "infinity"));
     }
     Range<Integer>[] ranges = ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
     if (ranges != null) for (Range<Integer> r : ranges) {
