@@ -58,9 +58,10 @@ class Cam:
     self.last_id, self.frame_id, self.picker, self.frame_ns = self.ring.latest_id(), 0, Picker(), 33_333_333
     self.prev_ts = None
 
-  def to_vipc(self, nv12: bytes):
+  def to_vipc(self, nv12):
+    """the frame (bytes, or a numpy view of the ring: then this is its only copy) into the strided VisionIPC layout"""
     w, h = self.ring.width, self.ring.height
-    src = np.frombuffer(nv12, np.uint8)
+    src = nv12 if isinstance(nv12, np.ndarray) else np.frombuffer(nv12, np.uint8)
     self.y[:, :w] = src[:w * h].reshape(h, w)
     self.uv[:, :w] = src[w * h:w * h * 3 // 2].reshape(h // 2, w)
     return self.buf
@@ -68,7 +69,7 @@ class Cam:
 
 def closest_frame(ring, ts: int, wait: float = 0.03):
   """The frame in ring closest in time to ts (sensor ns): the last few slots, compared by their timestamps only (a frame
-  is 3.5 MB: only the chosen one is copied); while the newest frame is still older than ts, waits for the next one (up
+  is 3.5 MB: only the chosen one is copied, as a view (Ring.frame): send copies it once); while the newest frame is still older than ts, waits for the next one (up
   to wait seconds), which may be closer. None if the ring has nothing readable."""
   end = time.monotonic() + wait
   while True:
@@ -80,7 +81,7 @@ def closest_frame(ring, ts: int, wait: float = 0.03):
         best, best_ts = fid, t
     newest = ring.sensor_ts(lid) if lid >= 0 else None
     if newest is None or newest >= ts or time.monotonic() > end:
-      return ring.read(best) if best is not None else None
+      return ring.frame(best) if best is not None else None
     time.sleep(0.002)
 
 
@@ -134,7 +135,12 @@ def main():
   vipc.start_listener()
 
   def send(c, nv12, fid, sensor_ts, written_ns):
-    vipc.send(c.stream, c.to_vipc(nv12), c.frame_id, sensor_ts, sensor_ts + 1_000_000)
+    # nv12 is a view of the ring (Ring.frame): copied once into the VisionIPC layout, then checked that the bridge did
+    # not rewrite the slot meanwhile (only after ~4 frames, so practically never)
+    buf = c.to_vipc(nv12)
+    if not c.ring.intact(fid):
+      return False
+    vipc.send(c.stream, buf, c.frame_id, sensor_ts, sensor_ts + 1_000_000)
     dat = messaging.new_message(c.msg, valid=True)
     fd = getattr(dat, c.msg)
     fd.frameId = c.frame_id
@@ -145,6 +151,7 @@ def main():
     fd.transform = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
     pm.send(c.msg, dat)
     c.frame_id += 1
+    return True
 
   sent, t_log, pair_dt, pairs, unpaired = 0, time.monotonic(), 0, 0, 0
   while True:
@@ -159,7 +166,7 @@ def main():
       if fid <= c.last_id:
         continue
       idle = False
-      r = c.ring.read(fid)
+      r = c.ring.frame(fid)
       c.last_id = fid
       if r is None:
         continue
@@ -169,12 +176,12 @@ def main():
       c.prev_ts = sensor_ts
       if not c.ring.picked and not c.picker.take(sensor_ts, c.frame_ns):
         continue
-      send(c, nv12, fid, sensor_ts, written_ns)
+      if not send(c, nv12, fid, sensor_ts, written_ns):
+        continue
       sent += 1
       if pair and c is road:
         w = closest_frame(wide.ring, sensor_ts)
-        if w is not None and abs(w[1] - sensor_ts) < 40_000_000:
-          send(wide, w[3], w[0], w[1], w[2])
+        if w is not None and abs(w[1] - sensor_ts) < 40_000_000 and send(wide, w[3], w[0], w[1], w[2]):
           pair_dt += abs(w[1] - sensor_ts)
           pairs += 1
         else:

@@ -34,6 +34,18 @@ class Ring:
     if struct.unpack_from("<Q", self.mm, meta)[0] != seq: return None  # rewritten while copying
     return fid, sensor_ts, written, data
 
+  def frame(self, frame_id: int):
+    """like read, but the frame is a numpy view of the ring (no copy): copy it out, then check intact(frame_id)"""
+    import numpy as np
+    slot = frame_id % self.slots
+    seq, fid, sensor_ts, written = struct.unpack_from("<4Q", self.mm, 64 + 32 * slot)
+    if seq != frame_id + 1 or fid != frame_id: return None
+    return fid, sensor_ts, written, np.frombuffer(self.mm, np.uint8, self.frame_size, HEADER + slot * self.frame_size)
+
+  def intact(self, frame_id: int) -> bool:
+    """frame_id is still complete in its slot (not being rewritten): what was copied from frame() is that frame"""
+    return struct.unpack_from("<Q", self.mm, 64 + 32 * (frame_id % self.slots))[0] == frame_id + 1
+
   def wait_next(self, last_id: int, timeout: float = 1.0):
     end = time.monotonic() + timeout
     while time.monotonic() < end:

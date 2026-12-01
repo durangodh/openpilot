@@ -33,6 +33,8 @@ final class Streamer {
   private final int fps;
   private final int pickFps;  // >0: write only the frames on this rate's grid (Picker)
   private boolean pickRoadOnly;  // pick only the road camera's frames (the required spec); the others write every frame
+  private boolean pickPair;      // two cameras: the road frames on the 20 Hz grid, the wide frame closest to each of them
+  private Picker roadPicker;     // the road camera's picker (made first: the road spec comes first), for PairPicker
   private final boolean ctrlOff;  // CONTROL_MODE_OFF: some HALs only honour SENSOR_FRAME_DURATION with all 3A off
   private final boolean manualTemplate;  // TEMPLATE_MANUAL instead of TEMPLATE_RECORD
   private final Range<Integer> aeRange;  // also send this AE fps range with manual exposure (HAL may clamp to it)
@@ -56,6 +58,9 @@ final class Streamer {
   /** two cameras: only the road frames are picked here, every wide frame is kept so s20camerad can pair the closest */
   Streamer pickRoadOnly() { pickRoadOnly = true; return this; }
 
+  /** two cameras like comma's: one road and one wide frame per 50 ms, the wide one closest in time (PairPicker) */
+  Streamer pickPair() { pickPair = true; return this; }
+
   void start() throws Exception {
     for (Spec s : specs) {
       try { open(s); } catch (Exception e) { problem(s, "open", e); }
@@ -66,7 +71,8 @@ final class Streamer {
   private final class Cam {
     final Spec s; final Plan pl; final CameraCharacteristics ch; final RingWriter ring; final ImageReader reader;
     RingWriter ring2; ImageReader reader2;  // Spec.split: the road frame, written on its own thread
-    final Picker picker;  // null: every frame is written
+    final Picker picker;  // null: every frame is written (unless pair)
+    final PairPicker pair;  // the wide camera of a pair: only the frame closest to each taken road frame
     CameraCaptureSession session; CaptureRequest.Builder rb;
     Exposure ae;  // null: the camera's AE runs at an exact [fps, fps] range
     long t0 = System.nanoTime(), n0 = 0, m0 = 0;
@@ -76,7 +82,10 @@ final class Streamer {
 
     Cam(Spec s) throws Exception {
       this.s = s; this.pl = s.plan; this.ch = Cam.this.chars();
-      picker = pickFps > 0 && (!pickRoadOnly || s.required) ? new Picker(pickFps) : null;
+      picker = pickFps > 0 && (!(pickRoadOnly || pickPair) || s.required) ? new Picker(pickFps) : null;
+      if (s.required && picker != null) roadPicker = picker;
+      pair = pickPair && !s.required && roadPicker != null ? new PairPicker(roadPicker) : null;
+      // the wide ring of a pair is not marked picked: s20camerad still pairs each road frame with the closest wide one
       ring = new RingWriter(s.file, pl.outW, pl.outH, pl.cutW, pl.cutH, pl.offX, pl.offY, pl.focal, s.flip, picker != null)
           .cut(pl.cutX, pl.cutY);
       reader = ImageReader.newInstance(pl.capW, pl.capH, ImageFormat.YUV_420_888, 4);
@@ -86,12 +95,14 @@ final class Streamer {
         int luma;
         try {
           if (picker != null && !picker.take(img.getTimestamp())) return;
+          if (pair != null && !pair.take(img.getTimestamp())) return;
           luma = ring.write(img);
         } finally { img.close(); }
         if (ae != null && ae.update(luma)) repeat();
         long now = System.nanoTime();
         if (now - t0 > 5_000_000_000L) {
-          Log.i("camera " + pl.id + ": " + String.format("%.1f fps written" + (picker != null ? " (of 30, picked for the model)" : "") + ", luma %d", (ring.frames() - n0) * 1e9 / (now - t0), luma)
+          Log.i("camera " + pl.id + ": " + String.format("%.1f fps written" + (picker != null ? " (of 30, picked for the model)" : pair != null ? " (of 30, closest to the road frames)" : "") + ", luma %d", (ring.frames() - n0) * 1e9 / (now - t0), luma)
+              + ", " + ring.copyStats()
               + (ae != null ? ", " + ae : "")
               + String.format(", HAL frame %.1f ms exp %.2f ms", lastFrameDuration / 1e6, lastExposure / 1e6)
               + (lastFocus > 0 ? String.format(", focus %.3f diopters (%.1f m)", lastFocus, 1 / lastFocus) : lastFocus == 0 ? ", focus infinity" : "")

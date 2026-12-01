@@ -207,6 +207,15 @@ Android 16 은 카메라 서비스가 `/system/bin/cameraserver` 안에 들어 �
 4032×3024+4000×3000 모두 둘 다 20.0 fps. 브리지는 두 카메라의 모든 프레임을 쓰고(`pick=0`), `s20camerad` 가 주행 프레임을 20 Hz 로
 고르며 각 주행 프레임에 시간이 가장 가까운 광각 프레임을 짝지어 보냄 (30 fps 에서 최대 ~17 ms 차이; 로그에 평균 차이).
 2026-11-30 데모 측정 (`tests/model_stat.sh`): 주행·광각 20.0 Hz, 모델 19.9 Hz, 35.4 ms 평균 / 45.2 ms 최대, 프레임 손실 0.5 % 최대 → **통과**; 주행·광각 프레임 평균 3.9 ms 차이, 짝 못 찾은 프레임 0 (`/s20share/s20camerad.txt`).
+**2026-12-01 콤마처럼 50 ms 마다 주행 1장 + 광각 1장만 복사** (`pick=pair`): 브리지가 주행 프레임을 20 Hz 격자로 고르고
+(`Picker`, 격자 가장자리를 1/4 프레임으로 바꿔 30 fps 에서 판정이 흔들리지 않게), 광각은 고른 주행 프레임에 시간이 가장 가까운 것만
+씀 (`PairPicker`; 아직 안 온 주행 프레임은 격자로 예측). PC 시뮬레이션 (`android/test_java.sh`): 어느 시간차·도착 순서에서도 광각
+약 20 Hz, 20 ms 안에 짝 없는 주행 프레임 2 % 이하. 프레임 복사는 행 단위 메모리 복사 (`RingWriter.copyFast`; NV21 이면 8바이트씩
+V,U 뒤집기, 결과는 예전 픽셀 복사와 바이트까지 같음), `s20camerad` 는 링에서 VisionIPC 로 한 번만 복사 (`Ring.frame`).
+주행 중 카메라 HAL 의 성능 고정(sched_boost, 클러스터 최저 클럭)은 2초마다 풂 (`perf.sh unboost`), s20uid 는 화면 데이터를 20 Hz 로만
+만듦. 같은 날 앞 단계(주행만 20 Hz + 고정 풀기) 측정: CPU 78 → 72 °C, GPU 72 → 68 °C, 큰 코어 평균 2309 → 1619 MHz,
+모델 25.3 ms / 27.9 ms, 손실 0 %. 확인: `tests/cpu_stat.sh` (프로세스별 CPU, 코어별 부하·클럭, 부스트), `tests/model_stat.sh` (온도·클럭 포함),
+s20cam.log 의 `copy N ms (nv12|nv21|loop)`.
 SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드는 `echo main-only|uw-only > /data/s20pilot/camera.mode`.
 
 ### 코어 지정 (콤마처럼)

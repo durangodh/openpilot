@@ -122,11 +122,11 @@ camloop() {
     c=$(cammode); args=""
     [ $c = uw ] && args="road=2 wide=2"
     # both cameras at once (like a comma): the camera service patch (s20/android/campatch.sh, until reboot) lets the
-    # main and the ultra-wide stream together; the road frames are picked at 20 Hz in the bridge (only those are copied),
-    # every wide frame is written and s20camerad pairs each road frame with the closest one by time
+    # main and the ultra-wide stream together; like comma's cameras, one road and one wide frame per 50 ms: the bridge
+    # copies the road frames on the 20 Hz grid and the wide frame closest in time to each (PairPicker), s20camerad pairs them
     if [ $c = dual ]; then
       if sh $S20/android/campatch.sh ensure >> $LOG/s20cam.log 2>&1; then
-        args="road=0 wide=2 pick=road"
+        args="road=0 wide=2 pick=pair"
       else  # patch not possible (another Android build?): both frames from the ultra-wide alone, as before
         say "dual cameras: camera service patch failed, ultra-wide alone instead" >> $LOG/s20cam.log
         c=uw; args="road=2 wide=2"

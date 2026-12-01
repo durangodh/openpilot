@@ -41,6 +41,11 @@ final class RingWriter {
   private GpuSplit gpu;          // the road frame on the GPU (made on the writing thread at its first frame)
   private boolean gpuFailed;
   private long cpuNs, cpuN;      // CPU path time, for the log
+  private long copyNs, copyN;    // write() time, for the log (copyStats)
+  private String layout = "-";   // how the last frame was copied
+  private java.nio.LongBuffer rowLongs;  // row as 64-bit words (swapPairs)
+  private static java.lang.reflect.Field addressField;
+  private static boolean addressWarned;
 
   /** the road frame cut from a larger output of the camera (Split); rotation is in the lookup tables */
   static RingWriter split(String path, Split sp, boolean picked) throws Exception {
@@ -107,8 +112,103 @@ final class RingWriter {
     buf.putLong(meta, 0);  // writing
     int base = HEADER + slot * frameSize;
     Image.Plane[] p = img.getPlanes();
-    ByteBuffer ys = p[0].getBuffer();
-    int yrs = p[0].getRowStride(), yps = p[0].getPixelStride();
+    long t0 = System.nanoTime();
+    int luma = flip ? -1 : writeFast(p, base);
+    if (luma < 0) luma = writeLoop(p, base);
+    copyNs += System.nanoTime() - t0; copyN++;
+    done(meta, id, img);
+    return luma;
+  }
+
+  /**
+   * The frame as straight memory copies (no per-pixel Java): Y rows camera buffer -> ring directly; the U,V rows from
+   * one plane when the camera's U and V planes are one interleaved buffer (NV12: copied as they are; NV21: the V,U
+   * pairs swapped 8 bytes at a time). -1 when the camera's layout is something else (writeLoop then).
+   */
+  private int writeFast(Image.Plane[] p, int base) {
+    return copyFast(p[0].getBuffer(), p[0].getRowStride(), p[0].getPixelStride(), p[1].getBuffer(), p[1].getRowStride(),
+                    p[1].getPixelStride(), p[2].getBuffer(), p[2].getRowStride(), p[2].getPixelStride(), base);
+  }
+
+  /** writeFast on the planes' buffers (also for test_ringwriter: no android.media.Image needed) */
+  int copyFast(ByteBuffer ys, int yrs, int yps, ByteBuffer u, int urs, int ups, ByteBuffer v, int vrs, int vps, int base) {
+    if (yps != 1 || ups != 2 || vps != 2 || urs != vrs || !ys.isDirect() || !u.isDirect() || !v.isDirect()) return -1;
+    long ua = address(u), va = address(v);
+    boolean nv12 = ua != 0 && va == ua + 1, nv21 = va != 0 && ua == va + 1;
+    if (!nv12 && !nv21) return -1;
+    layout = nv12 ? "nv12" : "nv21";
+    long lumaSum = 0; int lumaN = 0;
+    for (int y = 0; y < capH; y++) {
+      int off = (y + srcY) * yrs + srcX, n = Math.min(capW, ys.capacity() - off);
+      ys.limit(off + n).position(off);
+      buf.position(base + (offY + y) * width + offX);
+      buf.put(ys);
+      if ((y & 15) == 0) for (int x = 0; x < n; x += 16) { lumaSum += ys.get(off + x) & 0xff; lumaN++; }
+    }
+    ys.clear();
+    int cw = capW / 2, ch = capH / 2, sy = srcY / 2, sx = srcX / 2 * 2;
+    int uvBase = base + width * height;
+    ByteBuffer first = nv12 ? u : v, second = nv12 ? v : u;  // first: the plane whose bytes start each pair in memory
+    for (int y = 0; y < ch; y++) {
+      int fo = (y + sy) * urs + sx, n = Math.min(2 * cw - 1, first.capacity() - fo);
+      int dst = uvBase + (offY / 2 + y) * width + offX;
+      if (nv12) {
+        first.limit(fo + n).position(fo);
+        buf.position(dst);
+        buf.put(first);
+        buf.put(dst + 2 * cw - 1, second.get((y + sy) * vrs + sx + 2 * (cw - 1)));  // the last V (past U's end)
+      } else {
+        first.position(fo);
+        first.get(row, 0, n);
+        row[2 * cw - 1] = second.get((y + sy) * urs + sx + 2 * (cw - 1));
+        swapPairs(row, 2 * cw);
+        put(dst, row, 2 * cw);
+      }
+    }
+    first.clear();
+    return lumaN > 0 ? (int) (lumaSum / lumaN) : 0;
+  }
+
+  /** V,U -> U,V in place: byte pairs swapped in 64-bit words (the byte order of the view does not matter for this) */
+  private void swapPairs(byte[] a, int n) {
+    if (rowLongs == null) rowLongs = ByteBuffer.wrap(row).asLongBuffer();
+    int words = n / 8;
+    for (int i = 0; i < words; i++) {
+      long x = rowLongs.get(i);
+      rowLongs.put(i, ((x & 0x00FF00FF00FF00FFL) << 8) | ((x >>> 8) & 0x00FF00FF00FF00FFL));
+    }
+    for (int i = words * 8; i + 1 < n; i += 2) { byte t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; }
+  }
+
+  /** native address of a direct buffer (java.nio.Buffer.address, as scrcpy-style app_process code may read), 0 if not */
+  private static long address(ByteBuffer b) {
+    try {
+      if (addressField == null) {
+        addressField = java.nio.Buffer.class.getDeclaredField("address");
+        addressField.setAccessible(true);
+      }
+      return addressField.getLong(b);
+    } catch (Throwable t) {
+      if (!addressWarned) { addressWarned = true; Log.w("frame copy: no buffer address (" + t + "), per-pixel copy"); }
+      return 0;
+    }
+  }
+
+  /** how the frames were copied since the last call, for the log: "copy 2.1 ms (nv21)" */
+  String copyStats() {
+    String r = String.format("copy %.1f ms (%s)", copyN > 0 ? copyNs / 1e6 / copyN : 0.0, layout);
+    copyNs = 0; copyN = 0;
+    return r;
+  }
+
+  /** the frame with per-pixel Java (any pixel stride / layout, and the 180 degree rotation) */
+  private int writeLoop(Image.Plane[] p, int base) {
+    return copyLoop(p[0].getBuffer(), p[0].getRowStride(), p[0].getPixelStride(), p[1].getBuffer(), p[1].getRowStride(),
+                    p[1].getPixelStride(), p[2].getBuffer(), p[2].getRowStride(), p[2].getPixelStride(), base);
+  }
+
+  int copyLoop(ByteBuffer ys, int yrs, int yps, ByteBuffer u, int urs, int ups, ByteBuffer v, int vrs, int vps, int base) {
+    layout = flip ? "loop, rotated" : "loop";
     long lumaSum = 0; int lumaN = 0;
     for (int y = 0; y < capH; y++) {
       int off = (y + srcY) * yrs + srcX * yps;
@@ -120,9 +220,7 @@ final class RingWriter {
       put(base + (offY + dy) * width + offX, row, capW);
     }
     // NV12: interleave U and V row by row (works for any pixel stride, NV21- or NV12-backed buffers alike)
-    ByteBuffer u = p[1].getBuffer(), v = p[2].getBuffer();
     int cw = capW / 2, ch = capH / 2;
-    int urs = p[1].getRowStride(), ups = p[1].getPixelStride(), vrs = p[2].getRowStride(), vps = p[2].getPixelStride();
     int uvBase = base + width * height;
     int sy = srcY / 2, sxu = srcX / 2 * ups, sxv = srcX / 2 * vps;
     for (int y = 0; y < ch; y++) {
@@ -135,7 +233,6 @@ final class RingWriter {
       int dy = flip ? ch - 1 - y : y;
       put(uvBase + (offY / 2 + dy) * width + offX, row, capW);
     }
-    done(meta, id, img);
     return lumaN > 0 ? (int) (lumaSum / lumaN) : 0;
   }
 

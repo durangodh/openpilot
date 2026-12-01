@@ -25,6 +25,9 @@ class FakeRing:
       return None  # overwritten
     return self.frames[fid]
 
+  def frame(self, fid):  # Ring.frame: a view instead of a copy
+    return self.read(fid)
+
 
 class TestClosestFrame(unittest.TestCase):
   def setUp(self):
@@ -62,13 +65,44 @@ class TestClosestFrame(unittest.TestCase):
     for ts in (0, 33_000_000, 66_000_000, 100_000_000):
       r.add(ts)
     reads = []
-    orig = r.read
-    r.read = lambda fid: reads.append(fid) or orig(fid)
+    orig = r.frame
+    r.frame = lambda fid: reads.append(fid) or orig(fid)
     self.closest(r, 70_000_000, wait=0)
     self.assertEqual(reads, [2])
 
   def test_empty_ring(self):
     self.assertIsNone(self.closest(FakeRing(), 1, wait=0))
+
+
+class TestRingFrame(unittest.TestCase):
+  """Ring.frame / intact on a real ring file (the layout RingWriter.java writes)"""
+  def test_view_and_intact(self):
+    import struct, tempfile
+    import numpy as np
+    from ring import Ring, HEADER, MAGIC
+    w, h, slots = 64, 32, 4
+    size = w * h * 3 // 2
+    with tempfile.NamedTemporaryFile(suffix=".ring", delete=False) as f:
+      buf = bytearray(HEADER + slots * size)
+      struct.pack_into("<6I", buf, 0, MAGIC, 1, w, h, size, slots)
+      struct.pack_into("<QfI", buf, 24, 6, 2648.0, 2)  # latest frame id 5
+      for fid in (2, 3, 4, 5):
+        struct.pack_into("<4Q", buf, 64 + 32 * (fid % slots), fid + 1, fid, 1000 + fid, 2000 + fid)
+        buf[HEADER + (fid % slots) * size:HEADER + (fid % slots + 1) * size] = bytes([fid]) * size
+      f.write(buf)
+    try:
+      r = Ring(f.name)
+      fid, ts, written, view = r.frame(5)
+      self.assertEqual((fid, ts, written), (5, 1005, 2005))
+      self.assertIsInstance(view, np.ndarray)
+      self.assertEqual(view.size, size)
+      self.assertTrue((view == 5).all())
+      self.assertTrue(r.intact(5))
+      self.assertIsNone(r.frame(1))  # overwritten by frame 5 (same slot)
+      self.assertFalse(r.intact(1))
+      self.assertEqual(r.read(4)[3], bytes([4]) * size)
+    finally:
+      os.unlink(f.name)
 
 
 if __name__ == "__main__":

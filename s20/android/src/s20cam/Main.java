@@ -93,11 +93,14 @@ public final class Main {
         aeRange = new android.util.Range<>(Integer.parseInt(r[0]), Integer.parseInt(r[1]));
       }
       // pick=20 (default): only the frames the model gets are written (the S20 FE runs at 30); pick=0 writes all;
-      // pick=road (two cameras): the road frames at 20 Hz, every wide frame (s20camerad pairs the closest by time)
+      // pick=road (two cameras): the road frames at 20 Hz, every wide frame (s20camerad pairs the closest by time);
+      // pick=pair (two cameras, like comma's): the road frames at 20 Hz and the wide frame closest to each of them
       String pick = o.getOrDefault("pick", "20");
-      Streamer st = new Streamer(cm, specs, fps, pick.equals("road") ? 20 : Integer.parseInt(pick),
+      boolean two = pick.equals("road") || pick.equals("pair");
+      Streamer st = new Streamer(cm, specs, fps, two ? 20 : Integer.parseInt(pick),
                                  o.getOrDefault("ctrl", "auto").equals("off"), o.getOrDefault("tmpl", "record").equals("manual"), aeRange);
       if (pick.equals("road")) st.pickRoadOnly();
+      if (pick.equals("pair")) st.pickPair();
       st.start();
       Looper.loop();
     } else {
