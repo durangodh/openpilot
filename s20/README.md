@@ -191,7 +191,8 @@
 부팅 애니메이션 19.6 s, 안드로이드 부팅 완료 ~28 s. openpilot 을 안드로이드 부팅 완료 전에 시작하도록 바꾼 뒤
 openpilot 준비 36.0 s → **22.8 s**, 화면 앱 33.6 s → 29.3 s. 2026-12-01: openpilot 을 Magisk post-fs-data 단계
 (`/data/adb/post-fs-data.d/s20pilot.sh`, /data 가 붙은 직후, 백그라운드)에서 시작 — service.d 는 그대로 두고 이미 돌면 넘어감.
-`s20boottime` 의 `early_start` 표시로 확인.
+`s20boottime` 의 `early_start` 표시로 확인. 첫 측정: autostart 18.0 s (/data 는 17.2 s 에야 준비: 암호화 키, 펌웨어 영역), openpilot
+시작 21.3 s, 준비 24.4 s, 화면 앱 30.0 s. 그 3.2 s 중 submodule·패치 확인(git)은 커밋이 바뀐 뒤에만 하도록 줄임 (`/root/.s20_prepared`).
 
 ### 부팅 화면 (GENESIS, g_blinker 부팅 로고)
 충전기로 켜면 (2026-11-30 측정) 부트로더의 충전 링 ~27 초 (부트로더 ~7 초 + 커널 뒤에도 남아 있는 링 ~20 초: `/data` 암호화 키 준비 4.9→17.2 초) → 부팅 애니메이션 (19.8 초~) → 시작 화면. `ro.bootmode=qmmi` (안드로이드 충전 모드 아님): 링은 부트로더 그림 (`param` 에 없음, `up_param` 없음 → 못 바꿈).

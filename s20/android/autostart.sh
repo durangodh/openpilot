@@ -63,6 +63,8 @@ BOOT=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
 if [ -n "$BOOT" ] && [ "$(cat $RUN/pids.boot 2>/dev/null)" != "$BOOT" ]; then
   rm -f $RUN/*.pid; echo "$BOOT" > $RUN/pids.boot
   rm -f $SHARE/boot_marks
+  # the post-fs-data script's mark (written before this first run of the boot)
+  [ -f $RUN/early_start ] && cat $RUN/early_start > $SHARE/boot_marks && rm -f $RUN/early_start
 fi
 
 mode() { cat $MODE_FILE 2>/dev/null || echo manager; }
@@ -584,8 +586,8 @@ EOF
 #!/system/bin/sh
 # s20pilot: openpilot as early as /data is up (installed by s20/android/autostart.sh; remove with autostart.sh uninstall)
 [ -f $SELF ] || exit 0
-mkdir -p $LOG $SHARE
-echo "early_start \$(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks
+mkdir -p $LOG $SHARE $RUN
+echo "early_start \$(cut -d' ' -f1 /proc/uptime)" > $RUN/early_start
 setsid sh $SELF start >> $LOG/autostart.log 2>&1 < /dev/null &
 EOF
   if cmp -s $PFD.tmp $PFD; then rm -f $PFD.tmp; else mv -f $PFD.tmp $PFD; chmod 755 $PFD; fi
