@@ -164,15 +164,19 @@ def main_hal():
     c.frame_id += 1
 
   sent, t_log, pair_dt, pairs, unpaired, copy_ms = 0, time.monotonic(), 0, 0, 0, 0.0
+  last_wide_fid = None
   while True:
     f = road.next()
-    t0 = time.monotonic()
     fid, ts = f.frame_number, f.sensor_ts
+    t0 = time.monotonic()
     got = road.fill(f)
     preview.write(road.y[:, :road.width], road.uv[:, :road.width], ts)
+    copy_ms += (time.monotonic() - t0) * 1000
     send(road, fid, ts, got)
     sent += 1
-    # its wide frame: requested together, so normally the next one; older ones are skipped, a newer one waits
+    # its wide frame: requested together, so normally the next one; older ones are skipped, a newer one waits for the
+    # next road frame. The two sensors are not triggered together: a request now and then catches the wide sensor one
+    # frame later than the road one (pair 50 ms apart instead of ~17)
     while True:
       w = wide.next()
       if w.sensor_ts < ts - 40_000_000:
@@ -182,16 +186,21 @@ def main_hal():
       if w.sensor_ts > ts + 40_000_000:
         wide.pending = w
         unpaired += 1
+        # modeld wants a wide frame with every road frame (else it drops the road frame): the last wide picture again
+        if last_wide_fid is not None:
+          send(wide, last_wide_fid, ts, boottime_ns())
         break
+      t0 = time.monotonic()
       wgot = wide.fill(w)
+      copy_ms += (time.monotonic() - t0) * 1000
       send(wide, w.frame_number, ts, wgot)  # under the road frame's start of frame, like comma's synchronised pair
+      last_wide_fid = w.frame_number
       pair_dt += abs(w.sensor_ts - ts)
       pairs += 1
       break
-    copy_ms += (time.monotonic() - t0) * 1000
     if time.monotonic() - t_log > 10:
       line = (f"s20camerad: {sent / (time.monotonic() - t_log):.1f} frames/s sent (HAL bridge), road/wide"
-              f" {pair_dt / max(pairs, 1) / 1e6:.1f} ms apart on average, {unpaired} unpaired, copy {copy_ms / max(sent, 1):.1f} ms per pair")
+              f" {pair_dt / max(pairs, 1) / 1e6:.1f} ms apart on average, {unpaired} unpaired (last wide picture again), copy {copy_ms / max(sent, 1):.1f} ms per pair")
       print(line)
       try:
         with open(os.path.join(SHARE, "s20camerad.txt"), "w") as fh:
