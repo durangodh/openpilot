@@ -749,7 +749,7 @@ final class OverlayView extends View {
 
   private String camModeLabel = "";
 
-  /** what the camera bridge runs (cam_active.txt): " · 두 카메라" (both at once, the default), " · 광각" (ultra-wide alone) or "" */
+  /** what the camera bridge runs (cam_active.txt): " · 두 카메라 (직접)" (both straight from the camera HAL, the default), " · 두 카메라" (through the camera service), " · 광각" (ultra-wide alone) or "" */
   private String camLabel() {
     long now = android.os.SystemClock.elapsedRealtime();
     if (now - wideChecked > 2000) {
@@ -757,7 +757,7 @@ final class OverlayView extends View {
       String m;
       try { m = new String(java.nio.file.Files.readAllBytes(new java.io.File("/data/s20pilot/share/cam_active.txt").toPath())).trim(); }
       catch (Exception e) { m = ""; }
-      camModeLabel = m.equals("uw") ? " · 광각" : m.equals("dual") ? " · 두 카메라" : "";
+      camModeLabel = m.equals("uw") ? " · 광각" : m.equals("dual") ? " · 두 카메라" : m.equals("hal") ? " · 두 카메라 (직접)" : "";
       wideOn = !camModeLabel.isEmpty();
     }
     return camModeLabel;

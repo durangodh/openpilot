@@ -1,7 +1,7 @@
 #!/bin/bash
 # Which camera bridge runs (the setting lives on the Android side, /data/s20pilot/camera.mode); restarts openpilot.
-#   s20cammode hal    both cameras straight from the camera HAL (no camera service, frames shared without copies)
-#   s20cammode dual   both cameras through the camera service (the default)
+#   s20cammode hal    both cameras straight from the camera HAL (the default: no camera service, frames shared)
+#   s20cammode dual   both cameras through the camera service (before; also the automatic fallback if hal fails)
 #   s20cammode uw     both frames from the ultra-wide alone
 #   s20cammode main   the main camera alone
 #   s20cammode        show the active one
