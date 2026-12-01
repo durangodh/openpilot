@@ -37,6 +37,7 @@ param() {
 LOG=/data/s20pilot/share/log
 MODE_FILE=/data/s20pilot/autostart.mode
 SVC=/data/adb/service.d/s20pilot.sh
+PFD=/data/adb/post-fs-data.d/s20pilot.sh  # the early start (as soon as /data is up); SVC stays as the fallback
 MOD=/data/adb/modules/s20bootanim
 PKG=ai.s20.ui
 mkdir -p $RUN $LOG /data/s20pilot/share
@@ -575,6 +576,19 @@ mkdir -p $LOG
 sh $SELF start >> $LOG/autostart.log 2>&1
 EOF
   if cmp -s $SVC.tmp $SVC; then rm -f $SVC.tmp; else mv -f $SVC.tmp $SVC; chmod 755 $SVC; fi
+  # openpilot from post-fs-data (Magisk, right after /data is mounted, ~12 s after the kernel) instead of late_start
+  # (service.d, after the boot animation): started in the background, Magisk's post-fs-data stage must not wait for
+  # it. start() waits for Android itself only for the screen app; service.d's start then finds it running.
+  mkdir -p /data/adb/post-fs-data.d
+  cat > $PFD.tmp <<EOF
+#!/system/bin/sh
+# s20pilot: openpilot as early as /data is up (installed by s20/android/autostart.sh; remove with autostart.sh uninstall)
+[ -f $SELF ] || exit 0
+mkdir -p $LOG $SHARE
+echo "early_start \$(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks
+setsid sh $SELF start >> $LOG/autostart.log 2>&1 < /dev/null &
+EOF
+  if cmp -s $PFD.tmp $PFD; then rm -f $PFD.tmp; else mv -f $PFD.tmp $PFD; chmod 755 $PFD; fi
 }
 
 # after an update: the boot animation in the Magisk module follows the repo's (from the next boot); another module
@@ -674,7 +688,7 @@ update() {
 uninstall() {
   stop
   stop_helpers
-  rm -f $SVC
+  rm -f $SVC $PFD
   [ -d $MOD ] && touch $MOD/remove  # Magisk removes the module at the next boot
   cmd role remove-role-holder --user 0 android.app.role.HOME $PKG 0 2>/dev/null
   locksettings set-disabled false > /dev/null 2>&1
