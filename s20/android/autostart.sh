@@ -345,6 +345,18 @@ thermal_apply() {
   done
 }
 
+# battery charged up to S20ChargeLimit % (settings -> 장치 -> 전원, default 85; 100 = full): the Samsung battery
+# driver's batt_full_capacity, what One UI's "protect battery" sets. Written when it differs (every powerloop round).
+BATT_FULL=/sys/class/power_supply/battery/batt_full_capacity
+charge_apply() {
+  [ -f $BATT_FULL ] || return
+  want=$(param S20ChargeLimit); case "$want" in [0-9]|[0-9][0-9]|100) ;; *) want=85 ;; esac
+  [ "$want" -lt 50 ] && want=50
+  cur=$(cat $BATT_FULL 2>/dev/null)
+  case "$cur" in "$want"|"$want "*) return ;; esac
+  echo "$want" > $BATT_FULL 2>/dev/null && say "battery: charge limit $want % (was $cur)" >> $LOG/autostart.log
+}
+
 # read only, for `s20thermal`: who limits the phone's temperature and at which temperatures
 thermal_report() {
   echo "--- thermal services"; getprop | grep -i 'init\.svc\..*therm'
@@ -365,6 +377,8 @@ thermal_report() {
     t=$(cat $c/type 2>/dev/null); case "$t" in *cpu*|*gpu*|*backlight*|*batt*|*thermal-cluster*) ;; *) continue ;; esac
     echo "$t $(cat $c/cur_state)/$(cat $c/max_state)"
   done
+  B=/sys/class/power_supply/battery
+  echo "--- battery: $(cat $B/capacity 2>/dev/null) %, $(cat $B/status 2>/dev/null), $(( $(cat $B/temp 2>/dev/null || echo 0) / 10 )) C, charge limit (batt_full_capacity): $(cat $B/batt_full_capacity 2>/dev/null || echo 'not on this kernel')"
   K=/sys/class/kgsl/kgsl-3d0
   echo "--- GPU: thermal_pwrlevel $(cat $K/thermal_pwrlevel 2>/dev/null), max_gpuclk $(cat $K/max_gpuclk 2>/dev/null), cur $(cat $K/devfreq/cur_freq 2>/dev/null)"
   echo "--- CPU limits (scaling_max / cpuinfo_max, kHz)"
@@ -398,6 +412,7 @@ powerloop() {
       sh $S20/android/perf.sh normal > /dev/null 2>&1; fast=0; say "GPU/CPU power saving (offroad)" >> $LOG/autostart.log
     fi
     thermal_apply
+    charge_apply
     # the camera HAL's perf locks come back whenever a camera (re)opens: undo them while driving (perf.sh unboost)
     if [ $fast = 1 ]; then
       u=$(sh $S20/android/perf.sh unboost 2>/dev/null)
