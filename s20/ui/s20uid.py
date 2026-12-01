@@ -289,6 +289,10 @@ def run():
     calib = sm["extrinsicsCalibration"]
     if sm.updated["extrinsicsCalibration"] and len(calib.rpyCalib) == 3:
       view_from_calib = view_frame_from_device_frame @ rot_from_euler(calib.rpyCalib)
+    # the screen reads this at ~20 Hz: build it only then (sm.update returns on every message, ~100 times a second
+    # while driving, and building it each time was a third of a CPU core)
+    if time.monotonic() - last_write < 0.045:
+      continue
     T = CAM.intrinsics @ view_from_calib
     z_off = calib.height[0] if len(calib.height) else HEIGHT_INIT
 

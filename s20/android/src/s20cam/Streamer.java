@@ -32,6 +32,7 @@ final class Streamer {
   private final List<Spec> specs;
   private final int fps;
   private final int pickFps;  // >0: write only the frames on this rate's grid (Picker)
+  private boolean pickRoadOnly;  // pick only the road camera's frames (the required spec); the others write every frame
   private final boolean ctrlOff;  // CONTROL_MODE_OFF: some HALs only honour SENSOR_FRAME_DURATION with all 3A off
   private final boolean manualTemplate;  // TEMPLATE_MANUAL instead of TEMPLATE_RECORD
   private final Range<Integer> aeRange;  // also send this AE fps range with manual exposure (HAL may clamp to it)
@@ -51,6 +52,9 @@ final class Streamer {
     handler = new Handler(t.getLooper());
     executor = handler::post;
   }
+
+  /** two cameras: only the road frames are picked here, every wide frame is kept so s20camerad can pair the closest */
+  Streamer pickRoadOnly() { pickRoadOnly = true; return this; }
 
   void start() throws Exception {
     for (Spec s : specs) {
@@ -72,7 +76,7 @@ final class Streamer {
 
     Cam(Spec s) throws Exception {
       this.s = s; this.pl = s.plan; this.ch = Cam.this.chars();
-      picker = pickFps > 0 ? new Picker(pickFps) : null;
+      picker = pickFps > 0 && (!pickRoadOnly || s.required) ? new Picker(pickFps) : null;
       ring = new RingWriter(s.file, pl.outW, pl.outH, pl.cutW, pl.cutH, pl.offX, pl.offY, pl.focal, s.flip, picker != null)
           .cut(pl.cutX, pl.cutY);
       reader = ImageReader.newInstance(pl.capW, pl.capH, ImageFormat.YUV_420_888, 4);

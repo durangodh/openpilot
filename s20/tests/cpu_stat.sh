@@ -72,7 +72,7 @@ for pct, pid, name in use[:15]:
 print(f"total {sum(u[0] for u in use):.0f} %")
 
 print("\nboost settings")
-for f in ["/proc/sys/kernel/sched_boost", "/proc/sys/kernel/sched_util_clamp_min",
+for f in ["/proc/sys/kernel/sched_boost", "/sys/module/msm_performance/parameters/cpu_min_freq", "/proc/sys/kernel/sched_util_clamp_min",
           "/proc/sys/kernel/sched_util_clamp_min_rt_default"]:
   v = rd(f)
   if v is not None: print(f"{os.path.basename(f)}: {v}")

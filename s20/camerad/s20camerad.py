@@ -9,8 +9,8 @@ deviceType "pc" and sensor "unknown" openpilot uses its comma 3 camera config. T
 The bridge does that itself now (ring flag "picked", only those frames are copied); an older bridge's rings are picked here.
 
 Both cameras at once (the default: main camera = road, ultra-wide = wide, two sensors that do not expose a common
-shutter): the bridge writes every frame of both (pick=0); the road frames are picked here and each goes out together
-with the wide frame closest to it in time (at 30 fps at most ~17 ms apart; modeld pairs them by timestamp too).
+shutter): the bridge writes the road frames at 20 Hz and every wide frame (pick=road; pick=0: every frame of both, the
+road frames are then picked here); each road frame goes out together with the wide frame closest to it in time (at 30 fps at most ~17 ms apart; modeld pairs them by timestamp too).
 """
 import os, sys, time
 import numpy as np
@@ -121,8 +121,9 @@ def main():
 
   road = next((c for c in cams if c.msg == "narrowRoadCameraState"), None)
   wide = next((c for c in cams if c.msg == "wideRoadCameraState"), None)
-  # two separate cameras (their rings are not picked by the bridge): the wide frames follow the road frames
-  pair = road is not None and wide is not None and not road.ring.picked and not wide.ring.picked
+  # two separate cameras (every wide frame in its ring; the road frames picked by the bridge or here): the wide
+  # frames follow the road frames
+  pair = road is not None and wide is not None and not wide.ring.picked
   if pair:
     print("s20camerad: two cameras: each road frame goes out with the wide frame closest to it in time")
   pm = messaging.PubMaster([c.msg for c in cams])

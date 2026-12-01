@@ -122,10 +122,11 @@ camloop() {
     c=$(cammode); args=""
     [ $c = uw ] && args="road=2 wide=2"
     # both cameras at once (like a comma): the camera service patch (s20/android/campatch.sh, until reboot) lets the
-    # main and the ultra-wide stream together; every frame is written and s20camerad pairs them by time
+    # main and the ultra-wide stream together; the road frames are picked at 20 Hz in the bridge (only those are copied),
+    # every wide frame is written and s20camerad pairs each road frame with the closest one by time
     if [ $c = dual ]; then
       if sh $S20/android/campatch.sh ensure >> $LOG/s20cam.log 2>&1; then
-        args="road=0 wide=2 pick=0"
+        args="road=0 wide=2 pick=road"
       else  # patch not possible (another Android build?): both frames from the ultra-wide alone, as before
         say "dual cameras: camera service patch failed, ultra-wide alone instead" >> $LOG/s20cam.log
         c=uw; args="road=2 wide=2"
@@ -286,7 +287,7 @@ cmdloop() {
 # like comma devices: the camera and full GPU/CPU speed only while driving (started), in demo mode or during the app's
 # camera preview; offroad the camera is off and the phone saves power. Stays on 30 s after driving stops.
 powerloop() {
-  fast=1; off_since=$(date +%s)
+  fast=1; off_since=$(date +%s); last_unboost=""
   while true; do
     now=$(date +%s)
     drive=0
@@ -310,6 +311,12 @@ powerloop() {
       sh $S20/android/perf.sh > /dev/null 2>&1; fast=1; say "GPU/CPU full speed (driving)" >> $LOG/autostart.log
     elif [ $on = 0 ] && [ $fast = 1 ]; then
       sh $S20/android/perf.sh normal > /dev/null 2>&1; fast=0; say "GPU/CPU power saving (offroad)" >> $LOG/autostart.log
+    fi
+    # the camera HAL's perf locks come back whenever a camera (re)opens: undo them while driving (perf.sh unboost)
+    if [ $fast = 1 ]; then
+      u=$(sh $S20/android/perf.sh unboost 2>/dev/null)
+      [ -n "$u" ] && [ "$u" != "$last_unboost" ] && say "camera boost undone: $(echo $u)" >> $LOG/autostart.log
+      last_unboost=$u
     fi
     sleep 2
   done
