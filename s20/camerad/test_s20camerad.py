@@ -105,5 +105,49 @@ class TestRingFrame(unittest.TestCase):
       os.unlink(f.name)
 
 
+class TestHalSource(unittest.TestCase):
+  """HAL bridge mode: a dma-buf frame (NV21, padded rows) cut into the comma-like frame as NV12 in VisionIPC layout"""
+  def test_fill_cuts_places_and_swaps_chroma(self):
+    try:
+      import numpy as np
+      from s20camerad import HalSource
+      from halcam import Geometry
+      from openpilot.system.camerad.cameras.nv12_info import get_nv12_info
+    except ImportError as e:
+      raise unittest.SkipTest(f"s20camerad imports: {e}")
+    W, H, stride, scan = 64, 48, 80, 52  # capture with padded rows / rows before the chroma
+    src = np.zeros(stride * scan * 3 // 2 + stride * 4, np.uint8)
+    y = src[:stride * H].reshape(H, stride)
+    y[:, :W] = np.arange(H)[:, None]  # luma = row number
+    uv = src[stride * scan:stride * scan + stride * (H // 2)].reshape(H // 2, stride)
+    uv[:, 0:W:2], uv[:, 1:W:2] = 200, 50  # V=200, U=50
+    released = []
+
+    class FakeClient:
+      geometry = None
+      def sync(self, f, start): pass
+      def release(self, f): released.append(f.idx)
+
+    g = Geometry(out_w=68, out_h=40, cut_x=0, cut_y=4, cut_w=64, cut_h=40, off_x=2, off_y=0, focal=100.0, nv21=True, cam=0)
+    hs = HalSource.__new__(HalSource)
+    hs.client, hs.g = FakeClient(), g
+    hs.width, hs.height = g.out_w, g.out_h
+    hs.stride, hs.y_height, hs.uv_height, hs.size = get_nv12_info(g.out_w, g.out_h)
+    hs.uv_offset = hs.stride * hs.y_height
+    hs.buf = np.zeros(hs.size, np.uint8)
+    hs.y = hs.buf[:hs.stride * g.out_h].reshape(g.out_h, hs.stride)
+    hs.uv = hs.buf[hs.uv_offset:hs.uv_offset + hs.stride * (g.out_h // 2)].reshape(g.out_h // 2, hs.stride)
+    hs.y[:], hs.uv[:] = 16, 128
+    f = type("F", (), {})()
+    f.idx, f.stride, f.height, f.uv_offset, f.data = 5, stride, H, stride * scan, memoryview(src.tobytes())
+    hs.fill(f)
+    self.assertEqual(released, [5])
+    self.assertEqual(hs.y[0, 2], 4)             # first frame row = capture row 4 (cut_y)
+    self.assertEqual(hs.y[39, 65], 43)
+    self.assertEqual(hs.y[10, 0], 16)           # left of the picture stays black
+    self.assertEqual(list(hs.uv[0, 2:6]), [50, 200, 50, 200])  # NV12: U first
+    self.assertEqual(hs.uv[0, 0], 128)
+
+
 if __name__ == "__main__":
   unittest.main()

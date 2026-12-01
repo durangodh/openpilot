@@ -65,7 +65,8 @@ fi
 export S20_BUS1_MCAN=${S20_BUS1_MCAN:-1}  # this car: panda bus 1 is M-CAN (not radar points); 0 for a stock wiring
 
 # the camera bridge (s20cam, Android side) makes road.ring; s20camerad waits for fresh frames itself
-for i in $(seq 60); do [ -f /s20share/road.ring ] && break; sleep 1; done
+# (HAL bridge mode: s20camerad itself writes road.ring, for the screen app, and connects to the bridge directly)
+[ "$(cat /s20share/cam_active.txt 2>/dev/null)" = hal ] || for i in $(seq 60); do [ -f /s20share/road.ring ] && break; sleep 1; done
 # wide.ring: only with the ultra-wide toggle; s20camerad publishes it only while it is being written (a stale one is skipped)
 echo "launch_s20: $(date '+%F %T') mode $S20_MODE"
 echo "openpilot_launch $(cut -d' ' -f1 /proc/uptime)" >> /s20share/boot_marks 2>/dev/null

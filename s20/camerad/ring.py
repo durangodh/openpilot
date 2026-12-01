@@ -55,6 +55,42 @@ class Ring:
     return None
 
 
+class RingWriter:
+  """Writer for the same ring layout (s20camerad's HAL mode keeps road.ring for the screen app's camera view)."""
+  def __init__(self, path: str, width: int, height: int, focal: float, slots: int = 4):
+    self.w, self.h, self.slots = width, height, slots
+    self.frame_size = width * height * 3 // 2
+    size = HEADER + slots * self.frame_size
+    # the same file, rewritten in place (not replaced): the screen app keeps its mapping of it across restarts
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    os.ftruncate(fd, size)
+    os.fchmod(fd, 0o644)
+    self.f = os.fdopen(fd, "r+b")
+    self.mm = mmap.mmap(self.f.fileno(), size)
+    struct.pack_into("<6I", self.mm, 0, 0, 1, width, height, self.frame_size, slots)  # magic last
+    for i in range(slots):
+      struct.pack_into("<Q", self.mm, 64 + 32 * i, 0)
+    struct.pack_into("<QfI", self.mm, 24, 0, focal, 2)  # nothing yet, focal, "picked" (every frame is one to show)
+    struct.pack_into("<I", self.mm, 0, MAGIC)
+    self.next_id = 0
+
+  def write(self, y, uv, sensor_ts: int):
+    """y: height x width, uv: height/2 x width (NV12), e.g. views of a strided buffer"""
+    import numpy as np
+    fid = self.next_id
+    slot = fid % self.slots
+    meta = 64 + 32 * slot
+    struct.pack_into("<Q", self.mm, meta, 0)  # writing
+    off = HEADER + slot * self.frame_size
+    dst = np.frombuffer(self.mm, np.uint8, self.frame_size, off)
+    dst[:self.w * self.h].reshape(self.h, self.w)[:] = y
+    dst[self.w * self.h:].reshape(self.h // 2, self.w)[:] = uv
+    struct.pack_into("<3Q", self.mm, meta + 8, fid, sensor_ts, boottime_ns())
+    struct.pack_into("<Q", self.mm, meta, fid + 1)
+    struct.pack_into("<Q", self.mm, 24, fid + 1)
+    self.next_id += 1
+
+
 def boottime_ns() -> int:
   return time.clock_gettime_ns(time.CLOCK_BOOTTIME)
 

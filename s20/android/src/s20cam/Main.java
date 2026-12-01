@@ -22,6 +22,7 @@ import java.util.Set;
  *   auto [road=0] [wide=none|2] [dir=...] [fps=20] [flip=1] [dry]
  *                                              stream the road and wide cameras into ring files as comma-like frames
  *   dual [a=0] [b=2] [secs=4] [fps=20] [w=1920] diagnostic: can two cameras stream at once (Dual.java)
+ *   halauto [road=0] [wide=2]                  road + wide straight from the camera HAL, 20 Hz pairs (HalAuto.java)
  *   hal [cam=0] [w=1920] [h=1440] [rate=20] [secs=0] one camera straight from the camera HAL, frames to the chroot
  *                                              as dma-bufs on @s20cam-hal-<cam> (hal/HalCam.java)
  *   dual phys=52 [secs=4]                      diagnostic: two lenses at once through a logical multi-camera
@@ -66,6 +67,12 @@ public final class Main {
       Dual.wantW = Integer.parseInt(o.getOrDefault("w", "640"));
       if (o.containsKey("phys")) Dual.runPhys(cm, o.get("phys"), Integer.parseInt(o.getOrDefault("secs", "4")));
       else Dual.run(cm, o.getOrDefault("a", "0"), o.getOrDefault("b", "2"), Integer.parseInt(o.getOrDefault("secs", "4")));
+      System.exit(0);
+    } else if (args[0].equals("halauto")) {
+      // halauto [road=0] [wide=2]: both cameras straight from the camera HAL (HalAuto.java), frames as dma-bufs
+      java.util.Map<String, String> o = new java.util.HashMap<>();
+      for (int i = 1; i < args.length; i++) { String[] kv = args[i].split("=", 2); o.put(kv[0], kv.length > 1 ? kv[1] : ""); }
+      HalAuto.run(cm, o);
       System.exit(0);
     } else if (args[0].equals("auto")) {
       // auto [road=0] [wide=2|none] [dir=/data/s20pilot/share] [fps=20] [flip=0|1] [out=1928x1208] [roadf=2648] [widef=567]

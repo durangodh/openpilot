@@ -87,7 +87,131 @@ def closest_frame(ring, ts: int, wait: float = 0.03):
     time.sleep(0.002)
 
 
+class HalSource:
+  """A camera straight from the HAL bridge (s20cam halauto): frames are dma-bufs mapped here, cut into the comma-like
+  frame and turned from NV21 into NV12 in one pass while copied into the VisionIPC layout (the only copy of a frame)."""
+  def __init__(self, cam: str, msg: str, stream):
+    from halcam import HalCamClient
+    self.client = HalCamClient(cam, timeout=30)
+    self.msg, self.stream = msg, stream
+    self.frame_id = 0
+    self.pending = None  # a frame read ahead (wide, waiting for its road frame)
+    f = self.client.recv()  # the geometry comes before the first frame
+    g = self.client.geometry
+    self.g = g
+    self.width, self.height, self.focal = g.out_w, g.out_h, g.focal
+    self.stride, self.y_height, self.uv_height, self.size = get_nv12_info(g.out_w, g.out_h)
+    self.uv_offset = self.stride * self.y_height
+    self.buf = np.zeros(self.size, np.uint8)
+    self.y = self.buf[:self.stride * g.out_h].reshape(g.out_h, self.stride)
+    self.uv = self.buf[self.uv_offset:self.uv_offset + self.stride * (g.out_h // 2)].reshape(g.out_h // 2, self.stride)
+    self.y[:] = 16    # black around the picture (comma frames are filled; the S20 leaves a few pixels at the sides)
+    self.uv[:] = 128
+    self.pending = f
+
+  def next(self):
+    if self.pending is not None:
+      f, self.pending = self.pending, None
+      return f
+    return self.client.recv()
+
+  def fill(self, f) -> int:
+    """copy frame f into self.buf (cut, placed, NV21 -> NV12), give the buffer back; returns when it was received"""
+    g, c = self.g, self.client
+    c.sync(f, True)
+    src = np.frombuffer(f.data, np.uint8)
+    sy = src[:f.stride * f.height].reshape(f.height, f.stride)
+    suv = src[f.uv_offset:f.uv_offset + f.stride * (f.height // 2)].reshape(f.height // 2, f.stride)
+    self.y[g.off_y:g.off_y + g.cut_h, g.off_x:g.off_x + g.cut_w] = sy[g.cut_y:g.cut_y + g.cut_h, g.cut_x:g.cut_x + g.cut_w]
+    cuv = suv[g.cut_y // 2:(g.cut_y + g.cut_h) // 2, g.cut_x:g.cut_x + g.cut_w]
+    duv = self.uv[g.off_y // 2:(g.off_y + g.cut_h) // 2, g.off_x:g.off_x + g.cut_w]
+    if g.nv21:  # V,U pairs -> U,V
+      duv.reshape(duv.shape[0], -1, 2)[:] = cuv.reshape(cuv.shape[0], -1, 2)[:, :, ::-1]
+    else:
+      duv[:] = cuv
+    c.sync(f, False)
+    del src, sy, suv, cuv
+    f.data.release()
+    c.release(f)
+    return boottime_ns()
+
+
+def main_hal():
+  """s20cam halauto (camera bridge mode "hal"): road + wide straight from the HAL, one pair every 50 ms"""
+  road = HalSource("0", "narrowRoadCameraState", VisionStreamType.VISION_STREAM_NARROW_ROAD)
+  wide = HalSource("2", "wideRoadCameraState", VisionStreamType.VISION_STREAM_WIDE_ROAD)
+  print(f"s20camerad: HAL bridge: road {road.width}x{road.height} focal {road.focal:.1f} (cut {road.g.cut_w}x{road.g.cut_h}),"
+        f" wide {wide.width}x{wide.height} focal {wide.focal:.1f}, NV21 {road.g.nv21}/{wide.g.nv21}")
+  pm = messaging.PubMaster([road.msg, wide.msg])
+  vipc = VisionIpcServer("camerad")
+  for c in (road, wide):
+    vipc.create_buffers_with_sizes(c.stream, VIPC_BUFFERS, c.width, c.height, c.size, c.stride, c.uv_offset)
+  vipc.start_listener()
+  from ring import RingWriter
+  preview = RingWriter(os.path.join(SHARE, "road.ring"), road.width, road.height, road.focal)  # the screen app's view
+
+  def send(c, fid, sof, received_ns):
+    vipc.send(c.stream, c.buf, c.frame_id, sof, sof + 1_000_000)
+    dat = messaging.new_message(c.msg, valid=True)
+    fd = getattr(dat, c.msg)
+    fd.frameId = c.frame_id
+    fd.frameIdSensor = fid
+    fd.timestampSof = sof
+    fd.timestampEof = sof + 1_000_000
+    fd.processingTime = (boottime_ns() - received_ns) / 1e9
+    fd.transform = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+    pm.send(c.msg, dat)
+    c.frame_id += 1
+
+  sent, t_log, pair_dt, pairs, unpaired, copy_ms = 0, time.monotonic(), 0, 0, 0, 0.0
+  while True:
+    f = road.next()
+    t0 = time.monotonic()
+    fid, ts = f.frame_number, f.sensor_ts
+    got = road.fill(f)
+    preview.write(road.y[:, :road.width], road.uv[:, :road.width], ts)
+    send(road, fid, ts, got)
+    sent += 1
+    # its wide frame: requested together, so normally the next one; older ones are skipped, a newer one waits
+    while True:
+      w = wide.next()
+      if w.sensor_ts < ts - 40_000_000:
+        w.data.release()
+        wide.client.release(w)
+        continue
+      if w.sensor_ts > ts + 40_000_000:
+        wide.pending = w
+        unpaired += 1
+        break
+      wgot = wide.fill(w)
+      send(wide, w.frame_number, ts, wgot)  # under the road frame's start of frame, like comma's synchronised pair
+      pair_dt += abs(w.sensor_ts - ts)
+      pairs += 1
+      break
+    copy_ms += (time.monotonic() - t0) * 1000
+    if time.monotonic() - t_log > 10:
+      line = (f"s20camerad: {sent / (time.monotonic() - t_log):.1f} frames/s sent (HAL bridge), road/wide"
+              f" {pair_dt / max(pairs, 1) / 1e6:.1f} ms apart on average, {unpaired} unpaired, copy {copy_ms / max(sent, 1):.1f} ms per pair")
+      print(line)
+      try:
+        with open(os.path.join(SHARE, "s20camerad.txt"), "w") as fh:
+          fh.write(time.strftime("%H:%M:%S ") + line + "\n")
+      except OSError:
+        pass
+      sent, t_log, pair_dt, pairs, unpaired, copy_ms = 0, time.monotonic(), 0, 0, 0, 0.0
+
+
+def hal_mode() -> bool:
+  try:
+    with open(os.path.join(SHARE, "cam_active.txt")) as f:
+      return f.read().strip() == "hal"
+  except OSError:
+    return False
+
+
 def main():
+  if hal_mode():
+    return main_hal()
   cams = []
   for name, msg, stream in CAMERAS:
     path = os.path.join(SHARE, name)

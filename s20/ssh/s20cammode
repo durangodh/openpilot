@@ -1,0 +1,14 @@
+#!/bin/bash
+# Which camera bridge runs (the setting lives on the Android side, /data/s20pilot/camera.mode); restarts openpilot.
+#   s20cammode hal    both cameras straight from the camera HAL (no camera service, frames shared without copies)
+#   s20cammode dual   both cameras through the camera service (the default)
+#   s20cammode uw     both frames from the ultra-wide alone
+#   s20cammode main   the main camera alone
+#   s20cammode        show the active one
+case "$1" in
+  hal|dual|uw|main)
+    mkdir -p /s20share/rootcmd && echo "cam_$1" > /s20share/rootcmd/$(date +%s%N).cmd
+    echo "camera mode $1: openpilot restarts (about 20 s), then check with: s20cammode" ;;
+  "") echo "active: $(cat /s20share/cam_active.txt 2>/dev/null)"; tail -n 3 /s20share/s20camerad.txt 2>/dev/null ;;
+  *) echo "usage: s20cammode [hal|dual|uw|main]"; exit 1 ;;
+esac

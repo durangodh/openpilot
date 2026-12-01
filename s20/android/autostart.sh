@@ -74,7 +74,7 @@ CAM_FILE=/data/s20pilot/camera.mode
 cammode() {
   # both cameras failed this boot (dual_failed holds the boot's id): the ultra-wide alone until the next boot
   [ "$(cat $RUN/dual_failed 2>/dev/null)" = "$(cat /proc/sys/kernel/random/boot_id)" ] && { echo uw; return; }
-  case "$(cat $CAM_FILE 2>/dev/null)" in uw-only) echo uw ;; main-only) echo main ;; *) echo dual ;; esac
+  case "$(cat $CAM_FILE 2>/dev/null)" in uw|uw-only) echo uw ;; main|main-only) echo main ;; hal) echo hal ;; *) echo dual ;; esac
 }
 
 # ---- unlock warning (settings -> S20 -> "언락 경고 건너뛰기", experimental, off by default) ----
@@ -143,6 +143,15 @@ camloop() {
     echo $c > $SHARE/cam_active.txt; chmod 644 $SHARE/cam_active.txt
     say "camera bridge start (camera $c)" >> $LOG/s20cam.log
     t0=$(cut -d. -f1 /proc/uptime)
+    if [ $c = hal ]; then
+      # both cameras straight from the camera HAL (s20cam halauto, as root: no camera service, frames as dma-bufs to
+      # s20camerad); the IMU from its own camera2-free process as before. Test mode: echo hal > /data/s20pilot/camera.mode
+      sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 &
+      CLASSPATH=$S20/android/s20cam.jar app_process / s20cam.Main halauto >> $LOG/s20cam.log 2>&1
+      r=$?; pkill -f "s20cam.Main imu" 2>/dev/null
+      say "camera bridge exited ($r), restarting in 3 s" >> $LOG/s20cam.log
+      sleep 3; continue
+    fi
     sh $S20/android/s20cam.sh auto ctrl=off $args >> $LOG/s20cam.log 2>&1
     say "camera bridge exited ($?), restarting in 3 s" >> $LOG/s20cam.log
     # both cameras keep failing (a camera evicted within seconds): the ultra-wide alone for the rest of this boot,
@@ -209,7 +218,7 @@ cmdloop() {
         rebuild) rm -f /data/s20pilot/rootfs/root/.s20_built; touch /data/s20pilot/rootfs/root/.s20_clean_build
           setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         # camera choice; modeld picks its inputs when it starts, so the camera bridge and openpilot restart
-        cam_main|cam_uw|cam_dual)
+        cam_main|cam_uw|cam_dual|cam_hal)
           echo "${a#cam_}" > $CAM_FILE; chmod 644 $CAM_FILE
           setsid sh $SELF restart >> $LOG/autostart.log 2>&1 & ;;
         # the early boot screen in the Magisk boot image (s20/bootspin/install.sh), for `s20bootspin` in SSH
