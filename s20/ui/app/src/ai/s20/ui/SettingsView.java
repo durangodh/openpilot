@@ -281,8 +281,8 @@ final class SettingsView extends FrameLayout {
         "openpilot 으로 차간거리 크루즈와 차로 유지 보조를 사용합니다. 운전자는 항상 주의를 기울여야 합니다. "
             + "바꾸면 시동이 켜져 있을 때 openpilot 이 다시 시작됩니다.", true);
     toggleRow("DisengageOnAccelerator", "가속 페달로 해제", "켜면 가속 페달을 밟을 때 openpilot 이 해제됩니다.", false);
-    extraToggle("MadModeEnabled", "블링커 핸들 버튼 (MAD)",
-        "이온 g_blinker 와 같게: 크루즈 메인 버튼 = 조향만 켜기 / 끄면 전부 해제. SET·RES = 가감속도 켜기 "
+    extraToggle("MadModeEnabled", "핸들 버튼 (MAD)",
+        "크루즈 메인 버튼 = 조향만 켜기 / 끄면 전부 해제. SET·RES = 가감속도 켜기 "
             + "(SET 현재 속도, RES 이전 속도, 짧게 ±1, 길게 10 단위). 취소·브레이크 = 가감속만 멈춤 (조향 유지). "
             + "갭 짧게 = 차간거리 단계, 1.5초 길게 = 티맵↔네이버. 후진 뒤 D 에서 5 km/h 넘으면 조향 다시 켜짐. "
             + "제네시스 DH + SCC 하네스 + 판다 펌웨어(S20 패치) 필요. 바꾸면 다음 시동부터.");
@@ -315,7 +315,7 @@ final class SettingsView extends FrameLayout {
     extraStepper("AutoNaviSpeedCtrlEnd", "카메라 도착 여유", "카메라 몇 초 전까지 목표 속도로 줄일지", 1, " 초");
     extraStepper("AutoNaviSpeedDecelRate", "감속 세기", "카메라 앞 감속 (80 = 0.8 m/s²)", 10, "");
     extraStepper("AutoNaviSectionBoost", "구간단속 보상 가속", "구간 평균이 낮을 때 제한보다 더 낼 수 있는 속도 (0 = 끔)", 5, " km/h");
-    note("S20 허드 폰에 g_blinker 내비 모듈(티맵/네이버/카카오 LSPosed)이 있어야 합니다. 같은 와이파이(핫스팟)면 따로 설정할 것은 없습니다. "
+    note("S20 허드 폰에 내비 모듈(티맵/네이버/카카오 LSPosed)이 있어야 합니다. 같은 와이파이(핫스팟)면 따로 설정할 것은 없습니다. "
         + "허드 앱 연동과 화면 설정은 '허드' 메뉴에 있습니다.");
   }
 
@@ -332,7 +332,7 @@ final class SettingsView extends FrameLayout {
     section("차로 안 위치");
     extraStepper("LatOffsetCm", "좌우 오프셋", "차로 안에서 달리는 위치 (+ 왼쪽, - 오른쪽, 드래곤파일럿과 같은 방식). 폰이 앞유리 가운데가 "
         + "아니게 달려 차가 한쪽으로 치우치면 그 반대로 맞추세요. ±5 cm 부터 조금씩. 1초 안에 반영.", 1, " cm", -15, 15);
-    section("조향 튜닝 (캐럿 방식)");
+    section("조향 튜닝");
     note("기본은 콤마 자동 학습 그대로입니다 (토크·SR·지연). 아래를 바꾸면 1초 안에 반영되고, 숫자를 기본값으로 돌리면 원래대로입니다.");
     extraToggle("LateralTorqueCustom", "토크 직접 설정", "켜면 학습값(torqued) 대신 아래 토크 값으로 조향합니다. 끄면 다시 학습값을 씁니다. "
         + "DH 기본 튜닝: 토크 계수 2780, 마찰 98.");
@@ -348,11 +348,11 @@ final class SettingsView extends FrameLayout {
     extraStepper("SteerRatioRate", "SR 배율", "학습된 조향비(SR)에 곱하는 비율 (100 = 학습값 그대로). 커브에서 덜 돌면 낮추고, 더 돌면 높임", 1, " %", 30, 200);
     extraStepper("CustomSR", "SR 고정", "×0.1. 0 = 끔 (학습값 사용). 값을 넣으면 학습값과 배율 대신 이 조향비로 고정", 1, "", 0, 300);
     extraStepper("SteerActuatorDelay", "조향 지연", "×0.01초. 0 = 학습값(lagd) 사용. 값을 넣으면 그 지연으로 고정 (커브 진입이 늦으면 올림)", 1, "", 0, 100);
-    extraToggle("NNFF", "NNFF (신경망 피드포워드)", "캐럿의 제네시스 DH 신경망 모델(2023년 다른 DH 차량 데이터)로 조향 토크를 예측합니다. "
+    extraToggle("NNFF", "NNFF (신경망 피드포워드)", "제네시스 DH 신경망 모델(2023년 다른 DH 차량 데이터)로 조향 토크를 예측합니다. "
         + "핸들을 잡지 않을 때(조향 꺼짐)만 바뀝니다. 순정 토크 한도 기준으로 학습돼서, 토크 409 차량은 반응이 다를 수 있습니다.");
 
     section("차로변경");
-    extraToggle("LaneChangeEnabled", "차로변경 보조", "깜빡이와 핸들 입력으로 차로변경을 돕습니다 (g_blinker 방식, 끄면 콤마 기본). "
+    extraToggle("LaneChangeEnabled", "차로변경 보조", "깜빡이와 핸들 입력으로 차로변경을 돕습니다 (끄면 콤마 기본). "
         + "리모컨·NOO 차로변경도 이 설정이 켜져 있어야 합니다. 주변은 운전자가 확인하세요.");
     extraToggle("AutoLaneChangeEnabled", "자동 차로변경", "깜빡이 뒤 핸들 입력 없이 차로변경을 시작합니다 (시험 기능).");
     extraChoice("AutoLaneChangeTimer", "자동 차로변경 대기", "깜빡이 뒤 기다리는 시간",
@@ -362,7 +362,7 @@ final class SettingsView extends FrameLayout {
         new String[]{"안 함", "바로", "핸들 밀기"}, new int[]{-1, 0, 1});
 
     section("커브 감속");
-    extraToggle("TurnVisionControl", "커브 감속", "카메라(모델)가 보는 앞길의 커브로 미리 감속합니다 (g_blinker 방식, 오파 가감속일 때). "
+    extraToggle("TurnVisionControl", "커브 감속", "카메라(모델)가 보는 앞길의 커브로 미리 감속합니다 (오파 가감속일 때). "
         + "NOO 가 켜져 있으면 내비 경로선의 커브도 씁니다. 콤마 기본 커브 감속은 그대로 있고 더 느린 쪽이 적용됩니다.");
     extraStepper("AutoCurveSpeedFactor", "카메라 커브 민감도", "카메라로 본 커브를 몇 % 로 볼지 (클수록 더 일찍·많이 감속)", 10, " %", 50, 300);
     extraStepper("MapTurnSpeedFactor", "경로 커브 속도 비율", "내비 경로 곡률로 계산한 통과 속도에 곱하는 % (작을수록 더 느리게)", 5, " %", 50, 150);
@@ -465,7 +465,7 @@ final class SettingsView extends FrameLayout {
   /** the S20 HUD phone's Remote HUD app (s20/hud/remote_hud.py), settings as g_blinker's S20HUD group */
   private void hud() {
     extraToggle("S20Hud", "S20 허드 연동",
-        "이온(g_blinker)처럼 S20 허드 폰의 Remote HUD 앱에 속도·설정속도·차선·앞차·카메라 감속·경로 안내·지도를 보냅니다 "
+        "S20 허드 폰의 Remote HUD 앱에 속도·설정속도·차선·앞차·카메라 감속·경로 안내·지도를 보냅니다 "
             + "(UDP 7210, 그림 TCP 7211). 허드 앱이 자동으로 찾아 붙습니다.");
     textRow("허드 연결", () -> {
       JSONObject n = latestNavi();
@@ -523,7 +523,7 @@ final class SettingsView extends FrameLayout {
 
     section("순정 HUD (M-CAN)");
     extraToggle("McanHudTbt", "순정 HUD 회전 안내",
-        "이온 g_blinker 와 같게: 내비 회전 안내(화살표·거리·방면)·과속카메라·톨게이트를 차의 순정 HUD 에 M-CAN(판다 버스 1)으로 보냅니다. "
+        "내비 회전 안내(화살표·거리·방면)·과속카메라·톨게이트를 차의 순정 HUD 에 M-CAN(판다 버스 1)으로 보냅니다. "
             + "판다와 차 M-CAN 사이에 저속(내결함)↔고속 CAN 변환기가 있어야 합니다. 변환기 없이 켜지 마세요. "
             + "순정 내비는 목적지 없이 두세요. 판다 펌웨어(S20 패치) 필요, 다음 시동부터 적용.");
     extraToggle("McanHudCameraText", "카메라 거리 글자", "카메라350m, 후면단속300m, 구간3.2km 89 처럼 남은 거리(구간은 평균속도). 끄면 후면단속·구간단속 글자만.");
@@ -630,7 +630,7 @@ final class SettingsView extends FrameLayout {
 
   private void developer() {
     extraToggle("ShowCarrotHud", "왼쪽 HUD 박스", "켜짐: 주행 화면 왼쪽 아래 정보 박스(속도·크루즈·GAP·기어·주행모드·온도)를 표시합니다. "
-        + "꺼짐: 숨김 (블링커 LEFT HUD PANEL).");
+        + "꺼짐: 숨김.");
     toggleRow("ShowDebugInfo", "UI 디버그 모드", "주행 화면 맨 위 와이파이 주소 옆에 상태 줄(카메라 fps, 캘리브레이션, 계획)을 표시합니다.", false);
     toggleRow("SshEnabled", "SSH 사용", "EON 처럼 포트 8022 로 SSH 접속 (키로만, 비밀번호 없음). APM 과 콤마 기본 키로 접속됩니다. "
         + "접속 주소는 네트워크 메뉴에 나옵니다.", false);
@@ -650,7 +650,7 @@ final class SettingsView extends FrameLayout {
     toggleRow("LongitudinalManeuverMode", "종방향 기동 모드", "가감속 기동 테스트 모드입니다 (openpilot 종방향 제어 차량).", false);
     toggleRow("LateralManeuverMode", "횡방향 기동 모드", "조향 기동 테스트 모드입니다.", false);
     View alpha = toggleRow("AlphaLongitudinalEnabled", "openpilot 종방향 제어 (알파)",
-        "openpilot 이 가감속합니다 (알파). 이 차(SCC 버스 2 개조)는 캐롯 방식: 레이더가 켜진 채라 레이더 AEB 가 유지되고, "
+        "openpilot 이 가감속합니다 (알파). 이 차(SCC 버스 2 개조)는 레이더가 켜진 채라 레이더 AEB 가 유지되고, "
             + "레이더가 AEB 를 거는 동안은 레이더 신호가 그대로 차로 갑니다. 바꾸면 시동이 켜져 있을 때 openpilot 이 다시 시작됩니다.", true);
     refreshers.add(() -> alpha.setVisibility(st.optBoolean("alpha_avail") || vals.optBoolean("AlphaLongitudinalEnabled") ? VISIBLE : GONE));
   }
