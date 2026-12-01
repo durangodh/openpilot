@@ -336,7 +336,8 @@ cmdloop() {
 thermal_engines() { getprop | sed -n 's/^\[init\.svc\.\([^]]*thermal-engine[^]]*\)\]: \[running\].*/\1/p'; }
 thermal_apply() {
   for svc in $(thermal_engines); do
-    stop $svc && say "thermal: stopped $svc" >> $LOG/autostart.log
+    # init's own stop (ctl.stop): a plain "stop" here is this script's stop() (it stopped openpilot every round)
+    setprop ctl.stop $svc && say "thermal: stopped $svc" >> $LOG/autostart.log
   done
 }
 
