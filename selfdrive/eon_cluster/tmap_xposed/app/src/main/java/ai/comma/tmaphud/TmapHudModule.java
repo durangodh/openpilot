@@ -124,6 +124,17 @@ public final class TmapHudModule implements IXposedHookLoadPackage {
                             }
                         }
                     });
+            XposedBridge.hookMethod(android.app.Activity.class.getDeclaredMethod("onPause"),
+                    new XC_MethodHook() {
+                        @Override
+                        protected void afterHookedMethod(MethodHookParam param) {
+                            try {
+                                auto.onPaused((android.app.Activity) param.thisObject);
+                            } catch (Throwable t) {
+                                TmapHudLog.ex("autoSafeDrive", t);
+                            }
+                        }
+                    });
         } catch (Throwable t) {
             TmapHudLog.ex("hookAutoSafeDrive", t);
         }
