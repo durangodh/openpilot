@@ -150,8 +150,10 @@ camloop() {
       # both cameras straight from the camera HAL (the default; s20cam halauto, as root: no camera service, frames as
       # dma-bufs to s20camerad); the IMU from its own process as before
       sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 &
+      # the screen app's camera view while openpilot's s20camerad does not run (manager mode preview)
+      sh $S20/chroot/enter_chroot.sh "bash /root/openpilot/s20/camerad/halpreview.sh" >> $LOG/s20cam.log 2>&1 &
       CLASSPATH=$S20/android/s20cam.jar app_process / s20cam.Main halauto >> $LOG/s20cam.log 2>&1
-      r=$?; pkill -f "s20cam.Main imu" 2>/dev/null
+      r=$?; pkill -f "s20cam.Main imu" 2>/dev/null; pkill -f "halpreview" 2>/dev/null
       say "camera bridge exited ($r), restarting in 3 s" >> $LOG/s20cam.log
       sleep 3; continue
     fi
@@ -344,7 +346,7 @@ powerloop() {
       setsid sh $SELF camloop > /dev/null 2>&1 & echo $! > $RUN/camloop.pid
       say "camera on" >> $LOG/autostart.log
     elif [ $cam = 0 ] && alive camloop; then
-      kill -TERM "$(cat $RUN/camloop.pid)" 2>/dev/null; rm -f $RUN/camloop.pid; pkill -f s20cam.Main 2>/dev/null
+      kill -TERM "$(cat $RUN/camloop.pid)" 2>/dev/null; rm -f $RUN/camloop.pid; pkill -f s20cam.Main 2>/dev/null; pkill -f halpreview 2>/dev/null
       say "camera off (offroad)" >> $LOG/autostart.log
     fi
     if [ $on = 1 ] && [ $fast = 0 ]; then
@@ -499,7 +501,7 @@ stop() {
   sleep 1
   for l in pilotloop powerloop camloop; do pkill -KILL -f "autostart.sh $l" 2>/dev/null; done
   stop_child
-  pkill -f s20cam.Main 2>/dev/null
+  pkill -f s20cam.Main 2>/dev/null; pkill -f halpreview 2>/dev/null
   say "stopped"
 }
 
