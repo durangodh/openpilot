@@ -63,10 +63,21 @@ public final class HalCam {
   static final int USAGE_CPU_READ_OFTEN = 0x3;
   static final int DATASPACE_JFIF = 0x8c20000;  // HAL_DATASPACE_V0_JFIF, what the camera service gives YUV streams
 
+  /** where the capture goes in the comma-like frame (s20cam.Plan), sent to the client when it connects */
+  public static final class Geometry {
+    public int outW, outH, cutX, cutY, cutW, cutH, offX, offY;
+    public float focal;
+  }
+
   private final String cam, sockName;
   private final int width, height, fmt, rate, nbufWanted;
   private final double secs;
+  private final Geometry geo;
   private float focus;
+  private String focusWant = "";
+  private boolean hasFocus;  // a focusing lens (the ultra-wide has none)
+  private boolean nv21;      // the buffers' chroma order: V,U (this phone) or U,V
+  private long skipped;      // request slots with no free buffer
 
   private ICameraDeviceSession session;
   private Gralloc.Buf[] bufs;
@@ -96,9 +107,89 @@ public final class HalCam {
     nbufWanted = Integer.parseInt(o.getOrDefault("nbuf", "8"));
     focus = Float.parseFloat(o.getOrDefault("focus", "1.55"));
     sockName = o.getOrDefault("sock", "s20cam-hal-" + cam);
+    geo = null;
   }
 
+  /** a camera for s20cam.HalAuto: captured at w x h, placed in the frame as g says; requests come from submitNext */
+  public HalCam(String cam, int w, int h, Geometry g) {
+    this.cam = cam;
+    width = w;
+    height = h;
+    fmt = 0x23;
+    rate = 0;
+    secs = 0;
+    nbufWanted = 8;
+    focus = 1.55f;
+    sockName = "s20cam-hal-" + cam;
+    geo = g;
+  }
+
+  /** stage 1 test (s20halprobe): one camera at `rate` requests a second for `secs` */
   public void run() throws Exception {
+    open();
+    long period = rate > 0 ? 1000 / rate : 0, next = SystemClock.uptimeMillis(), tLog = SystemClock.elapsedRealtime();
+    long end = secs > 0 ? SystemClock.elapsedRealtime() + (long) (secs * 1000) : Long.MAX_VALUE;
+    while (SystemClock.elapsedRealtime() < end) {
+      Integer b;
+      synchronized (this) {
+        // no free buffer: all are with the HAL (or the client); keep the log and the end time going meanwhile
+        while ((b = free.poll()) == null && SystemClock.elapsedRealtime() < end) {
+          wait(100);
+          if (SystemClock.elapsedRealtime() - tLog > 5000) {
+            Log.w("hal: no free buffer: " + inFlight.size() + " requests with the HAL, " + nResults + " results, " + nShutters + " shutters so far");
+            Log.i(stats());
+            tLog = SystemClock.elapsedRealtime();
+          }
+        }
+      }
+      if (b == null) break;
+      if (period > 0) {
+        long now = SystemClock.uptimeMillis();
+        if (next > now) SystemClock.sleep(next - now);
+        next = Math.max(next + period, SystemClock.uptimeMillis() - period);
+      }
+      submit(b);
+      if (SystemClock.elapsedRealtime() - tLog > 5000) { Log.i(stats()); tLog = SystemClock.elapsedRealtime(); }
+    }
+    Log.i(stats());
+    close();
+  }
+
+  /** one request now if a buffer is free (s20cam.HalAuto calls it every 50 ms for each camera); false if none was */
+  public boolean submitNext() throws Exception {
+    Integer b;
+    synchronized (this) { b = free.poll(); if (b == null) skipped++; }
+    if (b == null) return false;
+    submit(b);
+    return true;
+  }
+
+  /** focus.txt's text: "auto" (continuous autofocus), "<n>d" (that HAL focus value), "inf", or "" (1.55) */
+  public void setFocus(String want) {
+    if (!hasFocus || want.equals(focusWant) || settings == null) return;
+    focusWant = want;
+    Metadata m = Metadata.parse(settings);
+    if (want.equals("auto")) {
+      m.setByte(Metadata.CONTROL_AF_MODE, 3);  // CONTINUOUS_VIDEO
+      Log.i("hal: camera " + cam + ": continuous autofocus");
+    } else {
+      float d = 1.55f;
+      if (want.equals("inf")) d = 0f;
+      else if (want.endsWith("d")) { try { d = Float.parseFloat(want.substring(0, want.length() - 1)); } catch (Exception ignored) {} }
+      m.setByte(Metadata.CONTROL_AF_MODE, 0).setFloat(Metadata.LENS_FOCUS_DISTANCE, d);
+      Log.i(String.format("hal: camera %s: focus fixed at %.2f", cam, d));
+    }
+    synchronized (this) { settings = m.toBytes(); settingsDirty = true; }
+  }
+
+  public void close() {
+    try { session.flush(); } catch (Exception ignored) {}
+    try { session.close(); } catch (Exception ignored) {}
+    Log.i("hal: camera " + cam + " closed");
+  }
+
+  /** the HAL session, buffers and settings, and the socket for the client */
+  public void open() throws Exception {
     ICameraProvider provider = ICameraProvider.Stub.asInterface(Hidden.service(PROVIDER));
     if (provider == null) throw new IllegalStateException("no camera provider " + PROVIDER);
     Log.i("hal: provider " + PROVIDER + " version " + provider.getInterfaceVersion());
@@ -116,6 +207,8 @@ public final class HalCam {
     Log.i("hal: " + name + " device version " + dev.getInterfaceVersion() + ", " + ch.entries.size() + " static entries, buffer management "
           + (bm != null ? bm.byte8(0) : -1) + ", pipeline depth " + (pd != null ? pd.byte8(0) : -1) + ", partial results " + (pr != null ? pr.int32(0) : -1));
 
+    Metadata.Entry mfd = ch.get(Metadata.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
+    hasFocus = mfd != null && mfd.float32(0) > 0;
     session = dev.open(new Callback());
     Log.i("hal: camera " + cam + " open, session version " + session.getInterfaceVersion());
 
@@ -156,52 +249,26 @@ public final class HalCam {
       free.add(i);
     }
     Log.i("hal: " + n + " buffers: " + bufs[0].describe());
+    // Qualcomm gralloc's own format (private_handle_t): NV21 (0x11, 0x113 NV21_ZSL) puts V before U; checked on the
+    // phone (s20halprobe pictures: format 275 = 0x113, right colours read as NV21)
+    int qf = bufs[0].ints.length > 6 ? bufs[0].ints[6] : 0;
+    nv21 = qf == 0x11 || qf == 0x113;
 
     Metadata m = Metadata.parse(session.constructDefaultRequestSettings(RequestTemplate.VIDEO_RECORD).metadata);
     Log.i("hal: default request settings: " + m.entries.size() + " entries");
     m.setByte(Metadata.CONTROL_MODE, 1)                      // AUTO
      .setByte(Metadata.CONTROL_AE_MODE, 1)                   // ON (the HAL's auto exposure)
      .setInt32(Metadata.CONTROL_AE_TARGET_FPS_RANGE, 30, 30) // the sensor's fixed 30 fps, exposure up to 33 ms
-     .setByte(Metadata.CONTROL_AF_MODE, 0)                   // OFF: fixed focus
-     .setFloat(Metadata.LENS_FOCUS_DISTANCE, focus)
      .setByte(Metadata.STATISTICS_FACE_DETECT_MODE, 0)
      .setByte(Metadata.CONTROL_VIDEO_STABILIZATION_MODE, 0)
      .setByte(Metadata.LENS_OPTICAL_STABILIZATION_MODE, 0)
      .setByte(Metadata.CONTROL_CAPTURE_INTENT, 3);           // VIDEO_RECORD
+    if (hasFocus) m.setByte(Metadata.CONTROL_AF_MODE, 0).setFloat(Metadata.LENS_FOCUS_DISTANCE, focus);  // fixed focus
     settings = m.toBytes();
 
-    Thread server = new Thread(this::serve, "hal-sock");
+    Thread server = new Thread(this::serve, "hal-sock-" + cam);
     server.setDaemon(true);
     server.start();
-
-    long period = rate > 0 ? 1000 / rate : 0, next = SystemClock.uptimeMillis(), tLog = SystemClock.elapsedRealtime();
-    long end = secs > 0 ? SystemClock.elapsedRealtime() + (long) (secs * 1000) : Long.MAX_VALUE;
-    while (SystemClock.elapsedRealtime() < end) {
-      Integer b;
-      synchronized (this) {
-        // no free buffer: all are with the HAL (or the client); keep the log and the end time going meanwhile
-        while ((b = free.poll()) == null && SystemClock.elapsedRealtime() < end) {
-          wait(100);
-          if (SystemClock.elapsedRealtime() - tLog > 5000) {
-            Log.w("hal: no free buffer: " + inFlight.size() + " requests with the HAL, " + nResults + " results, " + nShutters + " shutters so far");
-            stats();
-            tLog = SystemClock.elapsedRealtime();
-          }
-        }
-      }
-      if (b == null) break;
-      if (period > 0) {
-        long now = SystemClock.uptimeMillis();
-        if (next > now) SystemClock.sleep(next - now);
-        next = Math.max(next + period, SystemClock.uptimeMillis() - period);
-      }
-      submit(b);
-      if (SystemClock.elapsedRealtime() - tLog > 5000) { stats(); tLog = SystemClock.elapsedRealtime(); }
-    }
-    stats();
-    try { session.flush(); } catch (Exception ignored) {}
-    session.close();
-    Log.i("hal: closed");
   }
 
   private static CameraMetadata meta(byte[] b) { CameraMetadata m = new CameraMetadata(); m.metadata = b; return m; }
@@ -234,7 +301,7 @@ public final class HalCam {
     }
     r.frameNumber = fn;
     r.fmqSettingsSize = 0;
-    r.settings = meta(settingsDirty ? settings : new byte[0]);
+    synchronized (this) { r.settings = meta(settingsDirty ? settings : new byte[0]); settingsDirty = false; }
     r.inputBuffer = in;
     r.outputBuffers = new StreamBuffer[]{out};
     r.physicalCameraSettings = new PhysicalCameraSetting[0];
@@ -242,15 +309,16 @@ public final class HalCam {
     if (done != 1) Log.w("hal: request " + fn + ": HAL took " + done);
     if (fn < 3) Log.i("hal: request " + fn + " (buffer " + b + (fn == 0 ? ", settings " + settings.length + " bytes" : "") + ") accepted");
     sentToHal[b] = true;
-    settingsDirty = false;
   }
 
-  private synchronized void stats() {
+  /** rates since the last call, for the log */
+  public synchronized String stats() {
     double t = (SystemClock.elapsedRealtime() - t0) / 1000.0;
-    Log.i(String.format("hal: %.1f frames/s from the HAL, %.1f/s to the client, %d dropped (client busy), %d errors, frame gap %.1f ms%s",
-                        nResults / t, nSent / t, nDropped, nErrors, nGap > 0 ? sumGapNs / 1e6 / nGap : 0.0, client != null ? ", client on" : ""));
-    nResults = nSent = nDropped = nErrors = 0; sumGapNs = nGap = 0;
+    String r = String.format("hal: camera %s: %.1f frames/s from the HAL, %.1f/s to the client, %d errors, %d request slots without a free buffer, frame gap %.1f ms%s",
+                             cam, nResults / t, nSent / t, nErrors, skipped, nGap > 0 ? sumGapNs / 1e6 / nGap : 0.0, client != null ? ", client on" : "");
+    nResults = nSent = nDropped = nErrors = skipped = 0; sumGapNs = nGap = 0;
     t0 = SystemClock.elapsedRealtime();
+    return r;
   }
 
   /** a filled buffer: to the client if one is connected and free to take it, else straight back to the HAL */
@@ -305,8 +373,16 @@ public final class HalCam {
         LocalSocket c = ss.accept();
         if (client != null) { Log.w("hal: a second client, closing the first"); dropClient(); }
         clientOut = c.getOutputStream();
+        // type 2, once: where the capture goes in the frame, and the chroma order
+        Geometry g = geo != null ? geo : new Geometry();
+        if (geo == null) { g.outW = g.cutW = width; g.outH = g.cutH = height; }
+        ByteBuffer hello = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
+        hello.putInt(MAGIC_FRAME).putInt(2).putInt(g.outW).putInt(g.outH).putInt(g.cutX).putInt(g.cutY).putInt(g.cutW).putInt(g.cutH)
+             .putInt(g.offX).putInt(g.offY).putFloat(g.focal).putInt(nv21 ? 1 : 0).putInt(Integer.parseInt(cam));
+        clientOut.write(hello.array());
+        clientOut.flush();
         client = c;
-        Log.i("hal: client connected");
+        Log.i("hal: camera " + cam + ": client connected");
         InputStream in = c.getInputStream();
         byte[] r = new byte[8];
         try {
@@ -318,7 +394,7 @@ public final class HalCam {
             if (magic == MAGIC_RELEASE && idx >= 0 && idx < bufs.length) release(idx);
           }
         } catch (Exception e) {
-          Log.i("hal: client disconnected");
+          Log.i("hal: camera " + cam + ": client disconnected");
           if (client == c) dropClient();
         }
       }
