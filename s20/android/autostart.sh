@@ -219,6 +219,16 @@ cmdloop() {
         campatch_on|campatch_off|campatch_status)  # camera service cost limit 300 (s20/android/campatch.sh), `s20campatch`
           sh $S20/android/campatch.sh "${a#campatch_}" > $SHARE/campatch.tmp 2>&1; chmod 644 $SHARE/campatch.tmp
           mv -f $SHARE/campatch.tmp $SHARE/campatch.txt ;;
+        camhal)  # read only, for `s20camhal`: which camera HAL / buffer allocator interfaces this phone has (direct HAL bridge)
+          { echo "android $(getprop ro.build.version.release) sdk $(getprop ro.build.version.sdk), vendor sdk $(getprop ro.vendor.build.version.sdk), $(getprop ro.lineage.display.version)"
+            echo "persist.vendor.camera.fdcontrol=$(getprop persist.vendor.camera.fdcontrol)"
+            echo "--- HIDL (lshal)"; lshal -i 2>/dev/null | grep -i -E "camera|allocator|mapper" | head -n 30
+            echo "--- AIDL (service list)"; service list 2>/dev/null | grep -i -E "camera|allocator" | head -n 20
+            echo "--- processes"; ps -A -o PID,USER,NAME 2>/dev/null | grep -i -E "camera|allocator" | head -n 20
+            echo "--- /dev/dma_heap"; ls /dev/dma_heap 2>/dev/null | tr '\n' ' '; echo
+            echo "--- vendor camera libs"; ls /vendor/lib64/hw 2>/dev/null | grep -i -E "camera|gralloc|mapper" | head -n 20
+            echo "--- camera ids"; dumpsys media.camera 2>/dev/null | grep -E "Camera ID|Facing|Device version|Resource cost|Conflicting" | head -n 40
+          } > $SHARE/camhal.tmp 2>&1; chmod 644 $SHARE/camhal.tmp; mv -f $SHARE/camhal.tmp $SHARE/camhal.txt ;;
         camlib)  # the camera service library to the Download folder, for patching its camera cost limit (read only)
           { # where cameraserver really loads it from (Android 16 moved things around): its memory map, then a search
             cs=$(pidof cameraserver | cut -d' ' -f1)

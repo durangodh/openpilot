@@ -1,0 +1,8 @@
+#!/bin/bash
+# Read only: the phone's camera HAL and buffer allocator interfaces (for the direct camera HAL bridge).
+#   s20camhal
+rm -f /s20share/camhal.txt
+mkdir -p /s20share/rootcmd && echo "camhal" > /s20share/rootcmd/$(date +%s%N).cmd
+for i in $(seq 1 300); do [ -f /s20share/camhal.txt ] && break; sleep 0.1; done
+[ -f /s20share/camhal.txt ] || { echo "s20camhal: no answer (update + restart first)"; exit 1; }
+cat /s20share/camhal.txt
