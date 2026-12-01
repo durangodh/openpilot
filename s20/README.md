@@ -222,6 +222,8 @@ CPU 70 °C / GPU 62 °C; 광각 신호를 주행 프레임 시각으로 보냄 (
 옮기는 시도는 폰에서 카메라가 안 켜져서 되돌림 (링은 /data 파일 그대로).
 화면 앱은 새 카메라 프레임이 올 때만 그림 (20 Hz, 60 Hz 화면 요청; 화면 앱 24 → 21 %, surfaceflinger 14 → 9 %). GPU 를 모델
 사이에 쉬게 하는 시도(`S20_GPU_REST=1`)는 GPU 70 °C, 모델 26.8 ms, 손실 1.2 % 라 기본은 예전처럼 항상 켬. 데모 10분 CPU 80 → 74 °C.
+삼성 카메라 HAL 의 얼굴 인식(매 프레임, FD 엔진·하드웨어)을 끔: `persist.vendor.camera.fdcontrol=0` (autostart start, HAL 이 시작할 때
+읽으므로 처음 한 번은 다음 재부팅부터; nPilotOS 가 같은 HAL 에 쓰는 설정을 참고, 코드는 가져오지 않음).
 SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드는 `echo main-only|uw-only > /data/s20pilot/camera.mode`.
 
 ### 코어 지정 (콤마처럼)

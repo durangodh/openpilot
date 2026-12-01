@@ -393,8 +393,19 @@ stop_child() {
 
 # ---- commands ----
 
+# The Samsung camera HAL runs face detection on every frame (its FD engine and FD hardware) unless told not to;
+# openpilot needs no faces. The HAL reads persist.vendor.camera.fdcontrol when it starts (0 = off), so the first time
+# this is set it applies from the next reboot. (Found in how nPilotOS sets up the same HAL; our own setting, no code
+# taken.)
+camhal_tune() {
+  [ "$(getprop persist.vendor.camera.fdcontrol)" = 0 ] && return
+  if command -v resetprop > /dev/null; then resetprop -p persist.vendor.camera.fdcontrol 0; else setprop persist.vendor.camera.fdcontrol 0; fi
+  say "camera HAL face detection off (persist.vendor.camera.fdcontrol=$(getprop persist.vendor.camera.fdcontrol), from the next reboot)" >> $LOG/s20cam.log
+}
+
 start() {
   rm -f $RUN/stopping
+  camhal_tune
   [ -f $SVC ] && write_svc
   if ! alive cmdloop; then setsid sh $SELF cmdloop > /dev/null 2>&1 & echo $! > $RUN/cmdloop.pid; fi  # app requests
   if ! alive netloop; then setsid sh $SELF netloop > /dev/null 2>&1 & echo $! > $RUN/netloop.pid; fi  # Wi-Fi state
