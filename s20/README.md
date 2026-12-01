@@ -216,6 +216,10 @@ V,U 뒤집기, 결과는 예전 픽셀 복사와 바이트까지 같음), `s20ca
 만듦. 같은 날 앞 단계(주행만 20 Hz + 고정 풀기) 측정: CPU 78 → 72 °C, GPU 72 → 68 °C, 큰 코어 평균 2309 → 1619 MHz,
 모델 25.3 ms / 27.9 ms, 손실 0 %. 확인: `tests/cpu_stat.sh` (프로세스별 CPU, 코어별 부하·클럭, 부스트), `tests/model_stat.sh` (온도·클럭 포함),
 s20cam.log 의 `copy N ms (nv12|nv21|loop)`.
+같은 날 폰: `pick=pair` + 각 카메라 자기 스레드 + 바이트 단위 V,U 뒤집기 → 주행·광각·모델 20.0 Hz, 모델 25.7 / 30.7 ms, 손실 0 %,
+CPU 70 °C / GPU 62 °C; 광각 신호를 주행 프레임 시각으로 보냄 (modeld 는 다음 주행 프레임이 마지막 광각보다 25 ms 늦어야 받아서,
+광각이 늦게 찍힌 짝에선 모델이 10 Hz 로 떨어졌음). 복사 한 장 12~13 ms 중 Y 6.6 ms. 프레임 링은 플래시 대신 RAM (`/dev/s20ring`,
+`$SHARE/*.ring` 은 그 링크; 디스크 쓰기·쓰기 대기 없음, 안 되면 예전처럼 /data).
 SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드는 `echo main-only|uw-only > /data/s20pilot/camera.mode`.
 
 ### 코어 지정 (콤마처럼)
