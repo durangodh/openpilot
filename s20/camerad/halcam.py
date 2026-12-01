@@ -12,6 +12,25 @@ DMA_BUF_SYNC_READ, DMA_BUF_SYNC_START, DMA_BUF_SYNC_END = 1, 0, 4
 
 
 @dataclass
+class Geometry:
+  """where the capture goes in the comma-like frame (s20cam.Plan), and the chroma order (type 2, sent once first)"""
+  out_w: int
+  out_h: int
+  cut_x: int
+  cut_y: int
+  cut_w: int
+  cut_h: int
+  off_x: int
+  off_y: int
+  focal: float
+  nv21: bool
+  cam: int
+
+
+HELLO = struct.Struct("<4i6if2i")  # magic type out_w out_h cut_x cut_y cut_w cut_h off_x off_y focal nv21 cam
+
+
+@dataclass
 class Frame:
   idx: int
   width: int
@@ -42,6 +61,7 @@ class HalCamClient:
         time.sleep(0.1)
     self.fds: dict[int, int] = {}
     self.maps: dict[int, mmap.mmap] = {}
+    self.geometry: Geometry | None = None
 
   def _recv(self):
     data, fds = b"", []
@@ -56,9 +76,16 @@ class HalCamClient:
     return MSG.unpack(data), fds
 
   def recv(self) -> Frame:
-    (magic, typ, idx, has_fd, w, h, stride, scan, fmt, size, fn, ts, uv_off, _), fds = self._recv()
-    if magic != MAGIC_FRAME:
-      raise ValueError(f"bad message magic {magic:#x}")
+    while True:
+      (magic, typ, idx, has_fd, w, h, stride, scan, fmt, size, fn, ts, uv_off, _), fds = self._recv()
+      if magic != MAGIC_FRAME:
+        raise ValueError(f"bad message magic {magic:#x}")
+      if typ == 1:
+        break
+      if typ == 2:  # the same 64 bytes read as the geometry message
+        raw = MSG.pack(magic, typ, idx, has_fd, w, h, stride, scan, fmt, size, fn, ts, uv_off, _)
+        v = HELLO.unpack(raw[:HELLO.size])
+        self.geometry = Geometry(*v[2:11], bool(v[11]), v[12])
     if fds:
       old = self.fds.pop(idx, None)
       if idx in self.maps:
