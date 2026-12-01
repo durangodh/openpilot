@@ -1,0 +1,18 @@
+#!/bin/bash
+# Direct camera HAL bridge test (s20cam hal, no camera service): opens a camera straight on the HAL for 25 s at 20
+# requests a second, 1920x1440; this side maps its frames and prints rate / layout / copy time, and saves
+# halcam<cam>_nv12.png / _nv21.png in /s20share. The camera must be free: manager mode, offroad.
+#   s20halprobe [main|wide]
+which=${1:-main}; cam=0; [ "$which" = wide ] && cam=2
+rm -f /s20share/halprobe.txt
+mkdir -p /s20share/rootcmd && echo "halprobe_$which" > /s20share/rootcmd/$(date +%s%N).cmd
+for i in $(seq 1 100); do [ -f /s20share/halprobe.txt ] && break; sleep 0.1; done
+[ -f /s20share/halprobe.txt ] || { echo "s20halprobe: no answer (update + restart first)"; exit 1; }
+grep -q "camera in use" /s20share/halprobe.txt && { cat /s20share/halprobe.txt; exit 1; }
+sleep 4
+echo "--- bridge start"; cat /s20share/halprobe.txt
+echo "--- this side (15 s)"
+python3 /root/openpilot/s20/tests/halcam_test.py $cam 15
+sleep 8
+echo "--- bridge log"
+tail -n 25 /s20share/halprobe.txt

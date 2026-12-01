@@ -22,6 +22,8 @@ import java.util.Set;
  *   auto [road=0] [wide=none|2] [dir=...] [fps=20] [flip=1] [dry]
  *                                              stream the road and wide cameras into ring files as comma-like frames
  *   dual [a=0] [b=2] [secs=4] [fps=20] [w=1920] diagnostic: can two cameras stream at once (Dual.java)
+ *   hal [cam=0] [w=1920] [h=1440] [rate=20] [secs=0] one camera straight from the camera HAL, frames to the chroot
+ *                                              as dma-bufs on @s20cam-hal-<cam> (hal/HalCam.java)
  *   dual phys=52 [secs=4]                      diagnostic: two lenses at once through a logical multi-camera
  *   auto road=2 wide=2 [srcf=900] [undistort=1] [gpu=1] both frames from the ultra-wide alone (road = its middle,
  *                                              scaled up, corrected for the lens distortion; on the GPU unless gpu=0)
@@ -31,6 +33,19 @@ public final class Main {
   private static Sensors imu;  // held for the life of the process (GC would stop the sensor listeners)
 
   public static void main(String[] args) throws Exception {
+    if (args.length > 0 && args[0].equals("hal")) {
+      // hal [cam=0] [w=1920] [h=1440] [rate=20] [secs=0] ...: one camera straight from the camera HAL (hal/HalCam.java)
+      java.util.Map<String, String> o = new java.util.HashMap<>();
+      for (int i = 1; i < args.length; i++) { String[] kv = args[i].split("=", 2); o.put(kv[0], kv.length > 1 ? kv[1] : ""); }
+      try {
+        new s20cam.hal.HalCam(o).run();
+      } catch (Throwable t) {
+        Log.w("hal: " + t);
+        t.printStackTrace();
+        System.exit(1);
+      }
+      System.exit(0);
+    }
     Workarounds.apply();
     Cam.disableLandscapeToPortrait();
     CameraManager cm = cameraManager();

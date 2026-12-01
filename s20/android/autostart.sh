@@ -219,6 +219,16 @@ cmdloop() {
         campatch_on|campatch_off|campatch_status)  # camera service cost limit 300 (s20/android/campatch.sh), `s20campatch`
           sh $S20/android/campatch.sh "${a#campatch_}" > $SHARE/campatch.tmp 2>&1; chmod 644 $SHARE/campatch.tmp
           mv -f $SHARE/campatch.tmp $SHARE/campatch.txt ;;
+        halprobe_main|halprobe_wide)  # direct camera HAL bridge test for `s20halprobe` (25 s, camera must be free)
+          c=0; [ "$a" = halprobe_wide ] && c=2
+          if pgrep -f s20cam.Main > /dev/null; then
+            echo "camera in use by the camera bridge: switch to manager mode (offroad) first" > $SHARE/halprobe.txt
+          else
+            ( CLASSPATH=$S20/android/s20cam.jar app_process / s20cam.Main hal cam=$c w=1920 h=1440 rate=20 secs=25 > $SHARE/halprobe.txt 2>&1
+              chmod 644 $SHARE/halprobe.txt
+              cp -f $SHARE/halcam${c}_nv12.png $SHARE/halcam${c}_nv21.png /sdcard/Download/ 2>/dev/null ) &  # to look at
+            sleep 0.3; chmod 644 $SHARE/halprobe.txt 2>/dev/null
+          fi ;;
         camhal)  # read only, for `s20camhal`: which camera HAL / buffer allocator interfaces this phone has (direct HAL bridge)
           { echo "android $(getprop ro.build.version.release) sdk $(getprop ro.build.version.sdk), vendor sdk $(getprop ro.vendor.build.version.sdk), $(getprop ro.lineage.display.version)"
             echo "persist.vendor.camera.fdcontrol=$(getprop persist.vendor.camera.fdcontrol)"
