@@ -376,17 +376,20 @@ public final class HalCam {
           closeHandle(sb.buffer);
           closeHandle(sb.acquireFence);
           waitFence(sb.releaseFence);
-          int b = (int) sb.bufferId - 1;
+          // which buffer: by frame number (the HAL need not echo bufferId: this one returns 0, the camera service
+          // also tracks buffers by frame number and stream)
+          int b;
           long ts;
           synchronized (HalCam.this) {
-            inFlight.remove(r.frameNumber);
+            Integer fb = inFlight.remove(r.frameNumber);
+            b = fb != null ? fb : (int) sb.bufferId - 1;
             Long t = shutter.remove(r.frameNumber);
             ts = t != null ? t : 0;
             nResults++;
             if (ts > 0 && lastTs > 0 && ts > lastTs) { sumGapNs += ts - lastTs; nGap++; }
             if (ts > 0) lastTs = ts;
           }
-          if (b < 0 || b >= bufs.length) continue;
+          if (b < 0 || b >= bufs.length) { Log.w("hal: result for an unknown buffer (frame " + r.frameNumber + ", id " + sb.bufferId + ")"); continue; }
           if (sb.status != STATUS_OK) { synchronized (HalCam.this) { nErrors++; } release(b); continue; }
           deliver(b, r.frameNumber, ts);
         }
