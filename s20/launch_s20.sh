@@ -31,6 +31,8 @@ if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" != "$head" ]; then
   # scons prints "progress: N" (SConstruct, not a tty): the percent goes to building.txt for the screen
   # ("업데이트 적용 중 (빌드 50%)") and once per percent into this pane; the rest as it is (APM "tmux log")
   last=-1
+  # stopped from outside while building (restart, mode change, update ...): say so, and no stale "building" for the app
+  trap 'echo "launch_s20: build interrupted (stopped from outside, see stop_reason.txt)"; rm -f /s20share/building.txt; exit 143' TERM INT
   S20=1 scons -j4 2>&1 | tee /s20share/log/build.log | while IFS= read -r line; do
     case "$line" in
       progress:*)
@@ -44,6 +46,7 @@ if [ -n "$head" ] && [ "$(cat $BUILT 2>/dev/null)" != "$head" ]; then
     esac
   done
   rc=${PIPESTATUS[0]}
+  trap - TERM INT
   rm -f /s20share/building.txt
   if [ $rc -ne 0 ] || ! grep -q "scons: done building targets" /s20share/log/build.log; then
     echo "launch_s20: BUILD FAILED ($head). Last lines of /s20share/log/build.log:"

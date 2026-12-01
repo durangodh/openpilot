@@ -43,6 +43,7 @@ mkdir -p $RUN $LOG /data/s20pilot/share
 chmod 777 /data/s20pilot/share; chmod 755 $LOG
 
 say() { echo "[autostart $(date +%T)] $*"; }
+ARGS="$*"  # how this copy of the script was called (stop() records it: who stopped openpilot)
 
 rotate() {  # rotate <file>: keep one old copy above 2 MB
   [ -f "$1" ] && [ "$(stat -c %s "$1" 2>/dev/null || echo 0)" -gt 2000000 ] && mv -f "$1" "$1.1"
@@ -524,6 +525,10 @@ start_screen() {
 
 stop() {
   touch $RUN/stopping  # pilotloop: the openpilot exit that follows is not an error
+  # for the screen app (shown when openpilot stays down): when and from where it was stopped
+  { date +%s; echo "autostart.sh $ARGS -> stop ($(date +%T))"; } > $SHARE/stop_reason.txt 2>/dev/null
+  chmod 644 $SHARE/stop_reason.txt 2>/dev/null
+  say "stop asked by: autostart.sh $ARGS" >> $LOG/openpilot.log
   for l in pilotloop powerloop camloop; do
     if alive $l; then
       _lp=$(cat $RUN/$l.pid); kill -TERM "$_lp" 2>/dev/null

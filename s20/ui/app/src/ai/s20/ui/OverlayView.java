@@ -214,8 +214,64 @@ final class OverlayView extends View {
     String pct = building ? buildPercent() : "";
     centered(c, building ? "업데이트 적용 중 (빌드" + (pct.isEmpty() ? "" : " " + pct + "%") + ")" : "openpilot 시작 중",
         cx, r.bottom + 90, 46, Color.WHITE);
-    if (building) centered(c, "몇 분 걸릴 수 있습니다 · 진행: APM tmux log", cx, r.bottom + 150, 30, GREY);
-    else if (sec > 90) centered(c, "오래 걸리면: 로그 /data/s20pilot/share/log  ·  길게 누르기: 설정", cx, r.bottom + 150, 30, GREY);
+    if (building) {
+      long idle = (System.currentTimeMillis() - BUILD_LOG.lastModified()) / 1000;
+      if (BUILD_LOG.exists() && idle > 180) {  // nothing written for 3 min: say so, with what the build printed last
+        centered(c, "빌드가 " + idle / 60 + "분째 진행되지 않습니다", cx, r.bottom + 150, 32, WARN);
+        tailLines(c, W, H, r.bottom + 190, BUILD_LOG, 5, null);
+      } else {
+        centered(c, "몇 분 걸릴 수 있습니다 · 진행: APM tmux log", cx, r.bottom + 150, 30, GREY);
+      }
+    } else if (sec > 45) {
+      // openpilot not up after 45 s: why (who stopped it, if someone did) and what its log says last
+      centered(c, "openpilot 이 시작되지 않고 있습니다 — 최근 기록:", cx, r.bottom + 150, 30, WARN);
+      tailLines(c, W, H, r.bottom + 190, OP_LOG, 6, stopReason());
+    }
+  }
+
+  static final File OP_LOG = new File("/data/s20pilot/share/log/openpilot.log"), BUILD_LOG = new File("/data/s20pilot/share/log/build.log");
+  static final File STOP_REASON = new File("/data/s20pilot/share/stop_reason.txt");  // autostart.sh stop(): when, who
+  private final java.util.Map<File, String[]> tails = new java.util.HashMap<>();
+  private final java.util.Map<File, Long> tailAt = new java.util.HashMap<>();
+
+  /** the last n lines of a log (read at most once a second) */
+  private String[] tail(File f, int n) {
+    long now = System.currentTimeMillis();
+    Long at = tailAt.get(f);
+    if (at == null || now - at > 1000) {
+      tailAt.put(f, now);
+      try {
+        java.util.List<String> all = Files.readAllLines(f.toPath(), StandardCharsets.UTF_8);
+        tails.put(f, all.subList(Math.max(0, all.size() - n), all.size()).toArray(new String[0]));
+      } catch (Exception e) {
+        tails.put(f, new String[0]);
+      }
+    }
+    return tails.get(f);
+  }
+
+  /** "멈춘 곳: autostart.sh powerloop -> stop (20:11:41)" when openpilot was stopped in the last 10 minutes, else null */
+  private String stopReason() {
+    String[] l = tail(STOP_REASON, 2);
+    try {
+      if (l.length == 2 && System.currentTimeMillis() / 1000.0 - Double.parseDouble(l[0].trim()) < 600) return "멈춘 곳: " + l[1];
+    } catch (Exception ignored) {}
+    return null;
+  }
+
+  private void tailLines(Canvas c, int W, int H, float y, File f, int n, String first) {
+    text.setTypeface(Typeface.MONOSPACE); text.setTextAlign(Paint.Align.LEFT); text.setTextSize(22);
+    java.util.List<String> lines = new java.util.ArrayList<>();
+    if (first != null) lines.add(first);
+    java.util.Collections.addAll(lines, tail(f, n));
+    for (String l : lines) {
+      if (y > H - 20) break;
+      text.setColor(l == first ? WARN : GREY);
+      int k = text.breakText(l, true, W - 120, null);
+      c.drawText(k < l.length() ? l.substring(0, Math.max(0, k - 1)) + "…" : l, 60, y, text);
+      y += 28;
+    }
+    text.setTypeface(Typeface.DEFAULT_BOLD);
   }
 
   /** offroad home screen like the comma 3: sidebar with status cards, the main panel with alerts and the device info */
