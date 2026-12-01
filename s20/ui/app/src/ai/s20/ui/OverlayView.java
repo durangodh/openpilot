@@ -56,6 +56,42 @@ final class OverlayView extends View {
   private final long t0 = System.currentTimeMillis();
   private boolean preview, homeShown;
   private final RectF settingsBtn = new RectF();
+  // screen recorder: the button on the right of the driving screen; autostart.sh records
+  // (screenrecord, 3-minute files in /sdcard/videos) while share/rec.txt exists
+  private final RectF recBtn = new RectF();
+  static final File REC = new File("/data/s20pilot/share/rec.txt");
+  private volatile boolean recording;
+  private long recAsked;
+
+  private void recToggle() {
+    if (System.currentTimeMillis() - recAsked < 1500) return;  // one tap, one request
+    recAsked = System.currentTimeMillis();
+    try {
+      File dir = new File("/data/s20pilot/share/rootcmd");
+      File tmp = new File(dir, System.nanoTime() + ".tmp"), out = new File(dir, tmp.getName().replace(".tmp", ".cmd"));
+      try (java.io.FileOutputStream f = new java.io.FileOutputStream(tmp)) { f.write("rec_toggle".getBytes(StandardCharsets.UTF_8)); }
+      tmp.setReadable(true, false); tmp.setWritable(true, false);
+      tmp.renameTo(out);
+      android.widget.Toast.makeText(getContext(), recording ? "화면 녹화 멈춤" : "화면 녹화 시작 (/sdcard/videos, 3분마다 새 파일)",
+                                    android.widget.Toast.LENGTH_SHORT).show();
+    } catch (Exception e) {
+      android.widget.Toast.makeText(getContext(), "녹화 요청 실패: " + e.getMessage(), android.widget.Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  /** the record button: a ring, and inside it a dot that blinks red twice a second while recording */
+  private void recButton(Canvas c, int W, int H) {
+    // right edge, just above the navi panel (bottom right, from y 747 in EON coordinates)
+    recBtn.set(er(1920), ey(537), er(2110), ey(727));
+    float s = recBtn.width();
+    float cx = recBtn.centerX(), cy = recBtn.centerY(), r = s / 2 - 5 * S;
+    box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(10 * S); box.setColor(Color.argb(102, 255, 255, 255));
+    c.drawCircle(cx, cy, r, box);
+    box.setStyle(Paint.Style.FILL); box.setStrokeWidth(0);
+    boolean on = recording && (System.currentTimeMillis() / 500) % 2 == 0;
+    box.setColor(on ? Color.argb(153, 255, 0, 0) : Color.argb(77, 0, 0, 0));
+    c.drawCircle(cx, cy, r - 40 * S, box);
+  }
   private final SimpleDateFormat clock = new SimpleDateFormat("M월 d일 (E)  HH:mm", Locale.KOREAN);
 
   OverlayView(Context c, Geometry geo, CameraRenderer cam, Consumer<Boolean> showCamera, Runnable openSettings) {
@@ -70,6 +106,7 @@ final class OverlayView extends View {
       @Override public boolean onDown(MotionEvent e) { return true; }
       @Override public boolean onSingleTapUp(MotionEvent e) {
         if (homeShown && settingsBtn.contains(e.getX(), e.getY())) openSettings.run();
+        else if (!homeShown && recBtn.contains(e.getX(), e.getY())) recToggle();
         else { preview = !preview; invalidate(); }
         return true;
       }
@@ -80,7 +117,7 @@ final class OverlayView extends View {
       long lastMod = 0, lastNet = 0, lastErr = 0;
       while (true) {
         if (System.currentTimeMillis() - lastNet > 2000) { lastNet = System.currentTimeMillis(); net = SettingsView.readJson(NET); }
-        if (System.currentTimeMillis() - lastErr > 1000) { lastErr = System.currentTimeMillis(); readErrors(); }
+        if (System.currentTimeMillis() - lastErr > 1000) { lastErr = System.currentTimeMillis(); readErrors(); recording = REC.exists(); }
         try {
           long m = UI.lastModified();
           if (m != lastMod) {
@@ -571,6 +608,7 @@ final class OverlayView extends View {
     String st = debug ? String.format(Locale.US, "%s  calib:%s  model:%s  cam %.0f fps  plan:%s  a %.2f", state,
         u.optString("calib"), u.optBoolean("model_ok") ? "ok" : "–", cam.fps, hud.optString("plan_src"), acc) : null;
     topLine(c, hud, st);
+    if (onroad) recButton(c, W, H); else recBtn.setEmpty();
     // 15. clock and date
     ct(c, new SimpleDateFormat("HH:mm", Locale.KOREAN).format(new java.util.Date()), ex(190), 205, 100, Color.WHITE, true);
     ct(c, new SimpleDateFormat("MM-dd(E)", Locale.KOREAN).format(new java.util.Date()), ex(190), 275, 60, Color.WHITE, true);

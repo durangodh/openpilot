@@ -246,6 +246,8 @@ cmdloop() {
               cp -f $SHARE/halcam${c}_nv12.png $SHARE/halcam${c}_nv21.png /sdcard/Download/ 2>/dev/null ) &  # to look at
             sleep 0.3; chmod 644 $SHARE/halprobe.txt 2>/dev/null
           fi ;;
+        rec_toggle)  # the driving screen's record button
+          if [ -f $REC_FLAG ]; then rec_stop; else rec_start; fi ;;
         thermal)  # read only, for `s20thermal`
           thermal_report > $SHARE/thermal.tmp 2>&1; chmod 644 $SHARE/thermal.tmp; mv -f $SHARE/thermal.tmp $SHARE/thermal.txt ;;
         camhal)  # read only, for `s20camhal`: which camera HAL / buffer allocator interfaces this phone has (direct HAL bridge)
@@ -345,6 +347,38 @@ thermal_apply() {
   done
 }
 
+# Screen recorder (the record button on the driving screen): Android's own screenrecord (the
+# hardware video encoder) records the display, in 3-minute files (its longest), to /sdcard/videos/YYYYMMDD-HHMMSS.mp4
+# until stopped (the button again, or offroad). The oldest recordings go while less than 2 GB is free.
+REC_DIR=/data/media/0/videos
+REC_FLAG=$RUN/recording
+rec_start() {
+  [ -f $REC_FLAG ] && return
+  touch $REC_FLAG
+  setsid sh $SELF recloop > /dev/null 2>&1 < /dev/null &
+}
+rec_stop() {
+  [ -f $REC_FLAG ] || return
+  rm -f $REC_FLAG
+  pkill -INT -x screenrecord 2>/dev/null  # SIGINT: screenrecord finishes the file properly
+}
+recloop() {
+  mkdir -p $REC_DIR; chown 1023:1023 $REC_DIR 2>/dev/null
+  say "screen recording on ($REC_DIR)" >> $LOG/autostart.log
+  while [ -f $REC_FLAG ]; do
+    while [ "$(df -k /data | awk 'NR==2 {print $4}')" -lt 2097152 ]; do
+      o=$(ls -tr $REC_DIR/*.mp4 2>/dev/null | head -n 1); [ -n "$o" ] || break
+      rm -f "$o" && say "screen recording: deleted $o (less than 2 GB free)" >> $LOG/autostart.log
+    done
+    f=$REC_DIR/$(date +%Y%m%d-%H%M%S).mp4
+    { date +%s; basename $f; } > $SHARE/rec.txt; chmod 644 $SHARE/rec.txt
+    screenrecord --bit-rate 4000000 --time-limit 180 $f >> $LOG/autostart.log 2>&1
+    chown 1023:1023 $f 2>/dev/null; chmod 664 $f 2>/dev/null
+  done
+  rm -f $SHARE/rec.txt
+  say "screen recording off" >> $LOG/autostart.log
+}
+
 # battery charged up to 85 % (fixed): in the car the phone is always on power, and kept full and hot the battery wears
 # and can swell. The Samsung battery driver's batt_full_capacity (One UI's "protect battery"); written when it differs
 # (every powerloop round).
@@ -413,6 +447,7 @@ powerloop() {
     fi
     thermal_apply
     charge_apply
+    [ $drive = 0 ] && rec_stop  # recording ends when openpilot goes offroad
     # the camera HAL's perf locks come back whenever a camera (re)opens: undo them while driving (perf.sh unboost)
     if [ $fast = 1 ]; then
       u=$(sh $S20/android/perf.sh unboost 2>/dev/null)
@@ -725,6 +760,7 @@ case "$1" in
       *) echo "mode manager|demo (now: $(mode))" ;; esac ;;
   camloop) camloop ;;
   powerloop) powerloop ;;
+  recloop) recloop ;;
   cmdloop) cmdloop ;;
   netloop) netloop ;;
   buzz) buzz ${2:-1} ;;

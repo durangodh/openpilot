@@ -248,6 +248,11 @@ S20 은 openpilot 이 PC 로 보지만 SD865 는 콤마와 같은 배치 (0-3 �
 2026-12-01 폰: `capture 1920x1440 ... (its 1920x1208 at 0,116) -> 1928x1208 frame at (4,0), focal 2648` → 위아래 25.6° (콤마와 같음),
 좌우 39.8° (양옆 4픽셀만 검음); 데모 모델 26.0 ms 평균 / 28.5 ms 최대, 손실 0 %.
 
+### 화면 녹화 (주행 화면 오른쪽 녹화 버튼)
+누르면 화면 전체를 안드로이드 `screenrecord`(하드웨어 인코더, 4 Mbps)로 녹화, 3분마다 새 파일
+`/sdcard/videos/YYYYMMDD-HHMMSS.mp4`, 다시 누르거나 오프로드가 되면 멈춤. 녹화 중 버튼 안 점이 빨갛게 깜빡임.
+여유 공간이 2 GB 아래면 오래된 녹화부터 지움. (`autostart.sh` rec_toggle / recloop, `OverlayView.recButton`)
+
 ### 조향 튜닝 (캐럿 방식, `controls/carrot_lat.py`)
 ajouatom/openpilot carrot-wip 의 조향 설정을 master 토크 제어기에 옮김. 설정 → 차로 → "조향 튜닝 (캐럿 방식)", 1초 안에 반영,
 기본은 모두 꺼짐 / 학습값 그대로. `LateralTorqueCustom` (토크 계수·마찰·P/I 게인·피드포워드 배율을 직접; master 의 PID 는
