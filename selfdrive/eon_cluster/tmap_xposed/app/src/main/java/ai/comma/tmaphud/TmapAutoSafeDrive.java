@@ -42,7 +42,7 @@ final class TmapAutoSafeDrive {
     private static final long NO_FOCUS_EXTERNAL_MS = 5000;
     private static final long VERIFY_MS = 1500;
     private static final int MAX_STARTS = 12;            // 약 20초
-    private static final int MAX_RESUME_LINES = 30;      // 프로세스마다 onResume 기록 줄 수
+    private static final int MAX_RESUME_LINES = 40;      // 프로세스마다 onResume 기록 줄 수
     private static final String OFF_FILE =
             "/sdcard/Android/data/com.skt.tmap.ku/files/tmap_hud_no_safedrive";
 
@@ -53,21 +53,42 @@ final class TmapAutoSafeDrive {
     private boolean armed = true;       // 이번 차례에 아직 시작하지 않았다
     private boolean offFile, polling, versionNoted;
     private Activity mainActivity;      // 지금 앞에 있는 메인 화면(없으면 null)
+    private Activity lastResumed;       // 마지막으로 앞에 온 화면(물러나면 null)
     private long cycleSince;            // 이번 차례에 메인 화면이 처음 앞에 온 시각
     private long resumedAt;             // 메인 화면이 마지막으로 앞에 온 시각
     private long noFocusSince;
     private long naviResumedAt;
     private int starts, resumeLines;
     private String waitingFor = "";
+    private String sourcesSeen = "";
 
     TmapAutoSafeDrive(TmapBridge bridge) {
         this.bridge = bridge;
     }
 
-    /** 메인 스레드(Activity.onResume 뒤). */
-    void onResumed(Activity activity) {
+    /**
+     * 메인 스레드. 화면이 앞에 왔다. source: 어디서 알았는지("hook" = Activity.onResume 후킹,
+     * "lifecycle" = 앱의 ActivityLifecycleCallbacks). 같은 일이 두 곳에서 와도 한 번만 처리한다.
+     */
+    void onResumed(Activity activity, String source) {
         String name = activity.getClass().getName();
         boolean isMain = MAIN_ACTIVITY.equals(name);
+        if (!sourcesSeen.contains(source)) {
+            sourcesSeen += source + " ";
+            TmapHudLog.line("auto safe drive: resume events arrive via " + source);
+        }
+        // 어느 화면이 어느 경로로 알려지는지 남긴다(b68 기록에는 메인 화면 줄이 아예 없었다).
+        if (activity != lastResumed) {
+            lastResumed = activity;
+            if (resumeLines < MAX_RESUME_LINES) {
+                resumeLines++;
+                TmapHudLog.line("auto safe drive: resumed " + name + " via " + source + " display="
+                        + displayId(activity) + " focus=" + activity.hasWindowFocus()
+                        + " armed=" + armed + " allowed=" + TmapHudModule.behaviorHooksAllowed);
+            }
+        } else if (isMain && activity == mainActivity) {
+            return;   // 같은 onResume 을 다른 경로로 한 번 더 들었다
+        }
         if (!TmapHudModule.behaviorHooksAllowed) {
             if (isMain && !versionNoted) {
                 versionNoted = true;
@@ -92,16 +113,12 @@ final class TmapAutoSafeDrive {
         mainActivity = activity;
         resumedAt = now;
         if (armed && cycleSince == 0) cycleSince = now;
-        if (resumeLines < MAX_RESUME_LINES) {
-            resumeLines++;
-            TmapHudLog.line("auto safe drive: main screen resumed #" + resumeLines + " display="
-                    + displayId(activity) + " focus=" + activity.hasWindowFocus() + " armed=" + armed);
-        }
         if (armed) poll(POLL_MS);
     }
 
     /** 메인 스레드(Activity.onPause 뒤). */
     void onPaused(Activity activity) {
+        if (activity == lastResumed) lastResumed = null;
         if (activity == mainActivity) mainActivity = null;
     }
 

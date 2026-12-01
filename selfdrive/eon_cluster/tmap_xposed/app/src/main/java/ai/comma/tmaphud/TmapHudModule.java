@@ -70,7 +70,9 @@ public final class TmapHudModule implements IXposedHookLoadPackage {
         if (lpparam.processName != null && !TMAP_PKG.equals(lpparam.processName)) return;
         loaded = true;
         ai.comma.hudcommon.NavigationForeground.install(TMAP_PKG, 1);
-        TmapHudLog.xposed("=== TmapHudModule loaded in " + lpparam.processName + " ===");
+        // 빌드 번호를 남긴다: 2026-12-01 기록만으로는 폰에 어느 빌드가 돌고 있는지 알 수 없었다.
+        TmapHudLog.xposed("=== TmapHudModule b" + BuildConfig.VERSION_CODE + " loaded in "
+                + lpparam.processName + " ===");
 
         final TmapNaviClient client = new TmapNaviClient();
         final TmapSignal signal = new TmapSignal(client);
@@ -87,8 +89,9 @@ public final class TmapHudModule implements IXposedHookLoadPackage {
         hooks += hookRGData(cl, bridge);
         hooks += hookTrafficSignal(cl, bridge);
         hooks += hookMapViews(cl, map);
-        hookApplication(bridge, map, images, render, discovery, loader);
-        hookAutoSafeDrive(new TmapAutoSafeDrive(bridge));
+        final TmapAutoSafeDrive auto = new TmapAutoSafeDrive(bridge);
+        hookApplication(bridge, map, images, render, discovery, loader, auto);
+        hookAutoSafeDrive(auto);
         TmapHudLog.xposed("read-only hooks installed = " + hooks + "/3");
     }
 
@@ -118,7 +121,7 @@ public final class TmapHudModule implements IXposedHookLoadPackage {
                                 TmapHudLog.ex("notifyHud", t);
                             }
                             try {
-                                auto.onResumed((android.app.Activity) param.thisObject);
+                                auto.onResumed((android.app.Activity) param.thisObject, "hook");
                             } catch (Throwable t) {
                                 TmapHudLog.ex("autoSafeDrive", t);
                             }
@@ -142,7 +145,8 @@ public final class TmapHudModule implements IXposedHookLoadPackage {
 
     private static void hookApplication(final TmapBridge bridge, final TmapMapCapture map,
                                         final TmapImages images, final TmapMapRender render,
-                                        final EonDiscovery discovery, final ClassLoader loader) {
+                                        final EonDiscovery discovery, final ClassLoader loader,
+                                        final TmapAutoSafeDrive auto) {
         try {
             XposedBridge.hookMethod(Application.class.getMethod("onCreate"), new XC_MethodHook() {
                 private boolean done = false;
@@ -155,6 +159,7 @@ public final class TmapHudModule implements IXposedHookLoadPackage {
                         if (!TMAP_PKG.equals(ctx.getPackageName())) return;
                         done = true;
                         checkVersion(ctx);
+                        watchActivities(ctx, auto);
                         Context application = ctx.getApplicationContext();
                         final Context app = application == null ? ctx : application;
                         discovery.initialize(app);
@@ -175,6 +180,41 @@ public final class TmapHudModule implements IXposedHookLoadPackage {
             });
         } catch (Throwable t) {
             TmapHudLog.ex("hookApplication", t);
+        }
+    }
+
+    /**
+     * 화면이 앞에 오고 물러나는 것을 안드로이드 표준 통지로도 받는다. 2026-12-01 b68: 메인 화면이
+     * 떴는데도 Activity.onResume 후킹 쪽에서는 아무 기록이 없었다.
+     */
+    private static void watchActivities(Context ctx, final TmapAutoSafeDrive auto) {
+        try {
+            Application application = ctx instanceof Application ? (Application) ctx
+                    : (Application) ctx.getApplicationContext();
+            application.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
+                @Override public void onActivityResumed(android.app.Activity activity) {
+                    try {
+                        auto.onResumed(activity, "lifecycle");
+                    } catch (Throwable t) {
+                        TmapHudLog.ex("autoSafeDrive", t);
+                    }
+                }
+                @Override public void onActivityPaused(android.app.Activity activity) {
+                    try {
+                        auto.onPaused(activity);
+                    } catch (Throwable t) {
+                        TmapHudLog.ex("autoSafeDrive", t);
+                    }
+                }
+                @Override public void onActivityCreated(android.app.Activity a, android.os.Bundle b) { }
+                @Override public void onActivityStarted(android.app.Activity a) { }
+                @Override public void onActivityStopped(android.app.Activity a) { }
+                @Override public void onActivitySaveInstanceState(android.app.Activity a, android.os.Bundle b) { }
+                @Override public void onActivityDestroyed(android.app.Activity a) { }
+            });
+            TmapHudLog.line("auto safe drive: watching activities");
+        } catch (Throwable t) {
+            TmapHudLog.ex("watchActivities", t);
         }
     }
 
