@@ -18,7 +18,11 @@ c = HalCamClient(cam, timeout=10)
 print(f"connected to @{c.name}")
 n, t0, prev, gaps, copies, saved, last = 0, time.monotonic(), None, [], [], False, None
 while time.monotonic() - t0 < secs:
-  f = c.recv()
+  try:
+    f = c.recv()
+  except TimeoutError:
+    print(f"no frame for 10 s after {n} frames (see the bridge log below)")
+    break
   n += 1
   if prev is not None and f.sensor_ts > prev:
     gaps.append((f.sensor_ts - prev) / 1e6)

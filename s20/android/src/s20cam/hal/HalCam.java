@@ -83,7 +83,8 @@ public final class HalCam {
 
   // stats
   private long nResults, nErrors, nSent, nDropped, t0 = SystemClock.elapsedRealtime();
-  private long lastTs, sumGapNs, nGap;
+  private long lastTs, sumGapNs, nGap, nShutters;
+  private boolean firstResult = true;
 
   public HalCam(Map<String, String> o) {
     cam = o.getOrDefault("cam", "0");
@@ -178,8 +179,17 @@ public final class HalCam {
     while (SystemClock.elapsedRealtime() < end) {
       Integer b;
       synchronized (this) {
-        while ((b = free.poll()) == null) wait(100);
+        // no free buffer: all are with the HAL (or the client); keep the log and the end time going meanwhile
+        while ((b = free.poll()) == null && SystemClock.elapsedRealtime() < end) {
+          wait(100);
+          if (SystemClock.elapsedRealtime() - tLog > 5000) {
+            Log.w("hal: no free buffer: " + inFlight.size() + " requests with the HAL, " + nResults + " results, " + nShutters + " shutters so far");
+            stats();
+            tLog = SystemClock.elapsedRealtime();
+          }
+        }
       }
+      if (b == null) break;
       if (period > 0) {
         long now = SystemClock.uptimeMillis();
         if (next > now) SystemClock.sleep(next - now);
@@ -230,6 +240,7 @@ public final class HalCam {
     r.physicalCameraSettings = new PhysicalCameraSetting[0];
     int done = session.processCaptureRequest(new CaptureRequest[]{r}, new BufferCache[0]);
     if (done != 1) Log.w("hal: request " + fn + ": HAL took " + done);
+    if (fn < 3) Log.i("hal: request " + fn + " (buffer " + b + (fn == 0 ? ", settings " + settings.length + " bytes" : "") + ") accepted");
     sentToHal[b] = true;
     settingsDirty = false;
   }
@@ -344,7 +355,7 @@ public final class HalCam {
     @Override public void notify(NotifyMsg[] msgs) {
       for (NotifyMsg m : msgs) {
         if (m.getTag() == NotifyMsg.shutter) {
-          synchronized (HalCam.this) { shutter.put(m.getShutter().frameNumber, m.getShutter().timestamp); }
+          synchronized (HalCam.this) { shutter.put(m.getShutter().frameNumber, m.getShutter().timestamp); nShutters++; }
         } else if (m.getTag() == NotifyMsg.error) {
           synchronized (HalCam.this) { nErrors++; }
           Log.w("hal: error frame " + m.getError().frameNumber + " stream " + m.getError().errorStreamId + " code " + m.getError().errorCode);
@@ -354,6 +365,11 @@ public final class HalCam {
 
     @Override public void processCaptureResult(CaptureResult[] results) {
       for (CaptureResult r : results) {
+        if (firstResult) {
+          firstResult = false;
+          Log.i("hal: first result: frame " + r.frameNumber + ", " + (r.outputBuffers != null ? r.outputBuffers.length : 0) + " buffers, metadata "
+                + (r.result != null && r.result.metadata != null ? r.result.metadata.length : 0) + " bytes (+" + r.fmqResultSize + " in the queue), partial " + r.partialResult);
+        }
         closeHandle(r.inputBuffer != null ? r.inputBuffer.releaseFence : null);
         if (r.outputBuffers == null) continue;
         for (StreamBuffer sb : r.outputBuffers) {
