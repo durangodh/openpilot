@@ -1,7 +1,9 @@
 #!/system/bin/sh
 # GPU (Adreno 650) and CPU speed. Like comma devices: full speed only while driving (autostart.sh powerloop),
 # the phone's own power saving offroad. Run as root:
-#   sh perf.sh          full speed (GPU at max clock, CPUs performance)
+#   sh perf.sh          full speed: GPU at max clock; the prime core (7, the driving model's, comma's pinning) at
+#                       max; the other CPUs on the phone's own governor (all CPUs at max made the CPU much hotter
+#                       for nothing: the model runs on the GPU and core 7). S20_CPU_MAX=1 puts every CPU at max again
 #   sh perf.sh normal   back to the phone's settings (saved before the first full-speed switch)
 #   sh perf.sh show     print the state
 K=/sys/class/kgsl/kgsl-3d0
@@ -61,15 +63,20 @@ case "$1" in
     echo 1 > $K/force_clk_on 2>/dev/null; echo 1 > $K/force_bus_on 2>/dev/null; echo 1 > $K/force_rail_on 2>/dev/null
     echo 1000000 > $K/idle_timer 2>/dev/null
     for p in /sys/devices/system/cpu/cpufreq/policy*; do
-      echo performance > $p/scaling_governor 2>/dev/null
-      cat $p/cpuinfo_max_freq > $p/scaling_min_freq 2>/dev/null
+      if [ "$(basename $p)" = policy7 ] || [ "$S20_CPU_MAX" = 1 ]; then
+        echo performance > $p/scaling_governor 2>/dev/null
+        cat $p/cpuinfo_max_freq > $p/scaling_min_freq 2>/dev/null
+      else  # the phone's governor, from its own lowest clock (it raises the clock when the cores are busy)
+        echo schedutil > $p/scaling_governor 2>/dev/null
+        cat $p/cpuinfo_min_freq > $p/scaling_min_freq 2>/dev/null
+      fi
     done
     # Qualcomm core_ctl parks idle big / prime cores (on the phone core 4 and 7 came and went): a process pinned to
     # core 7 like comma's driving model is then refused or moved. Keep every core of each cluster on while driving
     for c in /sys/devices/system/cpu/cpu*/core_ctl; do
       [ -f $c/max_cpus ] && cat $c/max_cpus > $c/min_cpus 2>/dev/null
     done
-    echo "set GPU and CPUs to performance"
+    echo "set GPU and the prime core to performance, the other CPUs on schedutil"
     ;;
 esac
 show
