@@ -115,20 +115,11 @@ bootwarn() {  # bootwarn on|off
 
 # ---- loops (each runs in its own session, started by "start") ----
 
-# The camera frame rings (3.5 MB a frame, 40 frames a second) in RAM instead of on the flash: /data is a disk, so the
-# kernel kept writing the constantly rewritten ring files back to the flash (wear, and a write to a page being written
-# back waits for it). /dev is a RAM disk (tmpfs) that Android, the screen app and the chroot (its /dev is a bind of
-# it) all see at the same path, so $SHARE/*.ring become links to /dev/s20ring/*.ring and nothing else changes.
-# /dev is cleared on every boot; the bridge recreates the rings. If /dev/s20ring cannot be made: plain files as before
+# The frame rings stay plain files on /data: the try with links into /dev/s20ring (RAM) made the camera never come up
+# on the phone (mode change hung on "camera starting"). Links left by that version are removed here
 ringdir() {
-  if mkdir -p /dev/s20ring 2>/dev/null && chmod 755 /dev/s20ring && touch /dev/s20ring/.ok 2>/dev/null; then
-    for r in road wide imu; do
-      [ "$(readlink $SHARE/$r.ring)" = /dev/s20ring/$r.ring ] || { rm -f $SHARE/$r.ring; ln -s /dev/s20ring/$r.ring $SHARE/$r.ring; }
-    done
-  else
-    for r in road wide imu; do [ -L $SHARE/$r.ring ] && rm -f $SHARE/$r.ring; done
-    say "frame rings: /dev/s20ring not possible, on /data as before" >> $LOG/s20cam.log
-  fi
+  for r in road wide imu; do [ -L $SHARE/$r.ring ] && rm -f $SHARE/$r.ring; done
+  rm -rf /dev/s20ring 2>/dev/null
 }
 
 camloop() {
