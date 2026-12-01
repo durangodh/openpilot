@@ -248,8 +248,6 @@ final class SettingsView extends FrameLayout {
     extraToggle("S20AlertCritical", "위급 경고음", "'즉시 핸들을 잡으세요' 같은 위급 경고 소리. 끄면 화면 경고만 나옵니다 "
         + "(주행 중 openpilot 이 멈췄을 때 소리도 같이 꺼짐).");
     section("전원");
-    extraStepper("S20ChargeLimit", "배터리 충전 상한", "차에서는 늘 전원이 연결돼 있어서, 뜨거운 채로 100 % 를 유지하면 배터리가 상하고 부풀 수 있습니다. "
-        + "이 값에서 충전을 멈춥니다 (삼성 배터리 보호와 같은 방식, 2초 안에 적용). 100 = 끝까지 충전.", 5, " %", 50, 100);
     LinearLayout r = row("재부팅 / 전원 끄기", "폰 전체를 다시 켜거나 끕니다.");
     Button rb = button("재부팅", BTN), off = button("전원 끄기", RED);
     rb.setOnClickListener(v -> confirm("재부팅", "폰을 재부팅할까요?", "재부팅", () -> root("재부팅", "reboot")));

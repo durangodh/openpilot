@@ -345,16 +345,16 @@ thermal_apply() {
   done
 }
 
-# battery charged up to S20ChargeLimit % (settings -> 장치 -> 전원, default 85; 100 = full): the Samsung battery
-# driver's batt_full_capacity, what One UI's "protect battery" sets. Written when it differs (every powerloop round).
+# battery charged up to 85 % (fixed): in the car the phone is always on power, and kept full and hot the battery wears
+# and can swell. The Samsung battery driver's batt_full_capacity (One UI's "protect battery"); written when it differs
+# (every powerloop round).
 BATT_FULL=/sys/class/power_supply/battery/batt_full_capacity
+CHARGE_LIMIT=85
 charge_apply() {
   [ -f $BATT_FULL ] || return
-  want=$(param S20ChargeLimit); case "$want" in [0-9]|[0-9][0-9]|100) ;; *) want=85 ;; esac
-  [ "$want" -lt 50 ] && want=50
   cur=$(cat $BATT_FULL 2>/dev/null)
-  case "$cur" in "$want"|"$want "*) return ;; esac
-  echo "$want" > $BATT_FULL 2>/dev/null && say "battery: charge limit $want % (was $cur)" >> $LOG/autostart.log
+  case "$cur" in "$CHARGE_LIMIT"|"$CHARGE_LIMIT "*) return ;; esac
+  echo $CHARGE_LIMIT > $BATT_FULL 2>/dev/null && say "battery: charge limit $CHARGE_LIMIT % (was $cur)" >> $LOG/autostart.log
 }
 
 # read only, for `s20thermal`: who limits the phone's temperature and at which temperatures

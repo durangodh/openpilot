@@ -194,7 +194,6 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"S20AlertWarning", {PERSISTENT, INT, "0"}},
     {"ShowCarrotHud", {PERSISTENT, INT, "1"}},
     {"S20CamFocus", {PERSISTENT, INT, "155"}},
-    {"S20ChargeLimit", {PERSISTENT, INT, "85"}},
     {"LateralTorqueCustom", {PERSISTENT, INT, "0"}},
     {"LateralTorqueAccelFactor", {PERSISTENT, INT, "2780"}},
     {"LateralTorqueFriction", {PERSISTENT, INT, "98"}},
