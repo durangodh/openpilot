@@ -243,6 +243,8 @@ cmdloop() {
               cp -f $SHARE/halcam${c}_nv12.png $SHARE/halcam${c}_nv21.png /sdcard/Download/ 2>/dev/null ) &  # to look at
             sleep 0.3; chmod 644 $SHARE/halprobe.txt 2>/dev/null
           fi ;;
+        thermal)  # read only, for `s20thermal`
+          thermal_report > $SHARE/thermal.tmp 2>&1; chmod 644 $SHARE/thermal.tmp; mv -f $SHARE/thermal.tmp $SHARE/thermal.txt ;;
         camhal)  # read only, for `s20camhal`: which camera HAL / buffer allocator interfaces this phone has (direct HAL bridge)
           { echo "android $(getprop ro.build.version.release) sdk $(getprop ro.build.version.sdk), vendor sdk $(getprop ro.vendor.build.version.sdk), $(getprop ro.lineage.display.version)"
             echo "persist.vendor.camera.fdcontrol=$(getprop persist.vendor.camera.fdcontrol)"
@@ -328,6 +330,51 @@ cmdloop() {
 
 # like comma devices: the camera and full GPU/CPU speed only while driving (started), in demo mode or during the app's
 # camera preview; offroad the camera is off and the phone saves power. Stays on 30 s after driving stops.
+# Qualcomm's thermal-engine (settings -> 장치 -> 전원, S20ThermalEngineOff, off by default): on top of the kernel's own
+# thermal limits it lowers GPU clock, backlight and charging by itself. With the toggle on it is stopped (like nPilotOS),
+# leaving the kernel's limits and openpilot's (hardwared); off again: started again if we stopped it. Its init service
+# name differs between builds: every running init service with "thermal-engine" in its name.
+thermal_engines() { getprop | sed -n 's/^\[init\.svc\.\([^]]*thermal-engine[^]]*\)\].*/\1/p'; }
+thermal_apply() {
+  want=$(param S20ThermalEngineOff)
+  if [ "$want" = 1 ]; then
+    for svc in $(thermal_engines); do
+      [ "$(getprop init.svc.$svc)" = running ] || continue
+      stop $svc && echo $svc >> $RUN/thermal_stopped && say "thermal: stopped $svc (S20ThermalEngineOff)" >> $LOG/autostart.log
+    done
+  elif [ -s $RUN/thermal_stopped ]; then
+    for svc in $(sort -u $RUN/thermal_stopped); do start $svc && say "thermal: started $svc again" >> $LOG/autostart.log; done
+    rm -f $RUN/thermal_stopped
+  fi
+}
+
+# read only, for `s20thermal`: who limits the phone's temperature and at which temperatures
+thermal_report() {
+  echo "S20ThermalEngineOff=$(param S20ThermalEngineOff), stopped by us: $(cat $RUN/thermal_stopped 2>/dev/null | tr '\n' ' ')"
+  echo "--- thermal services"; getprop | grep -i 'init\.svc\..*therm'
+  echo "--- thermal processes"; ps -A -o PID,USER,NAME 2>/dev/null | grep -i therm
+  echo "--- zones (type temp policy: trips type@C)"
+  for z in /sys/class/thermal/thermal_zone*; do
+    t=$(cat $z/type 2>/dev/null)
+    case "$t" in *cpu*|*gpu*|*skin*|*batt*|*xo*|*quiet*|*ap*|*soc*) ;; *) continue ;; esac
+    trips=""
+    for tp in $z/trip_point_*_temp; do
+      [ -f $tp ] || continue
+      n=${tp%_temp}; trips="$trips $(cat ${n}_type 2>/dev/null)@$(( $(cat $tp) / 1000 ))"
+    done
+    echo "$t $(( $(cat $z/temp 2>/dev/null) / 1000 ))C $(cat $z/policy 2>/dev/null) $(cat $z/mode 2>/dev/null):$trips"
+  done
+  echo "--- cooling devices now (cur/max)"
+  for c in /sys/class/thermal/cooling_device*; do
+    t=$(cat $c/type 2>/dev/null); case "$t" in *cpu*|*gpu*|*backlight*|*batt*|*thermal-cluster*) ;; *) continue ;; esac
+    echo "$t $(cat $c/cur_state)/$(cat $c/max_state)"
+  done
+  K=/sys/class/kgsl/kgsl-3d0
+  echo "--- GPU: thermal_pwrlevel $(cat $K/thermal_pwrlevel 2>/dev/null), max_gpuclk $(cat $K/max_gpuclk 2>/dev/null), cur $(cat $K/devfreq/cur_freq 2>/dev/null)"
+  echo "--- CPU limits (scaling_max / cpuinfo_max, kHz)"
+  for p in /sys/devices/system/cpu/cpufreq/policy*; do echo "$(basename $p): $(cat $p/scaling_max_freq) / $(cat $p/cpuinfo_max_freq)"; done
+}
+
 powerloop() {
   fast=1; off_since=$(date +%s); last_unboost=""
   while true; do
@@ -354,6 +401,7 @@ powerloop() {
     elif [ $on = 0 ] && [ $fast = 1 ]; then
       sh $S20/android/perf.sh normal > /dev/null 2>&1; fast=0; say "GPU/CPU power saving (offroad)" >> $LOG/autostart.log
     fi
+    thermal_apply
     # the camera HAL's perf locks come back whenever a camera (re)opens: undo them while driving (perf.sh unboost)
     if [ $fast = 1 ]; then
       u=$(sh $S20/android/perf.sh unboost 2>/dev/null)

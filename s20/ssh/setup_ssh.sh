@@ -28,6 +28,7 @@ ln -sf $OP/s20/ssh/s20campatch /usr/local/bin/s20campatch  # camera service cost
 ln -sf $OP/s20/ssh/s20camhal /usr/local/bin/s20camhal  # camera HAL / allocator interfaces (read only)
 ln -sf $OP/s20/ssh/s20halprobe /usr/local/bin/s20halprobe  # direct camera HAL bridge test
 ln -sf $OP/s20/ssh/s20cammode /usr/local/bin/s20cammode  # camera bridge: hal / dual / uw / main
+ln -sf $OP/s20/ssh/s20thermal /usr/local/bin/s20thermal  # thermal services, zones, limits (read only)
 ln -sf $OP/s20/ssh/s20bootlogo /usr/local/bin/s20bootlogo  # Samsung boot screen pictures (up_param), read only
 ln -sf $OP/s20/ssh/s20bootspin /usr/local/bin/s20bootspin  # early boot screen (GENESIS spinner) in the boot image
 ln -sf $OP/s20/ssh/s20boottime /usr/local/bin/s20boottime  # boot stage times, read only
