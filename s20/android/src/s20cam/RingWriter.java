@@ -29,6 +29,7 @@ final class RingWriter {
 
   private final MappedByteBuffer buf;
   private final int width, height, frameSize, capW, capH, offX, offY;
+  private int srcX, srcY;  // where the copied capW x capH part starts in the camera image (a larger capture is cut)
   private final boolean flip;
   private final byte[] row, urow, vrow;
   private long frameId = 0;
@@ -88,6 +89,9 @@ final class RingWriter {
 
   long frames() { return frameId; }
 
+  /** copy the capW x capH part of a larger camera image that starts at (x, y) (even) */
+  RingWriter cut(int x, int y) { srcX = x & ~1; srcY = y & ~1; return this; }
+
   /** Writes the frame; returns its mean luma (0..255, sampled every 16 px) for the exposure loop. */
   int write(Image img) {
     if (split != null) {
@@ -107,7 +111,7 @@ final class RingWriter {
     int yrs = p[0].getRowStride(), yps = p[0].getPixelStride();
     long lumaSum = 0; int lumaN = 0;
     for (int y = 0; y < capH; y++) {
-      int off = y * yrs;
+      int off = (y + srcY) * yrs + srcX * yps;
       if (yps == 1) { ys.position(off); ys.get(row, 0, Math.min(capW, ys.capacity() - off)); }
       else for (int x = 0; x < capW; x++) row[x] = ys.get(off + x * yps);
       if ((y & 15) == 0) for (int x = 0; x < capW; x += 16) { lumaSum += row[x] & 0xff; lumaN++; }
@@ -120,10 +124,12 @@ final class RingWriter {
     int cw = capW / 2, ch = capH / 2;
     int urs = p[1].getRowStride(), ups = p[1].getPixelStride(), vrs = p[2].getRowStride(), vps = p[2].getPixelStride();
     int uvBase = base + width * height;
+    int sy = srcY / 2, sxu = srcX / 2 * ups, sxv = srcX / 2 * vps;
     for (int y = 0; y < ch; y++) {
-      int un = Math.min((cw - 1) * ups + 1, u.capacity() - y * urs), vn = Math.min((cw - 1) * vps + 1, v.capacity() - y * vrs);
-      u.position(y * urs); u.get(urow, 0, un);
-      v.position(y * vrs); v.get(vrow, 0, vn);
+      int uo = (y + sy) * urs + sxu, vo = (y + sy) * vrs + sxv;
+      int un = Math.min((cw - 1) * ups + 1, u.capacity() - uo), vn = Math.min((cw - 1) * vps + 1, v.capacity() - vo);
+      u.position(uo); u.get(urow, 0, un);
+      v.position(vo); v.get(vrow, 0, vn);
       for (int x = 0; x < cw; x++) { row[2 * x] = urow[x * ups]; row[2 * x + 1] = vrow[x * vps]; }
       if (flip) reverse(row, capW, 2);
       int dy = flip ? ch - 1 - y : y;

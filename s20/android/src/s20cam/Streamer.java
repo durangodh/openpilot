@@ -73,7 +73,8 @@ final class Streamer {
     Cam(Spec s) throws Exception {
       this.s = s; this.pl = s.plan; this.ch = Cam.this.chars();
       picker = pickFps > 0 ? new Picker(pickFps) : null;
-      ring = new RingWriter(s.file, pl.outW, pl.outH, pl.capW, pl.capH, pl.offX, pl.offY, pl.focal, s.flip, picker != null);
+      ring = new RingWriter(s.file, pl.outW, pl.outH, pl.cutW, pl.cutH, pl.offX, pl.offY, pl.focal, s.flip, picker != null)
+          .cut(pl.cutX, pl.cutY);
       reader = ImageReader.newInstance(pl.capW, pl.capH, ImageFormat.YUV_420_888, 4);
       reader.setOnImageAvailableListener(r -> {
         Image img = r.acquireLatestImage();

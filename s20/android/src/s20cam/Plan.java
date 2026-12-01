@@ -11,16 +11,21 @@ import android.util.Size;
  * optical center in the middle, so openpilot's existing camera config and compiled warps apply unchanged.
  * A sensor crop (digital zoom) narrows the field of view when the lens is wider than wanted; when it is narrower,
  * the whole sensor is scaled down and the frame gets a black border.
+ * The capture may be larger than the frame (a 4:3 output for comma's 1928x1208): its part around the optical center
+ * (cut) goes into the frame, so a 16:9 capture's black bands above and below are not needed.
  */
 final class Plan {
   final String id;
   final int capW, capH, outW, outH, offX, offY;
+  final int cutX, cutY, cutW, cutH;  // the part of the capture that goes into the frame (all of it when it fits)
   final Rect crop;
   final float focal;  // actual focal length of the output frame
 
-  private Plan(String id, int capW, int capH, Rect crop, int outW, int outH, int offX, int offY, float focal) {
+  private Plan(String id, int capW, int capH, Rect crop, int outW, int outH, int offX, int offY, float focal,
+               int cutX, int cutY, int cutW, int cutH) {
     this.id = id; this.capW = capW; this.capH = capH; this.crop = crop;
     this.outW = outW; this.outH = outH; this.offX = offX; this.offY = offY; this.focal = focal;
+    this.cutX = cutX; this.cutY = cutY; this.cutW = cutW; this.cutH = cutH;
   }
 
   static Plan make(String id, CameraCharacteristics c, int outW, int outH, float wantFocal) {
@@ -34,10 +39,13 @@ final class Plan {
     float scale = fx / wantFocal;
     Size best = null; float bestCover = -1;
     for (Size s : sizes) {
-      if (s.getWidth() > outW || s.getHeight() > outH || s.getWidth() % 2 != 0 || s.getHeight() % 2 != 0) continue;
+      // up to twice the frame: a larger (4:3) capture is cut to the frame instead of leaving bands
+      if (s.getWidth() > 2 * outW || s.getHeight() > 2 * outH || s.getWidth() % 2 != 0 || s.getHeight() % 2 != 0) continue;
       float cropW = s.getWidth() * scale, cropH = s.getHeight() * scale;
       float fit = Math.min(1f, Math.min(act.width() / cropW, act.height() / cropH));  // <1: sensor too small, must shrink
-      float cover = s.getWidth() * s.getHeight() * fit * fit - Math.abs(fit - 1f) * 1e5f;  // prefer exact focal, then area
+      // the part of the frame it fills (exact focal first), then the smaller capture
+      float filled = Math.min(s.getWidth() * fit, outW) * Math.min(s.getHeight() * fit, outH);
+      float cover = filled - Math.abs(fit - 1f) * 1e5f - s.getWidth() * (float) s.getHeight() * 1e-4f;
       if (cover > bestCover) { bestCover = cover; best = s; }
     }
     if (best == null) throw new IllegalStateException("camera " + id + ": no YUV size fits " + outW + "x" + outH);
@@ -52,9 +60,15 @@ final class Plan {
     float focal = fx * outPerSensor;
     // place the image so the optical center lands in the middle of the frame
     float ocx = (cx - x0) * outPerSensor, ocy = (cy - y0) * outPerSensor;
-    int offX = Math.max(0, Math.min(outW - best.getWidth(), Math.round(outW / 2f - ocx)));
-    int offY = Math.max(0, Math.min(outH - best.getHeight(), Math.round(outH / 2f - ocy)));
-    return new Plan(id, best.getWidth(), best.getHeight(), crop, outW, outH, offX, offY, focal);
+    int capW = best.getWidth(), capH = best.getHeight();
+    // the part of the capture in the frame: all of it, or the frame's size around the optical center (even offsets)
+    int cutW = Math.min(capW, outW) & ~1, cutH = Math.min(capH, outH) & ~1;
+    int cutX = Math.max(0, Math.min(capW - cutW, Math.round(ocx - outW / 2f))) & ~1;
+    int cutY = Math.max(0, Math.min(capH - cutH, Math.round(ocy - outH / 2f))) & ~1;
+    float ocxCut = ocx - cutX, ocyCut = ocy - cutY;
+    int offX = Math.max(0, Math.min(outW - cutW, Math.round(outW / 2f - ocxCut)));
+    int offY = Math.max(0, Math.min(outH - cutH, Math.round(outH / 2f - ocyCut)));
+    return new Plan(id, capW, capH, crop, outW, outH, offX, offY, focal, cutX, cutY, cutW, cutH);
   }
 
   /** fx, cx, cy in active-array pixels (the calibration when the camera has one, else from the lens and sensor size) */
@@ -72,7 +86,8 @@ final class Plan {
   }
 
   @Override public String toString() {
-    return String.format("camera %s: capture %dx%d of sensor %s -> %dx%d frame at (%d,%d), focal %.1f px",
-        id, capW, capH, crop.toShortString(), outW, outH, offX, offY, focal);
+    String cut = cutW < capW || cutH < capH ? String.format(" (its %dx%d at %d,%d)", cutW, cutH, cutX, cutY) : "";
+    return String.format("camera %s: capture %dx%d of sensor %s%s -> %dx%d frame at (%d,%d), focal %.1f px",
+        id, capW, capH, crop.toShortString(), cut, outW, outH, offX, offY, focal);
   }
 }
