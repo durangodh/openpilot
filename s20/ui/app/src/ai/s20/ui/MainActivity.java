@@ -2,6 +2,7 @@ package ai.s20.ui;
 
 import android.app.Activity;
 import android.app.KeyguardManager;
+import android.content.Intent;
 import android.opengl.GLSurfaceView;
 import android.os.Bundle;
 import android.view.View;
@@ -85,6 +86,27 @@ public final class MainActivity extends Activity {
 
   @Override public void onBackPressed() {  // home screen: back only closes the settings
     if (settings.getVisibility() == View.VISIBLE) { settings.setVisibility(View.GONE); hideBars(getWindow().getDecorView()); }
+  }
+
+  /**
+   * The phone's own launcher (app list, Android screens), while this app stays the home app: Android's home button or
+   * gesture there comes straight back here. Opened from the offroad home screen (swipe right to left) or settings.
+   */
+  static void openAndroidHome(android.content.Context c) {
+    try {
+      Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+      for (android.content.pm.ResolveInfo ri : c.getPackageManager().queryIntentActivities(home, 0)) {
+        String pkg = ri.activityInfo.packageName;
+        if (pkg.equals(c.getPackageName()) || pkg.equals("com.android.settings")) continue;  // us, the fallback home
+        c.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            .setClassName(pkg, ri.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        android.widget.Toast.makeText(c, "안드로이드 화면: 홈 버튼(또는 아래에서 위로 쓸기)으로 돌아옵니다", android.widget.Toast.LENGTH_SHORT).show();
+        return;
+      }
+      android.widget.Toast.makeText(c, "안드로이드 런처를 찾지 못했습니다", android.widget.Toast.LENGTH_SHORT).show();
+    } catch (Exception e) {
+      android.widget.Toast.makeText(c, "안드로이드 화면 열기 실패: " + e.getMessage(), android.widget.Toast.LENGTH_SHORT).show();
+    }
   }
 
   private static void hideBars(View v) {

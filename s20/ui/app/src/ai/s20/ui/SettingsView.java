@@ -869,11 +869,14 @@ final class SettingsView extends FrameLayout {
     Button rs = button("다시 시작", BTN);
     rs.setOnClickListener(v -> confirm("openpilot 다시 시작", "다시 시작할까요?", "다시 시작", () -> root("openpilot 다시 시작", "restart")));
     actions(r, rs);
-    LinearLayout a = row("안드로이드 설정", "블루투스, 화면 밝기 등 (와이파이는 네트워크 메뉴). 홈 앱을 원래 런처로 바꾸려면 '홈 앱'.");
-    Button as = button("설정", BTN), home = button("홈 앱", BTN);
+    LinearLayout a = row("안드로이드 화면", "'화면': 폰 원래 런처(앱 목록). 홈 버튼(또는 아래에서 위로 쓸기)으로 돌아옵니다. 시동 꺼진 홈 화면에서 "
+        + "오른쪽→왼쪽으로 빠르게 쓸어도 열립니다. '설정': 블루투스, 화면 밝기 등 (와이파이는 네트워크 메뉴). "
+        + "'홈 앱': 기본 홈 앱 바꾸기.");
+    Button ah = button("화면", BTN), as = button("설정", BTN), home = button("홈 앱", BTN);
+    ah.setOnClickListener(v -> MainActivity.openAndroidHome(getContext()));
     as.setOnClickListener(v -> getContext().startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
     home.setOnClickListener(v -> getContext().startActivity(new Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)));
-    actions(a, as, home);
+    actions(a, ah, as, home);
     note("로그: /data/s20pilot/share/log  ·  PC 에서 상태: autostart.sh status");
   }
 

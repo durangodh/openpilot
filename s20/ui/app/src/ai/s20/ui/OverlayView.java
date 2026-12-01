@@ -111,6 +111,14 @@ final class OverlayView extends View {
         return true;
       }
       @Override public void onLongPress(MotionEvent e) { openSettings.run(); }
+      // offroad home screen only (never while driving): a quick swipe right to left opens the phone's own launcher
+      @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
+        if (homeShown && a != null && b != null && vx < -1500 && Math.abs(vx) > 2 * Math.abs(vy) && a.getX() - b.getX() > getWidth() / 4f) {
+          MainActivity.openAndroidHome(getContext());
+          return true;
+        }
+        return false;
+      }
     });
     alerts = AlertSound.get(c);
     Thread t = new Thread(() -> {

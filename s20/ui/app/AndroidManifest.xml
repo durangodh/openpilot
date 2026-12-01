@@ -5,6 +5,13 @@
   <!-- GNSS for openpilot (GpsBridge); granted by s20/android/autostart.sh -->
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+  <!-- the phone's own launcher, to open it (MainActivity.openAndroidHome); Android 11+ hides other apps otherwise -->
+  <queries>
+    <intent>
+      <action android:name="android.intent.action.MAIN"/>
+      <category android:name="android.intent.category.HOME"/>
+    </intent>
+  </queries>
   <application android:label="s20 openpilot" android:hardwareAccelerated="true">
     <!-- also a HOME app: set as the default home screen it comes up after boot like the comma 3 (s20/android/autostart.sh) -->
     <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="sensorLandscape"
