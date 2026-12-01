@@ -77,10 +77,7 @@ cammode() {
   [ "$(cat $RUN/dual_failed 2>/dev/null)" = "$boot" ] && { echo uw; return; }
   m=$(cat $CAM_FILE 2>/dev/null)
   case "$m" in uw|uw-only) echo uw; return ;; main|main-only) echo main; return ;; dual) echo dual; return ;; esac
-  # the default: both cameras straight from the camera HAL; if that bridge keeps failing this boot (hal_failed), both
-  # through the camera service as before
-  [ "$(cat $RUN/hal_failed 2>/dev/null)" = "$boot" ] && { echo dual; return; }
-  echo hal
+  echo hal  # the default: both cameras straight from the camera HAL
 }
 
 # ---- unlock warning (settings -> S20 -> "언락 경고 건너뛰기", experimental, off by default) ----
@@ -151,18 +148,11 @@ camloop() {
     t0=$(cut -d. -f1 /proc/uptime)
     if [ $c = hal ]; then
       # both cameras straight from the camera HAL (the default; s20cam halauto, as root: no camera service, frames as
-      # dma-bufs to s20camerad); the IMU from its own process as before. 3 quick exits in a row: the camera service way
-      # (dual) for the rest of this boot
+      # dma-bufs to s20camerad); the IMU from its own process as before
       sh $S20/android/s20cam.sh imu >> $LOG/s20cam.log 2>&1 &
       CLASSPATH=$S20/android/s20cam.jar app_process / s20cam.Main halauto >> $LOG/s20cam.log 2>&1
       r=$?; pkill -f "s20cam.Main imu" 2>/dev/null
       say "camera bridge exited ($r), restarting in 3 s" >> $LOG/s20cam.log
-      if [ $(( $(cut -d. -f1 /proc/uptime) - t0 )) -lt 15 ]; then quick=$((quick + 1)); else quick=0; fi
-      if [ $quick -ge 3 ]; then
-        cat /proc/sys/kernel/random/boot_id > $RUN/hal_failed
-        say "camera HAL bridge failed 3 times in a row, both cameras through the camera service until reboot" >> $LOG/s20cam.log
-        quick=0
-      fi
       sleep 3; continue
     fi
     sh $S20/android/s20cam.sh auto ctrl=off $args >> $LOG/s20cam.log 2>&1

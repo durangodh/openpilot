@@ -224,7 +224,7 @@ CPU 70 °C / GPU 62 °C; 광각 신호를 주행 프레임 시각으로 보냄 (
 사이에 쉬게 하는 시도(`S20_GPU_REST=1`)는 GPU 70 °C, 모델 26.8 ms, 손실 1.2 % 라 기본은 예전처럼 항상 켬. 데모 10분 CPU 80 → 74 °C.
 삼성 카메라 HAL 의 얼굴 인식(매 프레임, FD 엔진·하드웨어)을 끔: `persist.vendor.camera.fdcontrol=0` (autostart start, HAL 이 시작할 때
 읽으므로 처음 한 번은 다음 재부팅부터; nPilotOS 가 같은 HAL 에 쓰는 설정을 참고, 코드는 가져오지 않음).
-**카메라 드라이버 직접 통신 (기본, `s20cammode hal|dual`; 연달아 3번 실패하면 그 부팅 동안 자동으로 dual)**: 이 리니지 빌드의 카메라 드라이버는 AIDL
+**카메라 드라이버 직접 통신 (기본, `s20cammode hal|dual`)**: 이 리니지 빌드의 카메라 드라이버는 AIDL
 (`android.hardware.camera.provider.ICameraProvider/internal/0`). `s20cam halauto` (`android/src/s20cam/HalAuto.java`, `hal/`)
 가 카메라 서비스 없이 드라이버에 직접 두 카메라를 열고, 50 ms 마다 두 카메라에 함께 촬영 요청 → 드라이버가 모델이 쓰는
 20 Hz 프레임만 만듦. gralloc 버퍼(dma-buf)를 소켓으로 chroot 에 넘기고 s20camerad 가 그대로 열어(복사 없음) 화각 맞춤 자르기
