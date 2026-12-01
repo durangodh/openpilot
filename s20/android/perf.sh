@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # GPU (Adreno 650) and CPU speed. Like comma devices: full speed only while driving (autostart.sh powerloop),
 # the phone's own power saving offroad. Run as root:
-#   sh perf.sh          full speed: GPU at max clock (resting between model runs); the prime core (7, the driving model's, comma's pinning) at
+#   sh perf.sh          full speed: GPU at max clock; the prime core (7, the driving model's, comma's pinning) at
 #                       max; the other CPUs on the phone's own governor (all CPUs at max made the CPU much hotter
 #                       for nothing: the model runs on the GPU and core 7). S20_CPU_MAX=1 puts every CPU at max again
 #   sh perf.sh normal   back to the phone's settings (saved before the first full-speed switch)
@@ -84,10 +84,10 @@ case "$1" in
     echo performance > $K/devfreq/governor 2>/dev/null
     cat $K/devfreq/max_freq > $K/devfreq/min_freq 2>/dev/null
     echo 0 > $K/default_pwrlevel 2>/dev/null; echo 0 > $K/min_pwrlevel 2>/dev/null; echo 0 > $K/thermal_pwrlevel 2>/dev/null
-    # max clock while it runs, but the GPU may rest between model runs (25 ms of every 50 ms): no forced clock / bus /
-    # power rail, and it powers down 10 ms after its last work. S20_GPU_FORCE=1 keeps it fully on as before (that
-    # was set when the model ran 67 ms; now it has twice its time)
-    if [ "$S20_GPU_FORCE" = 1 ]; then
+    # GPU kept fully on (clock, bus, power rail; no idle power-down): letting it power down between model runs
+    # (S20_GPU_REST=1, 10 ms idle timer) was tried 2026-12-01 on the phone: GPU 62 -> 70 C, model 25.7 -> 26.8 ms and
+    # 1.2 % frame drop (waking it costs), CPU no cooler from it
+    if [ "$S20_GPU_REST" != 1 ]; then
       echo 1 > $K/force_clk_on 2>/dev/null; echo 1 > $K/force_bus_on 2>/dev/null; echo 1 > $K/force_rail_on 2>/dev/null
       echo 1000000 > $K/idle_timer 2>/dev/null
     else

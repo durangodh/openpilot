@@ -220,6 +220,8 @@ s20cam.log 의 `copy N ms (nv12|nv21|loop)`.
 CPU 70 °C / GPU 62 °C; 광각 신호를 주행 프레임 시각으로 보냄 (modeld 는 다음 주행 프레임이 마지막 광각보다 25 ms 늦어야 받아서,
 광각이 늦게 찍힌 짝에선 모델이 10 Hz 로 떨어졌음). 복사 한 장 12~13 ms 중 Y 6.6 ms. 프레임 링을 RAM (`/dev/s20ring`, 링크) 으로
 옮기는 시도는 폰에서 카메라가 안 켜져서 되돌림 (링은 /data 파일 그대로).
+화면 앱은 새 카메라 프레임이 올 때만 그림 (20 Hz, 60 Hz 화면 요청; 화면 앱 24 → 21 %, surfaceflinger 14 → 9 %). GPU 를 모델
+사이에 쉬게 하는 시도(`S20_GPU_REST=1`)는 GPU 70 °C, 모델 26.8 ms, 손실 1.2 % 라 기본은 예전처럼 항상 켬. 데모 10분 CPU 80 → 74 °C.
 SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드는 `echo main-only|uw-only > /data/s20pilot/camera.mode`.
 
 ### 코어 지정 (콤마처럼)
