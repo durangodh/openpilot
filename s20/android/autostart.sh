@@ -82,8 +82,7 @@ cammode() {
 
 # ---- unlock warning (settings -> S20 -> "언락 경고 건너뛰기", experimental, off by default) ----
 # Samsung Snapdragon bootloaders boot in the factory test mode (QMMI) while the misc partition starts with "qmmi", and
-# then skip the "bootloader unlocked" warning (the way nMirrorOS's "언락 경고 건너뛰기" does it on Snapdragon). Only two
-# states are ever written, each only from the other: the first 32 bytes all zero (off) <-> "qmmi" + zeros (on).
+# then skip the "bootloader unlocked" warning. Only two states are ever written, each only from the other: the first 32 bytes all zero (off) <-> "qmmi" + zeros (on).
 # Android then starts with ro.bootmode=qmmi. Undo without Android: recovery -> adb shell ->
 #   dd if=/dev/zero of=/dev/block/by-name/misc bs=8 count=1
 MISC=/dev/block/by-name/misc
@@ -330,27 +329,19 @@ cmdloop() {
 
 # like comma devices: the camera and full GPU/CPU speed only while driving (started), in demo mode or during the app's
 # camera preview; offroad the camera is off and the phone saves power. Stays on 30 s after driving stops.
-# Qualcomm's thermal-engine (settings -> 장치 -> 전원, S20ThermalEngineOff, off by default): on top of the kernel's own
-# thermal limits it lowers GPU clock, backlight and charging by itself. With the toggle on it is stopped (like nPilotOS),
-# leaving the kernel's limits and openpilot's (hardwared); off again: started again if we stopped it. Its init service
-# name differs between builds: every running init service with "thermal-engine" in its name.
-thermal_engines() { getprop | sed -n 's/^\[init\.svc\.\([^]]*thermal-engine[^]]*\)\].*/\1/p'; }
+# Qualcomm's thermal-engine stays stopped: on top of the kernel's own thermal limits it lowers GPU
+# clock, backlight and charging by itself, without warning. What is left is the kernel's limits (per-chip throttling)
+# and openpilot's (hardwared: no engaging from 96 C, disengaged at 107 C). Its init service name differs between
+# builds: every running init service with "thermal-engine" in its name; checked every powerloop round.
+thermal_engines() { getprop | sed -n 's/^\[init\.svc\.\([^]]*thermal-engine[^]]*\)\]: \[running\].*/\1/p'; }
 thermal_apply() {
-  want=$(param S20ThermalEngineOff)
-  if [ "$want" = 1 ]; then
-    for svc in $(thermal_engines); do
-      [ "$(getprop init.svc.$svc)" = running ] || continue
-      stop $svc && echo $svc >> $RUN/thermal_stopped && say "thermal: stopped $svc (S20ThermalEngineOff)" >> $LOG/autostart.log
-    done
-  elif [ -s $RUN/thermal_stopped ]; then
-    for svc in $(sort -u $RUN/thermal_stopped); do start $svc && say "thermal: started $svc again" >> $LOG/autostart.log; done
-    rm -f $RUN/thermal_stopped
-  fi
+  for svc in $(thermal_engines); do
+    stop $svc && say "thermal: stopped $svc" >> $LOG/autostart.log
+  done
 }
 
 # read only, for `s20thermal`: who limits the phone's temperature and at which temperatures
 thermal_report() {
-  echo "S20ThermalEngineOff=$(param S20ThermalEngineOff), stopped by us: $(cat $RUN/thermal_stopped 2>/dev/null | tr '\n' ' ')"
   echo "--- thermal services"; getprop | grep -i 'init\.svc\..*therm'
   echo "--- thermal processes"; ps -A -o PID,USER,NAME 2>/dev/null | grep -i therm
   echo "--- zones (type temp policy: trips type@C)"
@@ -477,8 +468,7 @@ stop_child() {
 
 # The Samsung camera HAL runs face detection on every frame (its FD engine and FD hardware) unless told not to;
 # openpilot needs no faces. The HAL reads persist.vendor.camera.fdcontrol when it starts (0 = off), so the first time
-# this is set it applies from the next reboot. (Found in how nPilotOS sets up the same HAL; our own setting, no code
-# taken.)
+# this is set it applies from the next reboot.
 camhal_tune() {
   [ "$(getprop persist.vendor.camera.fdcontrol)" = 0 ] && return
   if command -v resetprop > /dev/null; then resetprop -p persist.vendor.camera.fdcontrol 0; else setprop persist.vendor.camera.fdcontrol 0; fi

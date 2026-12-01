@@ -1,6 +1,6 @@
 #!/bin/bash
 # Read only: who limits the phone's temperature (thermal services, the kernel's zones and trip points, cooling devices
-# in use, GPU / CPU limits now). Settings -> 장치 -> 전원 -> "폰 온도 관리 프로그램 끄기" stops Qualcomm's thermal-engine.
+# in use, GPU / CPU limits now). Qualcomm's thermal-engine is kept stopped (autostart thermal_apply).
 #   s20thermal
 rm -f /s20share/thermal.txt
 mkdir -p /s20share/rootcmd && echo "thermal" > /s20share/rootcmd/$(date +%s%N).cmd

@@ -181,7 +181,7 @@
 
 ### 언락 경고 건너뛰기 (실험, 설정 → S20, 기본 꺼짐)
 삼성 스냅드래곤 부트로더는 `misc` 파티션 맨 앞이 `qmmi` 이면 공장 테스트(QMMI) 모드로 부팅하며 잠금 해제 경고를
-건너뜀 (엔미러 OS 의 "언락 경고 건너뛰기" 와 같은 방법). `autostart.sh` 는 앞 32바이트가 전부 0 ↔ `qmmi`+0 일 때만 바꾸고,
+건너뜀. `autostart.sh` 는 앞 32바이트가 전부 0 ↔ `qmmi`+0 일 때만 바꾸고,
 첫 사용 때 `misc` 앞 1 MB 를 `/data/s20pilot/backup/misc.orig.img` 에 보관. 안드로이드는 `ro.bootmode=qmmi` 로 켜짐.
 안드로이드가 안 켜지면: 리커버리 → adb shell → `dd if=/dev/zero of=/dev/block/by-name/misc bs=8 count=1`.
 2026-11-29 S20 FE (SM-G781N) 확인: 켜고 재부팅 → 잠금 해제 경고 없이 부팅, `ro.bootmode=qmmi`, SSH·홈 화면 정상. 리커버리로 재부팅하면 misc 가 덮여 꺼질 수 있음 (다시 켜면 됨). 경고 화면 대신 잠깐 검은 화면, 로고 화면에 노란 `Set Warranty Bit : Vbmeta/Kernel/Dtbo` (공장 모드 표시, 보증 비트는 잠금 해제 때 이미 설정됨). 홈 화면·충전·데모 모델(OK) 정상.
@@ -223,12 +223,12 @@ CPU 70 °C / GPU 62 °C; 광각 신호를 주행 프레임 시각으로 보냄 (
 화면 앱은 새 카메라 프레임이 올 때만 그림 (20 Hz, 60 Hz 화면 요청; 화면 앱 24 → 21 %, surfaceflinger 14 → 9 %). GPU 를 모델
 사이에 쉬게 하는 시도(`S20_GPU_REST=1`)는 GPU 70 °C, 모델 26.8 ms, 손실 1.2 % 라 기본은 예전처럼 항상 켬. 데모 10분 CPU 80 → 74 °C.
 삼성 카메라 HAL 의 얼굴 인식(매 프레임, FD 엔진·하드웨어)을 끔: `persist.vendor.camera.fdcontrol=0` (autostart start, HAL 이 시작할 때
-읽으므로 처음 한 번은 다음 재부팅부터; nPilotOS 가 같은 HAL 에 쓰는 설정을 참고, 코드는 가져오지 않음).
+읽으므로 처음 한 번은 다음 재부팅부터).
 **카메라 드라이버 직접 통신 (기본, `s20cammode hal|dual`)**: 이 리니지 빌드의 카메라 드라이버는 AIDL
 (`android.hardware.camera.provider.ICameraProvider/internal/0`). `s20cam halauto` (`android/src/s20cam/HalAuto.java`, `hal/`)
 가 카메라 서비스 없이 드라이버에 직접 두 카메라를 열고, 50 ms 마다 두 카메라에 함께 촬영 요청 → 드라이버가 모델이 쓰는
 20 Hz 프레임만 만듦. gralloc 버퍼(dma-buf)를 소켓으로 chroot 에 넘기고 s20camerad 가 그대로 열어(복사 없음) 화각 맞춤 자르기
-+ NV21→NV12 를 VisionIPC 로 한 번 복사. 원리는 nPilotOS 를 참고, 코드는 새로 작성 (AOSP AIDL 정의, camera_metadata 는 AOSP
++ NV21→NV12 를 VisionIPC 로 한 번 복사 (AOSP AIDL 정의, camera_metadata 는 AOSP
 검증 코드로 확인). 2026-12-01 폰 (데모): 모델 25.1 ms / 손실 0 %, 일반·광각 0.5 ms 차이 (짝 못 찾음 0), 전체 CPU 사용 245 →
 176 % (카메라 드라이버 74 → 49 %, 브리지 58 → 4 %, cameraserver 13 → 0 %), CPU 72 °C (충전 중). 시험: `s20halprobe main|wide`.
 SSH: `s20campatch on|off|status`, `s20camdiag`. 예전 단일 카메라 모드는 `echo main-only|uw-only > /data/s20pilot/camera.mode`.

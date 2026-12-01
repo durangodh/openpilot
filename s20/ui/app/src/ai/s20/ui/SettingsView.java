@@ -248,10 +248,6 @@ final class SettingsView extends FrameLayout {
     extraToggle("S20AlertCritical", "위급 경고음", "'즉시 핸들을 잡으세요' 같은 위급 경고 소리. 끄면 화면 경고만 나옵니다 "
         + "(주행 중 openpilot 이 멈췄을 때 소리도 같이 꺼짐).");
     section("전원");
-    extraToggle("S20ThermalEngineOff", "폰 온도 관리 프로그램 끄기 (실험)",
-        "켜면 퀄컴 온도 관리 프로그램(thermal-engine)을 멈춥니다: 뜨거울 때 GPU 클럭·화면 밝기·충전을 예고 없이 낮추지 않습니다. "
-        + "온도 제한은 커널 기준(칩별 감속)과 openpilot 의 온도 판단(96℃ 인게이지 불가, 107℃ 해제)만 남습니다. "
-        + "끄면 다시 시작합니다. 2초 안에 적용.");
     LinearLayout r = row("재부팅 / 전원 끄기", "폰 전체를 다시 켜거나 끕니다.");
     Button rb = button("재부팅", BTN), off = button("전원 끄기", RED);
     rb.setOnClickListener(v -> confirm("재부팅", "폰을 재부팅할까요?", "재부팅", () -> root("재부팅", "reboot")));
@@ -832,7 +828,7 @@ final class SettingsView extends FrameLayout {
       if (on) confirm("언락 경고 건너뛰기 끄기", "다음 부팅부터 원래대로 잠금 해제 경고가 나옵니다.", "끄기",
           () -> root("언락 경고 건너뛰기 끄기", "bootwarn_off"));
       else confirm("언락 경고 건너뛰기 (실험)", "misc 파티션 맨 앞에 'qmmi' 를 써서, 다음 부팅부터 삼성 부트로더가 공장 테스트(QMMI) 모드로 "
-          + "부팅하며 잠금 해제 경고를 건너뜁니다 (엔미러 OS 와 같은 방법). 안드로이드도 그 모드로 켜지므로 처음 한 번은 "
+          + "부팅하며 잠금 해제 경고를 건너뜁니다. 안드로이드도 그 모드로 켜지므로 처음 한 번은 "
           + "재부팅해서 화면·openpilot·와이파이가 평소대로인지 확인해 주세요. 이상하면 여기서 끄면 됩니다. "
           + "안드로이드가 안 켜지면: 리커버리 → adb shell → dd if=/dev/zero of=/dev/block/by-name/misc bs=8 count=1", "켜기",
           () -> root("언락 경고 건너뛰기 켜기", "bootwarn_on"));
