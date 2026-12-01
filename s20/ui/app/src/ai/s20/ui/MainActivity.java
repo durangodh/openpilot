@@ -14,7 +14,7 @@ import android.widget.FrameLayout;
  */
 public final class MainActivity extends Activity {
   private GLSurfaceView gl;
-  private boolean camShown = true;
+  private volatile boolean camShown = true;
   private SettingsView settings;
 
   @Override protected void onCreate(Bundle b) {
@@ -31,7 +31,20 @@ public final class MainActivity extends Activity {
     gl = new GLSurfaceView(this);
     gl.setEGLContextClientVersion(2);
     gl.setRenderer(cam);
-    gl.setRenderMode(GLSurfaceView.RENDERMODE_CONTINUOUSLY);
+    // drawn when a new camera frame is there (20 Hz), not continuously at the display rate: less GPU / compositor work
+    gl.setRenderMode(GLSurfaceView.RENDERMODE_WHEN_DIRTY);
+    Thread frames = new Thread(() -> {
+      while (true) {
+        if (camShown && cam.frameWaiting()) gl.requestRender();
+        try { Thread.sleep(5); } catch (InterruptedException e) { return; }
+      }
+    }, "s20ui-frames");
+    frames.setDaemon(true);
+    frames.start();
+    // nothing on this screen moves faster than 20 Hz: let the panel run at 60 Hz instead of 120
+    WindowManager.LayoutParams lp = getWindow().getAttributes();
+    lp.preferredRefreshRate = 60f;
+    getWindow().setAttributes(lp);
     FrameLayout root = new FrameLayout(this);
     root.addView(gl);
     OverlayView overlay = new OverlayView(this, geo, cam, this::showCamera, this::openSettings);
@@ -49,7 +62,7 @@ public final class MainActivity extends Activity {
     runOnUiThread(() -> {
       if (show == camShown) return;
       camShown = show;
-      gl.setRenderMode(show ? GLSurfaceView.RENDERMODE_CONTINUOUSLY : GLSurfaceView.RENDERMODE_WHEN_DIRTY);
+      if (show) gl.requestRender();
       gl.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
     });
   }

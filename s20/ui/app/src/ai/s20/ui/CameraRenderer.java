@@ -17,9 +17,10 @@ import javax.microedition.khronos.opengles.GL10;
 final class CameraRenderer implements GLSurfaceView.Renderer {
   static final String RING = "/data/s20pilot/share/road.ring";
   private final Geometry geo;
-  private MappedByteBuffer ring;
+  private volatile MappedByteBuffer ring;
   private int w, h, frameSize, slots;
-  private long lastId = -1;
+  private volatile long lastId = -1;
+  private long lastOpenTry;
   private ByteBuffer yBuf, uvBuf;
   private int prog, texY, texUV, aPos, aTex;
   private FloatBuffer quad;
@@ -39,6 +40,21 @@ final class CameraRenderer implements GLSurfaceView.Renderer {
       ring = m;
       return true;
     } catch (Exception e) { return false; }
+  }
+
+  /**
+   * A camera frame newer than the one on screen (MainActivity draws only then: 20 Hz, like comma's UI, instead of
+   * redrawing the same picture at the display's 60-120 Hz). Without a ring yet: twice a second, so it is opened.
+   */
+  boolean frameWaiting() {
+    MappedByteBuffer r = ring;
+    if (r == null) {
+      long now = System.nanoTime();
+      if (now - lastOpenTry < 500_000_000L) return false;
+      lastOpenTry = now;
+      return true;
+    }
+    return r.getLong(24) - 1 != lastId;
   }
 
   @Override public void onSurfaceCreated(GL10 gl, EGLConfig cfg) {
