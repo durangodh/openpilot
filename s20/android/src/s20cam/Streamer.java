@@ -98,7 +98,8 @@ final class Streamer {
           if (pair != null && !pair.take(img.getTimestamp())) return;
           luma = ring.write(img);
         } finally { img.close(); }
-        if (ae != null && ae.update(luma)) repeat();
+        // the request builder belongs to the camera thread (focus poller, setup): the new exposure is sent from there
+        if (ae != null && ae.update(luma)) handler.post(this::repeat);
         long now = System.nanoTime();
         if (now - t0 > 5_000_000_000L) {
           Log.i("camera " + pl.id + ": " + String.format("%.1f fps written" + (picker != null ? " (of 30, picked for the model)" : pair != null ? " (of 30, closest to the road frames)" : "") + ", luma %d", (ring.frames() - n0) * 1e9 / (now - t0), luma)
@@ -109,7 +110,7 @@ final class Streamer {
               + (ring2 != null ? String.format(", road frame %.1f fps (%s)", (ring2.frames() - m0) * 1e9 / (now - t0), ring2.mode()) : ""));
           t0 = now; n0 = ring.frames(); m0 = ring2 != null ? ring2.frames() : 0;
         }
-      }, handler);
+      }, readerHandler());
       if (s.split != null) {
         ring2 = RingWriter.split(s.splitFile, s.split, picker != null);
         reader2 = ImageReader.newInstance(s.split.srcW, s.split.srcH, ImageFormat.YUV_420_888, 4);
@@ -124,6 +125,16 @@ final class Streamer {
     }
 
     private CameraCharacteristics chars() throws Exception { return s20cam.Cam.chars(cm, s.plan.id); }
+
+    /**
+     * each camera's frames are copied on its own thread: with two cameras on one thread, a road frame waited while the
+     * wide one was copied (both cameras' copies now run side by side on two cores)
+     */
+    private Handler readerHandler() {
+      HandlerThread t = new HandlerThread("s20cam-" + pl.id);
+      t.start();
+      return new Handler(t.getLooper());
+    }
 
     void repeat() {
       try {

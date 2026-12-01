@@ -44,7 +44,6 @@ final class RingWriter {
   private long copyNs, copyN;    // write() time, for the log (copyStats)
   private long yNs;              // of that, the Y plane (copyFast)
   private String layout = "-";   // how the last frame was copied
-  private java.nio.LongBuffer rowLongs;  // row as 64-bit words (swapPairs)
   private static java.lang.reflect.Field addressField;
   private static boolean addressWarned;
 
@@ -124,7 +123,7 @@ final class RingWriter {
   /**
    * The frame as straight memory copies (no per-pixel Java): Y rows camera buffer -> ring directly; the U,V rows from
    * one plane when the camera's U and V planes are one interleaved buffer (NV12: copied as they are; NV21: the V,U
-   * pairs swapped 8 bytes at a time). -1 when the camera's layout is something else (writeLoop then).
+   * pairs swapped). -1 when the camera's layout is something else (writeLoop then).
    */
   private int writeFast(Image.Plane[] p, int base) {
     return copyFast(p[0].getBuffer(), p[0].getRowStride(), p[0].getPixelStride(), p[1].getBuffer(), p[1].getRowStride(),
@@ -172,15 +171,12 @@ final class RingWriter {
     return lumaN > 0 ? (int) (lumaSum / lumaN) : 0;
   }
 
-  /** V,U -> U,V in place: byte pairs swapped in 64-bit words (the byte order of the view does not matter for this) */
-  private void swapPairs(byte[] a, int n) {
-    if (rowLongs == null) rowLongs = ByteBuffer.wrap(row).asLongBuffer();
-    int words = n / 8;
-    for (int i = 0; i < words; i++) {
-      long x = rowLongs.get(i);
-      rowLongs.put(i, ((x & 0x00FF00FF00FF00FFL) << 8) | ((x >>> 8) & 0x00FF00FF00FF00FFL));
-    }
-    for (int i = words * 8; i + 1 < n; i += 2) { byte t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; }
+  /**
+   * V,U -> U,V in place, a plain byte loop (ART compiles it to tight code; the first version swapped 8 bytes at a time
+   * through a LongBuffer view, and each get / put through the view cost so much that the chroma took 6-13 ms a frame)
+   */
+  private static void swapPairs(byte[] a, int n) {
+    for (int i = 0; i + 1 < n; i += 2) { byte t = a[i]; a[i] = a[i + 1]; a[i + 1] = t; }
   }
 
   /** native address of a direct buffer (java.nio.Buffer.address, as scrcpy-style app_process code may read), 0 if not */
