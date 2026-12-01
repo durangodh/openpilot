@@ -26,4 +26,22 @@ if ex:
   print("OK" if ok else "SLOW: the model is not keeping up (frame drop > 1 % gives 'Driving Model Lagging')")
 else:
   print("no modelV2: openpilot (demo or driving) is not running")
+
+# temperatures (hottest CPU / GPU sensor) and what each CPU cluster runs at, to check perf.sh
+import glob, os
+def rd(f):
+  try:
+    with open(f) as fh: return fh.read().strip()
+  except OSError: return None
+hot = {}
+for z in glob.glob("/sys/class/thermal/thermal_zone*"):
+  kind, t = (rd(z + "/type") or "").lower(), rd(z + "/temp")
+  if t is None or not t.lstrip("-").isdigit(): continue
+  c = int(t) / (1000 if abs(int(t)) > 1000 else 1)
+  for k in ("cpu", "gpu"):
+    if kind.startswith(k) and 0 < c < 150: hot[k] = max(hot.get(k, 0), c)
+if hot: print("temp: " + ", ".join(f"{k.upper()} {v:.0f} C" for k, v in sorted(hot.items())))
+for pol in sorted(glob.glob("/sys/devices/system/cpu/cpufreq/policy*")):
+  cur, mx, gov = rd(pol + "/scaling_cur_freq"), rd(pol + "/cpuinfo_max_freq"), rd(pol + "/scaling_governor")
+  if cur and mx: print(f"{os.path.basename(pol)}: {gov}, {int(cur) // 1000} / {int(mx) // 1000} MHz")
 PY
