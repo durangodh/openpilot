@@ -42,6 +42,7 @@ final class RingWriter {
   private boolean gpuFailed;
   private long cpuNs, cpuN;      // CPU path time, for the log
   private long copyNs, copyN;    // write() time, for the log (copyStats)
+  private long yNs;              // of that, the Y plane (copyFast)
   private String layout = "-";   // how the last frame was copied
   private java.nio.LongBuffer rowLongs;  // row as 64-bit words (swapPairs)
   private static java.lang.reflect.Field addressField;
@@ -137,6 +138,7 @@ final class RingWriter {
     boolean nv12 = ua != 0 && va == ua + 1, nv21 = va != 0 && ua == va + 1;
     if (!nv12 && !nv21) return -1;
     layout = nv12 ? "nv12" : "nv21";
+    long fastT0 = System.nanoTime();
     long lumaSum = 0; int lumaN = 0;
     for (int y = 0; y < capH; y++) {
       int off = (y + srcY) * yrs + srcX, n = Math.min(capW, ys.capacity() - off);
@@ -146,6 +148,7 @@ final class RingWriter {
       if ((y & 15) == 0) for (int x = 0; x < n; x += 16) { lumaSum += ys.get(off + x) & 0xff; lumaN++; }
     }
     ys.clear();
+    yNs += System.nanoTime() - fastT0;
     int cw = capW / 2, ch = capH / 2, sy = srcY / 2, sx = srcX / 2 * 2;
     int uvBase = base + width * height;
     ByteBuffer first = nv12 ? u : v, second = nv12 ? v : u;  // first: the plane whose bytes start each pair in memory
@@ -196,8 +199,9 @@ final class RingWriter {
 
   /** how the frames were copied since the last call, for the log: "copy 2.1 ms (nv21)" */
   String copyStats() {
-    String r = String.format("copy %.1f ms (%s)", copyN > 0 ? copyNs / 1e6 / copyN : 0.0, layout);
-    copyNs = 0; copyN = 0;
+    String r = String.format("copy %.1f ms (%s%s)", copyN > 0 ? copyNs / 1e6 / copyN : 0.0, layout,
+                             yNs > 0 && copyN > 0 ? String.format(", Y %.1f ms", yNs / 1e6 / copyN) : "");
+    copyNs = 0; copyN = 0; yNs = 0;
     return r;
   }
 

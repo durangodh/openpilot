@@ -9,8 +9,10 @@ deviceType "pc" and sensor "unknown" openpilot uses its comma 3 camera config. T
 The bridge does that itself now (ring flag "picked", only those frames are copied); an older bridge's rings are picked here.
 
 Both cameras at once (the default: main camera = road, ultra-wide = wide, two sensors that do not expose a common
-shutter): the bridge writes the road frames at 20 Hz and every wide frame (pick=road; pick=0: every frame of both, the
-road frames are then picked here); each road frame goes out together with the wide frame closest to it in time (at 30 fps at most ~17 ms apart; modeld pairs them by timestamp too).
+shutter): the bridge writes the road frames at 20 Hz and the wide frame closest in time to each (pick=pair; pick=0:
+every frame of both, the road frames are then picked here). Each road frame goes out together with the wide frame
+closest to it in time (at 30 fps at most ~17 ms apart), under the road frame's timestamp: modeld expects the pair to
+start together like comma's synchronised cameras.
 """
 import os, sys, time
 import numpy as np
@@ -134,19 +136,20 @@ def main():
     print(f"s20camerad: {c.msg} {c.ring.width}x{c.ring.height} focal {c.ring.focal:.1f} px, stride {c.stride}")
   vipc.start_listener()
 
-  def send(c, nv12, fid, sensor_ts, written_ns):
+  def send(c, nv12, fid, sensor_ts, written_ns, sof=None):
     # nv12 is a view of the ring (Ring.frame): copied once into the VisionIPC layout, then checked that the bridge did
     # not rewrite the slot meanwhile (only after ~4 frames, so practically never)
     buf = c.to_vipc(nv12)
     if not c.ring.intact(fid):
       return False
-    vipc.send(c.stream, buf, c.frame_id, sensor_ts, sensor_ts + 1_000_000)
+    sof = sensor_ts if sof is None else sof
+    vipc.send(c.stream, buf, c.frame_id, sof, sof + 1_000_000)
     dat = messaging.new_message(c.msg, valid=True)
     fd = getattr(dat, c.msg)
     fd.frameId = c.frame_id
     fd.frameIdSensor = fid
-    fd.timestampSof = sensor_ts
-    fd.timestampEof = sensor_ts + 1_000_000
+    fd.timestampSof = sof
+    fd.timestampEof = sof + 1_000_000
     fd.processingTime = (boottime_ns() - written_ns) / 1e9
     fd.transform = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
     pm.send(c.msg, dat)
@@ -181,7 +184,10 @@ def main():
       sent += 1
       if pair and c is road:
         w = closest_frame(wide.ring, sensor_ts)
-        if w is not None and abs(w[1] - sensor_ts) < 40_000_000 and send(wide, w[3], w[0], w[1], w[2]):
+        # sent with the road frame's start of frame, like comma's cameras that are triggered together: modeld takes a
+        # road frame only once it is >= 25 ms after the last wide one, so a wide frame up to 17 ms later than its road
+        # frame made it skip every road frame 33 ms after the previous one (model 10 Hz, 50 % frame drop)
+        if w is not None and abs(w[1] - sensor_ts) < 40_000_000 and send(wide, w[3], w[0], w[1], w[2], sof=sensor_ts):
           pair_dt += abs(w[1] - sensor_ts)
           pairs += 1
         else:
