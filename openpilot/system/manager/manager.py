@@ -20,6 +20,8 @@ from openpilot.common.swaglog import cloudlog, add_file_handler
 from openpilot.common.version import get_build_metadata
 from openpilot.common.hardware.hw import Paths
 
+S20 = os.getenv("S20") is not None  # s20: Galaxy S20 FE port
+
 
 def manager_init() -> None:
   save_bootlog()
@@ -122,6 +124,7 @@ def manager_thread() -> None:
 
   started_prev = False
   ignition_prev = False
+  last_running, last_print = "", 0.0
 
   while True:
     sm.update(1000)
@@ -148,7 +151,10 @@ def manager_thread() -> None:
 
     running = ' '.join("{}{}\u001b[0m".format("\u001b[32m" if p.proc.is_alive() else "\u001b[31m", p.name)
                        for p in managed_processes.values() if p.proc)
-    print(running)
+    # s20: only when the list changes (or once a minute), so the tmux log (APM) stays readable
+    if not S20 or running != last_running or time.monotonic() - last_print > 60:
+      print(running)
+      last_running, last_print = running, time.monotonic()
     cloudlog.debug(running)
 
     # send managerState

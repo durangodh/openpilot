@@ -3,12 +3,15 @@
 import os
 import signal
 import subprocess
+import time
 
 from panda import Panda, PandaDFU
 from openpilot.common.basedir import BASEDIR
 from openpilot.common.params import Params
 from openpilot.common.hardware import HARDWARE
 from openpilot.common.swaglog import cloudlog
+
+S20 = os.getenv("S20") is not None  # s20: Galaxy S20 FE port
 
 
 def panda_ready() -> bool:
@@ -71,7 +74,25 @@ def main() -> None:
     cloudlog.exception("pandad.uncaught_exception")
 
   count = 0
+  waiting = False
   while not do_exit:
+    # s20: the panda is an external USB device (OTG), not on the board: while none is plugged in (not even in DFU),
+    # wait for one instead of a reset + reflash try (and its traceback) every few seconds
+    if S20:
+      try:
+        plugged = len(Panda.list()) > 0 or len(PandaDFU.list()) > 0
+      except Exception:
+        plugged = False
+      if not plugged:
+        if not waiting:
+          print("pandad: no panda on USB, waiting for one", flush=True)
+          cloudlog.warning("pandad: no panda on USB, waiting")
+          waiting = True
+        time.sleep(1)
+        continue
+      if waiting:
+        print("pandad: panda plugged in", flush=True)
+        waiting = False
     try:
       cloudlog.event("pandad.flash_and_connect", count=count)
       count += 1
