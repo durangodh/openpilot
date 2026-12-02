@@ -35,7 +35,7 @@ r_out = 2.0;       // outer edges rounded
 fan = 60; fan_t = 15; fan_hole = 57; fan_screw = 50; fan_y = -13;
 /* side buttons on the top edge: from the camera end */
 btn_from_end = [18, 94];
-open_top = 60;     // the top edge is open for y -60..60 (buttons 18..94 mm from the camera end): the end covers keep 20 mm
+cover_cam = 20; cover_usb = 80;   // the top edge is covered this far from the case's camera end and USB end, open between (side buttons)
 /* USB-C / speaker / mic opening in the USB end wall, vents for the fan's air */
 usb_w = 44; usb_h = 6.4;
 /* joints between the three pieces: 2 x M3 x 12 each, along y in the top and bottom walls' solid part */
@@ -106,7 +106,7 @@ module body_cuts() {
   translate([-hx + ledge, -hy + ledge, floor_t]) cube([2 * (hx - ledge), 2 * (hy - ledge), gap + eps]);
   // the top edge is open between the two end covers (the side buttons can be pressed): the top wall and its lip end
   // 0.5 mm over the phone's back plane there
-  translate([hx - lip - eps, -open_top, zb + 0.5]) cube([lip + wall + 2, 2 * open_top, ztop]);
+  translate([hx - lip - eps, -oy_out + cover_usb, zb + 0.5]) cube([lip + wall + 2, 2 * oy_out - cover_usb - cover_cam, ztop]);
   // USB end: USB-C, speaker and mic, across the phone's thickness
   translate([-usb_w / 2, -oy_out - 1, (zb + zf) / 2 - usb_h / 2]) cube([usb_w, wall + 2, usb_h]);
   // fan: air hole and 4 screw holes (the fan's own self-tapping screws, from the outside)
