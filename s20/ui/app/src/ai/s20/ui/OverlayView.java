@@ -55,6 +55,11 @@ final class OverlayView extends View {
   private Bitmap comma, track;
   private final long t0 = System.currentTimeMillis();
   private boolean preview, homeShown;
+  // while driving, like the comma 3X: a tap shows the home screen (sidebar), the driving view comes back on a tap
+  // there or after HOME_IDLE_MS without a touch
+  private static final long HOME_IDLE_MS = 10000;
+  private volatile boolean homeWhileDriving, drivingNow;
+  private volatile long lastTouch;
   private final RectF settingsBtn = new RectF();
   // screen recorder: the button on the right of the driving screen; autostart.sh records
   // (screenrecord, 3-minute files in /sdcard/videos) while share/rec.txt exists
@@ -127,11 +132,13 @@ final class OverlayView extends View {
       track = BitmapFactory.decodeStream(c.getAssets().open("spinner_track.png"));
     } catch (Exception ignored) {}
     gestures = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
-      @Override public boolean onDown(MotionEvent e) { return true; }
+      @Override public boolean onDown(MotionEvent e) { lastTouch = System.currentTimeMillis(); return true; }
       @Override public boolean onSingleTapUp(MotionEvent e) {
         if (homeShown && settingsBtn.contains(e.getX(), e.getY())) openSettings.run();
         else if (!homeShown && recBtn.contains(e.getX(), e.getY())) recToggle();
-        else { preview = !preview; invalidate(); }
+        else if (drivingNow) homeWhileDriving = !homeWhileDriving;  // driving view <-> home screen
+        else preview = !preview;  // offroad home: camera preview
+        invalidate();
         return true;
       }
       @Override public void onLongPress(MotionEvent e) { openSettings.run(); }
@@ -200,6 +207,14 @@ final class OverlayView extends View {
     showCamera.accept(onroad || preview);
     if (preview) keepCameraOn();
     homeShown = false;
+    drivingNow = onroad;
+    if (!onroad) homeWhileDriving = false;
+    else if (homeWhileDriving && System.currentTimeMillis() - lastTouch > HOME_IDLE_MS) homeWhileDriving = false;
+    // openpilot alerting (warning / takeover) while really driving: back to the driving view at once
+    // (not in demo mode: no car there, its standing alerts would close the home screen right away)
+    else if (homeWhileDriving && u != null && !u.optString("mode").equals("demo")
+             && (u.optString("alert_status").equals("userPrompt") || u.optString("alert_status").equals("critical"))) homeWhileDriving = false;
+    if (onroad && homeWhileDriving) { homeShown = true; home(c, W, H, u, true); return; }
     if (!fresh && !preview) {
       // like comma's "openpilot failed to start" window: the crash instead of an endless spinner
       double last = u != null ? u.optDouble("t") : 0;
@@ -207,7 +222,7 @@ final class OverlayView extends View {
       if (err != null) errorScreen(c, W, H, err[0], err[1]); else spinner(c, W, H);
       return;
     }
-    if (!onroad && !preview) { homeShown = true; home(c, W, H, u); return; }
+    if (!onroad && !preview) { homeShown = true; home(c, W, H, u, false); return; }
     if (cam.fps < 1) centered(c, "카메라 켜는 중...", W / 2f, H / 2f, 48, Color.WHITE);
     if (!fresh) { centered(c, "카메라 미리보기 (openpilot 꺼짐)", W / 2f, 80, 40, Color.WHITE); fps(c, W); return; }
     onroad(c, W, H, u, onroad);
@@ -357,7 +372,7 @@ final class OverlayView extends View {
   }
 
   /** offroad home screen like the comma 3: sidebar with status cards, the main panel with alerts and the device info */
-  private void home(Canvas c, int W, int H, JSONObject u) {
+  private void home(Canvas c, int W, int H, JSONObject u, boolean driving) {
     c.drawColor(BG);
     float sw = Math.max(300, W * 0.16f), pad = 30;
     // sidebar
@@ -412,7 +427,7 @@ final class OverlayView extends View {
     c.drawText(clock.format(new Date()), x1, 100, text);
 
     // status line under the header
-    String status = demo ? "데모 모드 — 판다 없이 모델만 실행 중" : panda.isEmpty() ? "판다를 연결하세요 (OTG)"
+    String status = demo ? "데모 모드 — 판다 없이 모델만 실행 중" : driving ? "주행 중" : panda.isEmpty() ? "판다를 연결하세요 (OTG)"
         : ign ? "주행 준비 중..." : "준비 완료 — 차량 시동을 켜면 시작합니다";
     int sc = demo || panda.isEmpty() ? ORANGE : GOOD;
     box.setColor(PANEL); RectF sr = new RectF(x0, 150, x1, 260);
@@ -446,7 +461,8 @@ final class OverlayView extends View {
         ver.isEmpty() ? "-" : ver, br, cm, fs < 0 ? "-" : fs + "%", mem < 0 ? "-" : mem + "%");
     text.setTextAlign(Paint.Align.LEFT); text.setTextSize(30); text.setColor(GREY);
     c.drawText(info, x0, H - 90, text);
-    c.drawText("탭: 카메라 미리보기   ·   ⚙ 설정 (안드로이드 설정은 설정 → S20)", x0, H - 40, text);
+    c.drawText(driving ? "탭: 주행 화면 (10초간 터치 없으면 자동)   ·   ⚙ 설정"
+        : "탭: 카메라 미리보기   ·   ⚙ 설정 (안드로이드 설정은 설정 → S20)", x0, H - 40, text);
   }
 
   private long previewTouched;
