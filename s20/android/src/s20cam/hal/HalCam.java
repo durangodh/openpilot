@@ -322,28 +322,28 @@ public final class HalCam {
   }
 
   /** a filled buffer: to the client if one is connected and free to take it, else straight back to the HAL */
-  private void deliver(int b, int fn, long ts) {
+  // under the lock: a client switch (dropClient) cannot come between sending a buffer and marking it as the client's
+  private synchronized void deliver(int b, int fn, long ts) {
     boolean sent = false;
     LocalSocket c = client;
-    if (c != null) {
+    OutputStream out = clientOut;
+    if (c != null && out != null) {
       try {
         ByteBuffer m = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
         Gralloc.Buf g = bufs[b];
         boolean withFd = !sentToClient[b];
         m.putInt(MAGIC_FRAME).putInt(1).putInt(b).putInt(withFd ? 1 : 0).putInt(g.width).putInt(g.height).putInt(g.stride)
          .putInt(g.scanlines).putInt(g.format).putInt(g.size).putLong(fn).putLong(ts).putInt(g.stride * g.scanlines).putInt(0);
-        synchronized (c) {
-          if (withFd) c.setFileDescriptorsForSend(new FileDescriptor[]{g.fds[0].getFileDescriptor()});
-          clientOut.write(m.array());
-          clientOut.flush();
-          if (withFd) c.setFileDescriptorsForSend(null);
-        }
+        if (withFd) c.setFileDescriptorsForSend(new FileDescriptor[]{g.fds[0].getFileDescriptor()});
+        out.write(m.array());
+        out.flush();
+        if (withFd) c.setFileDescriptorsForSend(null);
         sentToClient[b] = true;
         sent = true;
-        synchronized (this) { nSent++; }
+        nSent++;
       } catch (Exception e) {
         Log.w("hal: client gone: " + e);
-        dropClient();
+        dropClient(c);
       }
     }
     if (!sent) release(b);
@@ -354,9 +354,12 @@ public final class HalCam {
     notifyAll();
   }
 
-  private synchronized void dropClient() {
+  /** drop this client (if it still is the current one; an older one is only closed) */
+  private synchronized void dropClient(LocalSocket which) {
+    if (which != null && which != client) { try { which.close(); } catch (Exception ignored) {} return; }
     LocalSocket c = client;
     client = null;
+    clientOut = null;
     if (c != null) try { c.close(); } catch (Exception ignored) {}
     // buffers the client still held come back; a new client gets the fds again
     for (int i = 0; i < bufs.length; i++) {
@@ -366,40 +369,55 @@ public final class HalCam {
     notifyAll();
   }
 
+  /** accepts clients; each one's releases are read on a thread of its own, so a new client (s20camerad starting while
+   * the preview is connected) is taken at once and the older one closed, instead of waiting until it disconnects */
   private void serve() {
     try (LocalServerSocket ss = new LocalServerSocket(sockName)) {
       Log.i("hal: frames on @" + sockName);
       while (true) {
         LocalSocket c = ss.accept();
-        if (client != null) { Log.w("hal: a second client, closing the first"); dropClient(); }
-        clientOut = c.getOutputStream();
-        // type 2, once: where the capture goes in the frame, and the chroma order
-        Geometry g = geo != null ? geo : new Geometry();
-        if (geo == null) { g.outW = g.cutW = width; g.outH = g.cutH = height; }
-        ByteBuffer hello = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
-        hello.putInt(MAGIC_FRAME).putInt(2).putInt(g.outW).putInt(g.outH).putInt(g.cutX).putInt(g.cutY).putInt(g.cutW).putInt(g.cutH)
-             .putInt(g.offX).putInt(g.offY).putFloat(g.focal).putInt(nv21 ? 1 : 0).putInt(Integer.parseInt(cam));
-        clientOut.write(hello.array());
-        clientOut.flush();
-        client = c;
-        Log.i("hal: camera " + cam + ": client connected");
-        InputStream in = c.getInputStream();
-        byte[] r = new byte[8];
         try {
-          while (true) {
-            int got = 0;
-            while (got < 8) { int k = in.read(r, got, 8 - got); if (k < 0) throw new java.io.EOFException(); got += k; }
-            ByteBuffer bb = ByteBuffer.wrap(r).order(ByteOrder.LITTLE_ENDIAN);
-            int magic = bb.getInt(), idx = bb.getInt();
-            if (magic == MAGIC_RELEASE && idx >= 0 && idx < bufs.length) release(idx);
-          }
+          if (client != null) { Log.w("hal: camera " + cam + ": a second client, closing the first"); dropClient(null); }
+          OutputStream out = c.getOutputStream();
+          // type 2, once: where the capture goes in the frame, and the chroma order
+          Geometry g = geo != null ? geo : new Geometry();
+          if (geo == null) { g.outW = g.cutW = width; g.outH = g.cutH = height; }
+          ByteBuffer hello = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
+          hello.putInt(MAGIC_FRAME).putInt(2).putInt(g.outW).putInt(g.outH).putInt(g.cutX).putInt(g.cutY).putInt(g.cutW).putInt(g.cutH)
+               .putInt(g.offX).putInt(g.offY).putFloat(g.focal).putInt(nv21 ? 1 : 0).putInt(Integer.parseInt(cam));
+          out.write(hello.array());
+          out.flush();
+          synchronized (this) { clientOut = out; client = c; }
+          Log.i("hal: camera " + cam + ": client connected");
         } catch (Exception e) {
-          Log.i("hal: camera " + cam + ": client disconnected");
-          if (client == c) dropClient();
+          Log.w("hal: camera " + cam + ": client setup failed: " + e);
+          try { c.close(); } catch (Exception ignored) {}
+          continue;
         }
+        Thread t = new Thread(() -> readReleases(c), "hal-rel-" + cam);
+        t.setDaemon(true);
+        t.start();
       }
     } catch (Exception e) {
       Log.w("hal: socket @" + sockName + ": " + e);
+    }
+  }
+
+  private void readReleases(LocalSocket c) {
+    byte[] r = new byte[8];
+    try {
+      InputStream in = c.getInputStream();
+      while (true) {
+        int got = 0;
+        while (got < 8) { int k = in.read(r, got, 8 - got); if (k < 0) throw new java.io.EOFException(); got += k; }
+        ByteBuffer bb = ByteBuffer.wrap(r).order(ByteOrder.LITTLE_ENDIAN);
+        int magic = bb.getInt(), idx = bb.getInt();
+        // releases from a client that was already replaced are stale: its buffers came back when it was dropped
+        if (magic == MAGIC_RELEASE && idx >= 0 && idx < bufs.length && client == c) release(idx);
+      }
+    } catch (Exception e) {
+      Log.i("hal: camera " + cam + ": client disconnected");
+      dropClient(c);
     }
   }
 

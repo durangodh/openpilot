@@ -334,8 +334,8 @@ def run():
            "max_temp": ds.maxTempC if sm.seen["deviceState"] else max(phone_temp),
            # home screen (offroad) like the comma 3: started comes from hardwared (ignition), demo mode has only the model
            "mode": os.getenv("S20_MODE", "manager"), "started": ds.started, "onroad": bool(ds.started or model_alive),
-           "thermal": str(ds.thermalStatus) if sm.seen["deviceState"] else "", "mem": ds.memoryUsagePercent,
-           "free_space": round(ds.freeSpacePercent), "panda": str(pandas[0].pandaType) if pandas else "",
+           "thermal": str(ds.thermalStatus) if sm.seen["deviceState"] else "", "mem": ds.memoryUsagePercent if sm.seen["deviceState"] else -1,
+           "free_space": round(ds.freeSpacePercent) if sm.seen["deviceState"] else -1, "panda": str(pandas[0].pandaType) if pandas else "",
            "ignition": any(p.ignitionLine or p.ignitionCan for p in pandas), **info, "navi": navi,
            "settings": {"values": settings_vals, "last": settings.last, "engaged": ss.enabled,
                         "has_long": bool(sm.seen["carParams"] and cp.openpilotLongitudinalControl),
