@@ -249,6 +249,20 @@ cmdloop() {
         rec_toggle)  # the driving screen's record button
           if [ -f $REC_FLAG ]; then rec_stop; else rec_start; fi ;;
         buzz_test) buzz 2 ;;  # `s20buzz`: the boot vibration, to try it
+        buzz_probe)  # `s20buzz probe`: every way to vibrate, one by one 4 s apart, to find the one that moves the motor
+          ( o=$SHARE/buzzprobe.txt; t=/sys/class/timed_output
+            { echo "vibrate_on=$(settings get system vibrate_on) haptic=$(settings get system haptic_feedback_enabled) ringer=$(settings get global mode_ringer)"
+              for d in $t/*; do echo "$d: $(for f in enable intensity force_touch_intensity haptic_engine motor_type multi_freq; do [ -r $d/$f ] && printf '%s=%s ' $f "$(cat $d/$f 2>/dev/null | tr '\n' ' ')"; done)"; done
+              echo "vibrators: $(cmd vibrator_manager list 2>&1 | tr '\n' ' ')"
+            } > $o 2>&1; chmod 644 $o
+            n=1
+            for d in $t/vibrator $t/vib; do
+              [ -w $d/intensity ] && echo 10000 > $d/intensity 2>/dev/null
+              echo "$n: $d/enable 1000 ms -> $(echo 1000 > $d/enable 2>&1 && echo ok)" >> $o; sleep 4; n=$((n + 1))
+            done
+            echo "$n: cmd vibrator_manager oneshot 1000 ms full amplitude -> $(cmd vibrator_manager synced -f -d s20 oneshot -a 1000 255 2>&1 && echo ok)" >> $o; sleep 4; n=$((n + 1))
+            echo "$n: cmd vibrator_manager single 1000 ms -> $(cmd vibrator_manager single -f -d s20 oneshot 1000 2>&1 && echo ok)" >> $o; sleep 4
+            echo "done" >> $o ) & ;;
         thermal)  # read only, for `s20thermal`
           thermal_report > $SHARE/thermal.tmp 2>&1; chmod 644 $SHARE/thermal.tmp; mv -f $SHARE/thermal.tmp $SHARE/thermal.txt ;;
         camhal)  # read only, for `s20camhal`: which camera HAL / buffer allocator interfaces this phone has (direct HAL bridge)

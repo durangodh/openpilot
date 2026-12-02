@@ -1,6 +1,17 @@
 #!/bin/bash
 # The boot vibration (two buzzes) now, to try it; prints which vibrator command worked.
-#   s20buzz
+#   s20buzz          the boot vibration
+#   s20buzz probe    every way to vibrate, numbered, 4 s apart: tell which number buzzed
+if [ "$1" = probe ]; then
+  rm -f /s20share/buzzprobe.txt
+  mkdir -p /s20share/rootcmd && echo "buzz_probe" > /s20share/rootcmd/$(date +%s%N).cmd
+  echo "vibrating 4 ways, one every 4 s: note which numbers buzz"
+  for i in $(seq 1 30); do
+    sleep 1; clear 2>/dev/null; cat /s20share/buzzprobe.txt 2>/dev/null
+    grep -q '^done' /s20share/buzzprobe.txt 2>/dev/null && exit 0
+  done
+  exit 0
+fi
 mkdir -p /s20share/rootcmd && echo "buzz_test" > /s20share/rootcmd/$(date +%s%N).cmd
 sleep 3
 grep "buzz x" /s20share/log/autostart.log | tail -n 1
