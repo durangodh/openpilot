@@ -20,6 +20,13 @@ mnt tmpfs     "$ROOT/tmp"     "-t tmpfs -o mode=1777"
 # shared folder with the Android side (camera bridge, GPS)
 mkdir -p /data/s20pilot/share
 mnt /data/s20pilot/share "$ROOT/s20share" "-o bind"
+# the screen recordings (record button, /sdcard/videos), read only: SFTP / SSH (port 8022) see them at /root/videos
+VID=/data/media/0/videos
+mkdir -p $VID; chown 1023:1023 $VID 2>/dev/null
+if ! grep -q " $ROOT/root/videos " /proc/mounts; then
+  mkdir -p "$ROOT/root/videos"
+  mount -o bind $VID "$ROOT/root/videos" && mount -o remount,bind,ro "$ROOT/root/videos"
+fi
 
 # GPU (tinygrad QCOM) and USB (panda) must be visible
 [ -e "$ROOT/dev/kgsl-3d0" ] || echo "WARN: /dev/kgsl-3d0 missing"
