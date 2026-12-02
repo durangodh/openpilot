@@ -133,7 +133,7 @@ final class OverlayView extends View {
       comma = BitmapFactory.decodeStream(c.getAssets().open("spinner_comma.png"));
       track = BitmapFactory.decodeStream(c.getAssets().open("spinner_track.png"));
       gcLogo = BitmapFactory.decodeStream(c.getAssets().open("gcpilot.png"));  // start screen, as the boot animation
-      gcMark = BitmapFactory.decodeStream(c.getAssets().open("gcmark.png"));   // sidebar, under the settings button
+      gcMark = BitmapFactory.decodeStream(c.getAssets().open("gcmark.png"));   // sidebar, under the settings button (full logo)
     } catch (Exception ignored) {}
     gestures = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
       @Override public boolean onDown(MotionEvent e) { lastTouch = System.currentTimeMillis(); return true; }
@@ -410,8 +410,8 @@ final class OverlayView extends View {
     box.setColor(Color.rgb(80, 80, 80));
     c.drawRoundRect(settingsBtn, 60, 60, box);
     centered(c, "⚙  설정", sw / 2f, 112, 40, Color.WHITE);
-    // the GC mark (G and C of the boot logo) where comma's logo was
-    if (gcMark != null) c.drawBitmap(gcMark, null, new RectF(sw / 2 - 58, 166, sw / 2 + 58, 231), bmp);
+    // the GC pilot logo (as at boot: GC, road line, PILOT) where comma's logo was; the cards start under it
+    if (gcMark != null) c.drawBitmap(gcMark, null, new RectF(sw / 2 - 64, 164, sw / 2 + 64, 292), bmp);
     else if (comma != null) c.drawBitmap(comma, null, new RectF(sw / 2 - 30, 170, sw / 2 + 30, 230), bmp);
     // openpilot's thermal status (ok / overheated / critical, from hardwared) and the hottest sensor
     String thermal = u.optString("thermal");
@@ -423,7 +423,7 @@ final class OverlayView extends View {
     String panda = u.optString("panda");
     boolean ign = u.optBoolean("ignition");
     boolean demo = u.optString("mode").equals("demo");
-    float y = 240, ch = (H - y - 40) / 4f - 20;
+    float y = gcMark != null ? 304 : 240, ch = (H - y - 40) / 4f - 20;
     // network like the comma 3X sidebar: Wi-Fi name and signal (s20/android/autostart.sh netloop -> net.json)
     JSONObject nj = net;
     String ssid = nj.optString("ssid");
