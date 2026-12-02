@@ -5,11 +5,12 @@ final class Geometry {
   static final int FW = 1928, FH = 1208, IX = 4, IY = 64, IW = 1920, IH = 1080;
   float sx, sy, sw, sh, scale;  // visible frame rect and screen px per frame px
 
+  // computed into locals first: the overlay reads these on the UI thread while the GL thread updates them
   void update(int screenW, int screenH) {
-    float a = screenW / (float) screenH;
-    if (IW / (float) IH < a) { sw = IW; sh = IW / a; } else { sh = IH; sw = IH * a; }
-    sx = IX + (IW - sw) / 2f; sy = IY + (IH - sh) / 2f;
-    scale = screenW / sw;
+    float a = screenW / (float) screenH, w, h;
+    if (IW / (float) IH < a) { w = IW; h = IW / a; } else { h = IH; w = IH * a; }
+    sw = w; sh = h; sx = IX + (IW - w) / 2f; sy = IY + (IH - h) / 2f;
+    scale = screenW / w;
   }
   float x(float fx) { return (fx - sx) * scale; }
   float y(float fy) { return (fy - sy) * scale; }

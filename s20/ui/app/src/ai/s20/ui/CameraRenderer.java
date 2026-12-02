@@ -25,6 +25,11 @@ final class CameraRenderer implements GLSurfaceView.Renderer {
   private int prog, texY, texUV, aPos, aTex;
   private FloatBuffer quad;
   volatile float fps;
+  // the camera view starts this many px from the left (the comma 3X sidebar while driving), the rest of the screen
+  private volatile int left;
+  private int vw, vh, appliedLeft = -1;
+
+  void setLeft(int px) { left = px; }
   private long fpsT0 = System.nanoTime(), fpsN;
 
   CameraRenderer(Geometry geo) { this.geo = geo; }
@@ -88,8 +93,16 @@ final class CameraRenderer implements GLSurfaceView.Renderer {
   }
 
   @Override public void onSurfaceChanged(GL10 gl, int width, int height) {
-    GLES20.glViewport(0, 0, width, height);
-    geo.update(width, height);
+    vw = width; vh = height;
+    layout();
+  }
+
+  /** viewport, geometry and the frame crop for the view right of `left` */
+  private void layout() {
+    int l = Math.max(0, Math.min(left, vw - 1));
+    appliedLeft = left;
+    GLES20.glViewport(l, 0, vw - l, vh);
+    geo.update(vw - l, vh);
     // texture coords of the visible part of the frame
     float u0 = geo.sx / Geometry.FW, u1 = (geo.sx + geo.sw) / Geometry.FW;
     float v0 = geo.sy / Geometry.FH, v1 = (geo.sy + geo.sh) / Geometry.FH;
@@ -99,6 +112,8 @@ final class CameraRenderer implements GLSurfaceView.Renderer {
   }
 
   @Override public void onDrawFrame(GL10 gl) {
+    if (left != appliedLeft && vw > 0) layout();
+    GLES20.glClearColor(0, 0, 0, 1); GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
     if (ring == null && !openRing()) { GLES20.glClearColor(0, 0, 0, 1); GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT); return; }
     long id = ring.getLong(24) - 1;
     if (id >= 0 && id != lastId) {

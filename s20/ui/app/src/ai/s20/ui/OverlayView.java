@@ -216,6 +216,7 @@ final class OverlayView extends View {
     // (not in demo mode: no car there, its standing alerts would close the home screen right away)
     else if (homeWhileDriving && u != null && !u.optString("mode").equals("demo")
              && (u.optString("alert_status").equals("userPrompt") || u.optString("alert_status").equals("critical"))) homeWhileDriving = false;
+    if (!(onroad && homeWhileDriving)) cam.setLeft(0);  // the full-screen camera view everywhere else
     if (!fresh && !preview) {
       // like comma's "openpilot failed to start" window: the crash instead of an endless spinner
       double last = u != null ? u.optDouble("t") : 0;
@@ -226,10 +227,21 @@ final class OverlayView extends View {
     if (!onroad && !preview) { homeShown = true; home(c, W, H, u, false); return; }
     if (cam.fps < 1) centered(c, "카메라 켜는 중...", W / 2f, H / 2f, 48, Color.WHITE);
     if (!fresh) { centered(c, "카메라 미리보기 (openpilot 꺼짐)", W / 2f, 80, 40, Color.WHITE); fps(c, W); return; }
-    onroad(c, W, H, u, onroad);
-    // the comma 3X sidebar over the left of the driving view (the rest stays the road)
-    if (onroad && homeWhileDriving) { homeShown = true; home(c, W, H, u, true); }
+    // the comma 3X sidebar while driving: the driving view shrinks to the right of it (camera and everything drawn)
+    int left = onroad && homeWhileDriving ? (int) sidebarW(W) : 0;
+    cam.setLeft(left);
+    if (left == 0) { onroad(c, W, H, u, onroad); return; }
+    c.save();
+    c.translate(left, 0);
+    c.clipRect(0, 0, W - left, H);
+    onroad(c, W - left, H, u, onroad);
+    c.restore();
+    recBtn.offset(left, 0);  // drawn shifted: the tap test is in screen coordinates
+    homeShown = true;
+    home(c, W, H, u, true);
   }
+
+  private static float sidebarW(int W) { return Math.max(300, W * 0.16f); }
 
   // ---- errors (s20uid crash: share/ui_error.json; openpilot stopped: share/op_error.txt from autostart.sh pilotloop) ----
   static final File UI_ERR = new File("/data/s20pilot/share/ui_error.json"), OP_ERR = new File("/data/s20pilot/share/op_error.txt");
@@ -378,7 +390,7 @@ final class OverlayView extends View {
   /** sidebarOnly: just the sidebar, drawn over the driving view (a tap while driving) */
   private void home(Canvas c, int W, int H, JSONObject u, boolean sidebarOnly) {
     if (!sidebarOnly) c.drawColor(BG);
-    float sw = Math.max(300, W * 0.16f), pad = 30;
+    float sw = sidebarW(W), pad = 30;
     // sidebar
     box.setStyle(Paint.Style.FILL); box.setColor(Color.rgb(57, 57, 57));
     c.drawRect(0, 0, sw, H, box);
