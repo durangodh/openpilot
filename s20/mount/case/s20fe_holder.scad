@@ -44,7 +44,7 @@ joints_y = [-27.5, 27.5]; bolt_z = 6.0; bolt_l = 12;
 m3 = 3.4; m3_nut = 6.4;
 /* box on the back at the USB end, one piece with the back plate: inside 26 (along) x 60 (across), 24 deep from the
    phone's back, open to the space behind the phone, closed outside (2.5 mm walls and bottom) */
-box_in = [60, 26, 24]; box_wall = 2.5;
+box_in = [60, 26, 24]; box_wall = 2.5; box_r = 3;
 
 /* EON mount piece (measured, as in s20fe_mount.scad) */
 eon_tilt = 21.47; eon_hole_dx = 13.5; eon_hole_a = 10.455; eon_chan_a = [7.2, 15.35]; eon_chan_b = 19.8;
@@ -105,7 +105,12 @@ module eon_placed_old() {
 module body_solid() {
   rbox([-ox_out, -oy_out, 0], [ox_out, oy_out, ztop], r_out);
   // the box on the back (walls and bottom; it overlaps the back plate so they are one piece)
-  translate([-box_in[0] / 2 - box_wall, -oy_out, box_z0 - box_wall]) cube([box_in[0] + 2 * box_wall, box_y1 + box_wall + oy_out, floor_t - box_z0 + box_wall]);
+  // its outside edges and corners rounded (box_r); its top runs into the back plate square
+  let(x0 = -box_in[0] / 2 - box_wall, x1 = box_in[0] / 2 + box_wall, y0 = -oy_out, y1 = box_y1 + box_wall, z0 = box_z0 - box_wall, z1 = floor_t)
+    hull() for (x = [x0 + box_r, x1 - box_r], y = [y0 + box_r, y1 - box_r]) {
+      translate([x, y, z0 + box_r]) sphere(r = box_r, $fn = 32);
+      translate([x, y, z1 - eps]) cylinder(r = box_r, h = eps, $fn = 32);
+    }
 }
 module body_cuts() {
   // phone pocket (through the front, under the lips) and the air gap under it, inside the ledges
