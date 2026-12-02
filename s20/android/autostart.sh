@@ -498,17 +498,20 @@ sshloop() {
 buzz() {  # n vibrations; which command worked (or that none did) goes to the log
   i=0; how=""
   while [ $i -lt ${1:-1} ]; do
-    if cmd vibrator_manager synced -f -d s20 oneshot 400 > /dev/null 2>&1; then how="vibrator_manager"
+    # the kernel's vibrator first (the Samsung driver the vibrator HAL uses): Android's "cmd vibrator..." can end
+    # without an error yet not vibrate (vibration turned off in the settings, or a usage the settings mute)
+    if [ -w /sys/class/timed_output/vibrator/enable ] && echo 400 > /sys/class/timed_output/vibrator/enable 2>/dev/null; then
+      how="timed_output"
+    elif [ -w /sys/class/leds/vibrator/activate ] && echo 400 > /sys/class/leds/vibrator/duration 2>/dev/null \
+        && echo 1 > /sys/class/leds/vibrator/activate 2>/dev/null; then
+      how="leds/vibrator"
+    elif cmd vibrator_manager synced -f -d s20 oneshot 400 > /dev/null 2>&1; then how="vibrator_manager"
     elif cmd vibrator vibrate -f 400 > /dev/null 2>&1; then how="vibrator -f"
-    elif cmd vibrator vibrate 400 > /dev/null 2>&1; then how="vibrator"
-    elif [ -w /sys/class/leds/vibrator/activate ]; then
-      echo 400 > /sys/class/leds/vibrator/duration 2>/dev/null; echo 1 > /sys/class/leds/vibrator/activate && how="leds/vibrator"
-    elif [ -w /sys/class/timed_output/vibrator/enable ]; then echo 400 > /sys/class/timed_output/vibrator/enable && how="timed_output"
     else how="none worked"
     fi
     sleep 0.8; i=$((i + 1))
   done
-  say "buzz x${1:-1}: $how" >> $LOG/autostart.log
+  say "buzz x${1:-1}: $how (vibrators: $(ls /sys/class/timed_output /sys/class/leds 2>/dev/null | grep -i vib | tr '\n' ' '))" >> $LOG/autostart.log
 }
 
 stop_helpers() {  # the app-request, network and SSH loops (they keep running across "stop"; restart renews them)
