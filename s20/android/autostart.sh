@@ -516,10 +516,11 @@ buzz() {  # n vibrations; which command worked (or that none did) goes to the lo
     # without an error yet not vibrate (vibration turned off in the settings, or a usage the settings mute)
     # Samsung's timed_output driver vibrates at its "intensity" (0..10000), which stays 0 until the vibrator HAL sets
     # it: set it to full first, else enable is accepted and nothing moves
-    t=/sys/class/timed_output/vibrator
+    # this phone's motor is timed_output/vib (`s20buzz probe`: the "vibrator" node takes the command and does nothing)
+    t=/sys/class/timed_output/vib; [ -w $t/enable ] || t=/sys/class/timed_output/vibrator
     [ -w $t/intensity ] && echo 10000 > $t/intensity 2>/dev/null
     if [ -w $t/enable ] && echo 400 > $t/enable 2>/dev/null; then
-      how="timed_output (intensity $(cat $t/intensity 2>/dev/null))"
+      how="$t (intensity $(cat $t/intensity 2>/dev/null))"
     elif [ -w /sys/class/leds/vibrator/activate ] && echo 400 > /sys/class/leds/vibrator/duration 2>/dev/null \
         && echo 1 > /sys/class/leds/vibrator/activate 2>/dev/null; then
       how="leds/vibrator"
