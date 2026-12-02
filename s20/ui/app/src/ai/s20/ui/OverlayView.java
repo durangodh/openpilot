@@ -62,7 +62,7 @@ final class OverlayView extends View {
   private volatile long lastTouch;
   private final RectF settingsBtn = new RectF();
   // screen recorder: the button on the right of the driving screen; autostart.sh records
-  // (screenrecord, 3-minute files in /sdcard/videos) while share/rec.txt exists
+  // (screenrecord, 3-minute files in the chroot's /root/videos) while share/rec.txt exists
   private final RectF recBtn = new RectF();
   static final File REC = new File("/data/s20pilot/share/rec.txt");
   private volatile boolean recording;

@@ -363,9 +363,11 @@ thermal_apply() {
 }
 
 # Screen recorder (the record button on the driving screen): Android's own screenrecord (the
-# hardware video encoder) records the display, in 3-minute files (its longest), to /sdcard/videos/YYYYMMDD-HHMMSS.mp4
-# until stopped (the button again, or offroad). The oldest recordings go while less than 2 GB is free.
-REC_DIR=/data/media/0/videos
+# hardware video encoder) records the display, in 3-minute files (its longest), to YYYYMMDD-HHMMSS.mp4 in the chroot's
+# /root/videos (SFTP / SSH, port 8022) until stopped (the button again, or offroad). The oldest recordings go while
+# less than 2 GB is free. Not /sdcard (/data/media/0): that folder is file-based encrypted and its key is not in this
+# process's keyring (mkdir there failed: "Required key not available"); /data/s20pilot, like the rootfs, is fine.
+REC_DIR=$ROOTFS/root/videos
 REC_FLAG=$RUN/recording
 rec_start() {
   [ -f $REC_FLAG ] && return
@@ -378,7 +380,7 @@ rec_stop() {
   pkill -INT -x screenrecord 2>/dev/null  # SIGINT: screenrecord finishes the file properly
 }
 recloop() {
-  mkdir -p $REC_DIR; chown 1023:1023 $REC_DIR 2>/dev/null
+  mkdir -p $REC_DIR
   say "screen recording on ($REC_DIR)" >> $LOG/autostart.log
   while [ -f $REC_FLAG ]; do
     while [ "$(df -k /data | awk 'NR==2 {print $4}')" -lt 2097152 ]; do
@@ -388,12 +390,8 @@ recloop() {
     f=$REC_DIR/$(date +%Y%m%d-%H%M%S).mp4
     { date +%s; basename $f; } > $SHARE/rec.txt; chmod 644 $SHARE/rec.txt
     screenrecord --bit-rate 4000000 --time-limit 180 $f >> $LOG/autostart.log 2>&1
-    chown 1023:1023 $f 2>/dev/null; chmod 664 $f 2>/dev/null
-    # written straight to /data/media (not through the media provider): ask it to index the file so the gallery app
-    # shows it (both package names: mainline module or the old one)
-    for pkg in com.android.providers.media.module com.google.android.providers.media.module com.android.providers.media; do
-      am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/videos/$(basename $f)" -p $pkg > /dev/null 2>&1
-    done
+    [ -f $f ] || say "screen recording: $f not written (log above)" >> $LOG/autostart.log
+    chmod 644 $f 2>/dev/null
   done
   rm -f $SHARE/rec.txt
   say "screen recording off" >> $LOG/autostart.log

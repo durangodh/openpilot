@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The screen recordings (record button, /sdcard/videos) on a web page for another phone or PC on the same Wi-Fi /
 hotspot: http://<S20 IP>:8088 -- newest first, each playable in the browser (HTTP ranges, so seeking works) or saved.
-Read only: lists and serves *.mp4 from one folder, nothing else. Started by autostart.sh recwebloop (in the chroot,
-the folder bind-mounted read-only at /s20videos)."""
+Read only: lists and serves *.mp4 from one folder, nothing else. Not started by anything yet (in the chroot,
+the recordings are in /root/videos)."""
 import html
 import os
 import re
@@ -11,7 +11,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote
 
-DIR = os.environ.get("RECWEB_DIR", "/s20videos")
+DIR = os.environ.get("RECWEB_DIR", "/root/videos")
 PORT = int(os.environ.get("RECWEB_PORT", "8088"))
 REC = "/s20share/rec.txt"  # the file being recorded right now (rec.txt line 2), not finished yet
 NAME = re.compile(r"^[\w.-]+\.mp4$")
