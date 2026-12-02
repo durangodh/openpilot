@@ -13,5 +13,5 @@ if [ "$1" = probe ]; then
   exit 0
 fi
 mkdir -p /s20share/rootcmd && echo "buzz_test" > /s20share/rootcmd/$(date +%s%N).cmd
-sleep 3
+sleep 5  # two buzzes take ~3 s
 grep "buzz x" /s20share/log/autostart.log | tail -n 1
