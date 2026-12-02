@@ -197,7 +197,11 @@ openpilot 준비 36.0 s → **22.8 s**, 화면 앱 33.6 s → 29.3 s. 2026-12-01
 ### 부팅 화면 (GENESIS, g_blinker 부팅 로고)
 충전기로 켜면 (2026-11-30 측정) 부트로더의 충전 링 ~27 초 (부트로더 ~7 초 + 커널 뒤에도 남아 있는 링 ~20 초: `/data` 암호화 키 준비 4.9→17.2 초) → 부팅 애니메이션 (19.8 초~) → 시작 화면. `ro.bootmode=qmmi` (안드로이드 충전 모드 아님): 링은 부트로더 그림 (`param` 에 없음, `up_param` 없음 → 못 바꿈).
 - **초기 화면 `s20spin`** (`bootspin/`, 충전 링 구간에만): 커널 직후부터 `/data` 가 붙을 때까지 GENESIS 로고 + 도는 스피너 + "openpilot booting" 을 화면에 직접 (DRM dumb buffer) 그림, 가로 거치에 맞게 돌려서. 첫 그림을 올리고 **바로 DRM master 를 놓고** (그 뒤는 버퍼 메모리에만 그림), 백라이트를 켬 (70 %). `/data` (init 의 `/proc/1/mounts`) 또는 post-fs-data 서비스 / 화면 HAL 이 보이면 멈춤, 부팅 애니메이션이 뜨면 종료, 최대 60 초, 충전 모드면 안 함. 로그 `/dev/s20spin.log`. Magisk 부트 이미지 `overlay.d`: SSH `s20bootspin install` (boot 백업 `/data/s20pilot/backup/boot.before_s20spin.img` 처음 한 번, 쓰고 다시 읽어 비교) / `remove` / `status`. 2026-11-30 첫 시도: 링이 검게 바뀌고 그림 안 보임 (백라이트), 화면 HAL (18.99 s) 뒤까지 master 를 쥐어 부팅 뒤에도 검은 화면 → `remove` 로 복구 (mksh 에서 명령 목록 버그 수정 후). 고친 판 미검증.
-- **부팅 애니메이션 / 시작 화면**: 원래대로 (콤마 스피너). 부팅 애니메이션은 `lineage_short_boot` 모듈이 덮어씀 (`s20bootspin status` 에 표시).
+- **부팅 애니메이션 / 시작 화면 (2026-12-02~)**: GC pilot 로고 (글자 없음, 초록 GC + 도로 곡선, 빛이 2초마다 천천히 밝아졌다 어두워짐).
+  삼성 로고 뒤 부팅 애니메이션 (`ui/bootanim/gcpilot.svg` → `node ui/bootanim/make_bootanim.js` → `bootanimation.zip`, 가로 거치에
+  맞게 프레임을 시계 방향 90° 돌림, Magisk 모듈 `s20bootanim`) → 화면 앱 시작 화면 (`ui/app/logo/gcpilot.png`, "openpilot 시작 중"
+  글자 없음, 빌드·문제 안내만). 부팅 애니메이션만 바꾸는 다른 모듈 (`lineage_short_boot`) 은 한 번 끔 (Magisk 앱에서 다시 켤 수 있음),
+  다른 일도 하는 모듈은 경고만 (`autostart.log`).
 
 ### 두 카메라 동시 (콤마 방식, 기본)
 주 카메라(0) = 주행 영상, 초광각(2) = 광각 영상을 **동시에** 씀. 이 폰의 카메라 서비스는 원래 거절함: 카메라마다 비용 100 / 한도

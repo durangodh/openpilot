@@ -52,7 +52,7 @@ final class OverlayView extends View {
   private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG),
       box = new Paint(Paint.ANTI_ALIAS_FLAG), bmp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
   private final Path path = new Path();
-  private Bitmap comma, track;
+  private Bitmap comma, track, gcLogo;
   private final long t0 = System.currentTimeMillis();
   private boolean preview, homeShown;
   // while driving, like the comma 3X: a tap shows the sidebar over the left of the driving view, gone again on a tap
@@ -132,6 +132,7 @@ final class OverlayView extends View {
     try {
       comma = BitmapFactory.decodeStream(c.getAssets().open("spinner_comma.png"));
       track = BitmapFactory.decodeStream(c.getAssets().open("spinner_track.png"));
+      gcLogo = BitmapFactory.decodeStream(c.getAssets().open("gcpilot.png"));  // start screen, as the boot animation
     } catch (Exception ignored) {}
     gestures = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
       @Override public boolean onDown(MotionEvent e) { lastTouch = System.currentTimeMillis(); return true; }
@@ -309,12 +310,22 @@ final class OverlayView extends View {
     c.drawColor(BG);
     float s = Math.min(W, H) * 0.42f, cx = W / 2f, cy = H / 2f - H * 0.05f;
     RectF r = new RectF(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2);
-    if (comma != null) c.drawBitmap(comma, null, r, bmp);
-    if (track != null) {
-      c.save();
-      c.rotate((System.currentTimeMillis() - t0) * 0.36f, cx, cy);  // one turn per second
-      c.drawBitmap(track, null, r, bmp);
-      c.restore();
+    if (gcLogo != null) {
+      // the GC pilot logo of the boot animation, its glow pulsing like there (2 s); no text while it just starts
+      double ph = ((System.currentTimeMillis() - t0) % 2000) / 2000.0;
+      int a = (int) (255 * (0.75 + 0.25 * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph))));
+      int keep = bmp.getAlpha();
+      bmp.setAlpha(a);
+      c.drawBitmap(gcLogo, null, r, bmp);
+      bmp.setAlpha(keep);
+    } else {
+      if (comma != null) c.drawBitmap(comma, null, r, bmp);
+      if (track != null) {
+        c.save();
+        c.rotate((System.currentTimeMillis() - t0) * 0.36f, cx, cy);  // one turn per second
+        c.drawBitmap(track, null, r, bmp);
+        c.restore();
+      }
     }
     // how long the spinner has been up this time (not since the app started: a mode change shows it again for ~20 s,
     // and the "not starting" diagnosis below should not appear in that normal wait)
@@ -324,8 +335,7 @@ final class OverlayView extends View {
     long sec = (now - spinnerSince) / 1000;
     boolean building = BUILDING.exists() && System.currentTimeMillis() - BUILDING.lastModified() < 3 * 3600 * 1000L;
     String pct = building ? buildPercent() : "";
-    centered(c, building ? "업데이트 적용 중 (빌드" + (pct.isEmpty() ? "" : " " + pct + "%") + ")" : "openpilot 시작 중",
-        cx, r.bottom + 90, 46, Color.WHITE);
+    if (building) centered(c, "업데이트 적용 중 (빌드" + (pct.isEmpty() ? "" : " " + pct + "%") + ")", cx, r.bottom + 90, 46, Color.WHITE);
     if (building) {
       long idle = (System.currentTimeMillis() - BUILD_LOG.lastModified()) / 1000;
       if (BUILD_LOG.exists() && idle > 180) {  // nothing written for 3 min: say so, with what the build printed last

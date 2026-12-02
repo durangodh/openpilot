@@ -690,21 +690,32 @@ EOF
 # after an update: the boot animation in the Magisk module follows the repo's (from the next boot); another module
 # replacing the boot animation too would hide ours
 bootanim_sync() {
-  # undo (once): b403cf5 turned lineage_short_boot off; the boot screens are back to how they were
-  L=/data/adb/modules/lineage_short_boot
-  if [ ! -f /data/s20pilot/.lineage_back ] && [ -f $L/disable ] && [ ! -s $L/disable ]; then
-    rm -f $L/disable && say "Magisk module lineage_short_boot on again (from the next boot)"
-  fi
-  touch /data/s20pilot/.lineage_back 2>/dev/null
+  # the GC pilot boot animation (s20/ui/bootanim, after the Samsung logo until the screen app) in our Magisk module,
+  # from the next boot: the module is made when missing and kept equal to the repo's after an update
   ANIM=$S20/ui/bootanim/bootanimation.zip
-  [ -d $MOD ] && [ -f $ANIM ] || return 0
+  [ -f $ANIM ] || return 0
+  if [ ! -f $MOD/module.prop ]; then
+    rm -rf $MOD; mkdir -p $MOD/system/product/media
+    cp -f $ANIM $MOD/system/product/media/bootanimation.zip && chmod 644 $MOD/system/product/media/bootanimation.zip
+  fi
+  printf 'id=s20bootanim\nname=s20 openpilot boot logo\nversion=2\nversionCode=2\nauthor=s20pilot\ndescription=GC pilot boot animation for openpilot on the S20 FE\n' > $MOD/module.prop
+  rm -f $MOD/disable
   for t in $(find $MOD/system -name bootanimation.zip 2>/dev/null); do
     cmp -s $ANIM $t || { cp -f $ANIM $t && chmod 644 $t && say "boot logo updated: $t (from the next boot)"; }
   done
+  # another module that only swaps the boot animation (lineage_short_boot: the Lineage screen at the end of the boot)
+  # would hide ours: turned off once (its 'disable' file, as Magisk's switch; it can be turned on again there);
+  # one that does more is only reported
   for m in /data/adb/modules/*; do
     [ "$m" = "$MOD" ] || [ -f $m/disable ] || [ -f $m/remove ] && continue
-    find $m/system -name 'bootanimation*.zip' 2>/dev/null | grep -q . \
-      && say "WARN: Magisk module $(basename $m) also replaces the boot animation: turn it off in Magisk to see ours"
+    find $m/system -name 'bootanimation*.zip' 2>/dev/null | grep -q . || continue
+    others=$(find $m -type f ! -name 'bootanimation*.zip' ! -name module.prop ! -name '*.md' ! -name 'update*' 2>/dev/null | grep -v META-INF | head -n 1)
+    if [ -z "$others" ] && [ ! -f /data/s20pilot/.gc_bootanim_$(basename $m) ]; then
+      touch $m/disable /data/s20pilot/.gc_bootanim_$(basename $m)
+      say "Magisk module $(basename $m) off (it replaced the boot animation; ours from the next boot)"
+    else
+      say "WARN: Magisk module $(basename $m) also replaces the boot animation: turn it off in Magisk to see ours"
+    fi
   done
   return 0
 }
