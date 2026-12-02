@@ -52,7 +52,7 @@ final class OverlayView extends View {
   private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), text = new Paint(Paint.ANTI_ALIAS_FLAG),
       box = new Paint(Paint.ANTI_ALIAS_FLAG), bmp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
   private final Path path = new Path();
-  private Bitmap comma, track, gcLogo;
+  private Bitmap comma, track, gcLogo, gcMark;
   private final long t0 = System.currentTimeMillis();
   private boolean preview, homeShown;
   // while driving, like the comma 3X: a tap shows the sidebar over the left of the driving view, gone again on a tap
@@ -133,6 +133,7 @@ final class OverlayView extends View {
       comma = BitmapFactory.decodeStream(c.getAssets().open("spinner_comma.png"));
       track = BitmapFactory.decodeStream(c.getAssets().open("spinner_track.png"));
       gcLogo = BitmapFactory.decodeStream(c.getAssets().open("gcpilot.png"));  // start screen, as the boot animation
+      gcMark = BitmapFactory.decodeStream(c.getAssets().open("gcmark.png"));   // sidebar, under the settings button
     } catch (Exception ignored) {}
     gestures = new GestureDetector(c, new GestureDetector.SimpleOnGestureListener() {
       @Override public boolean onDown(MotionEvent e) { lastTouch = System.currentTimeMillis(); return true; }
@@ -409,7 +410,9 @@ final class OverlayView extends View {
     box.setColor(Color.rgb(80, 80, 80));
     c.drawRoundRect(settingsBtn, 60, 60, box);
     centered(c, "⚙  설정", sw / 2f, 112, 40, Color.WHITE);
-    if (comma != null) c.drawBitmap(comma, null, new RectF(sw / 2 - 30, 170, sw / 2 + 30, 230), bmp);
+    // the GC mark (G and C of the boot logo) where comma's logo was
+    if (gcMark != null) c.drawBitmap(gcMark, null, new RectF(sw / 2 - 58, 166, sw / 2 + 58, 231), bmp);
+    else if (comma != null) c.drawBitmap(comma, null, new RectF(sw / 2 - 30, 170, sw / 2 + 30, 230), bmp);
     // openpilot's thermal status (ok / overheated / critical, from hardwared) and the hottest sensor
     String thermal = u.optString("thermal");
     double temp = u.optDouble("max_temp", u.optDouble("cpu_temp"));

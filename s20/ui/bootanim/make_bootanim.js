@@ -22,6 +22,12 @@ const HERE = __dirname, SIZE = 720, FPS = 15, FRAMES = 30;  // 2 s per pulse
   const q = await b.newPage({ viewport: { width: 640, height: 640 }, deviceScaleFactor: 1 });
   await q.setContent(`<body style="margin:0;background:transparent">${svg.replace('GLOW', '1').replace('width="320" height="320"', 'width="640" height="640"')}</body>`);
   await q.screenshot({ path: path.join(HERE, '../app/logo/gcpilot.png'), omitBackground: true });
+  // the home screen sidebar's small mark (where comma's logo was): the G and C only, no road line or lettering
+  const mark = svg.replace('GLOW', '0.8').replace(/<text[^>]*>PILOT<\/text>/, '').replace(/<path d="M90,300[^>]*\/>/, '')
+    .replace('viewBox="35 52 330 330"', 'viewBox="48 100 284 160"').replace('width="320" height="320"', 'width="480" height="270"');
+  const m = await b.newPage({ viewport: { width: 480, height: 270 }, deviceScaleFactor: 1 });
+  await m.setContent(`<body style="margin:0;background:transparent">${mark}</body>`);
+  await m.screenshot({ path: path.join(HERE, '../app/logo/gcmark.png'), omitBackground: true });
   await b.close();
   execFileSync('python3', ['-c', `
 import os, sys, zipfile
