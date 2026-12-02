@@ -783,8 +783,10 @@ update() {
     # an earlier pull that stopped half way (e.g. a file it could not fetch) leaves some files changed, and every later
     # pull then refuses ("local changes would be overwritten"). Nothing on the phone edits this checkout (the S20
     # patches live in the submodules, untouched by this): put the files back as they were committed and try once more
+    # the checkout back to $cur, and files the new commits add that a half-done pull left untracked (they block the
+    # next pull: "untracked working tree files would be overwritten by merge") removed
     say "update: pull failed, putting the checkout back to $cur and trying again" >> $LOG/autostart.log
-    if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git reset -q --hard HEAD && timeout 600 git pull -q --ff-only" >> $LOG/autostart.log 2>&1; then
+    if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git reset -q --hard HEAD && git diff --name-only --diff-filter=A HEAD @{u} | while read f; do [ -e \"\$f\" ] && ! git ls-files --error-unmatch \"\$f\" > /dev/null 2>&1 && rm -f \"\$f\"; done; timeout 600 git pull -q --ff-only" >> $LOG/autostart.log 2>&1; then
       update_result "업데이트 실패 (git pull): $cur 그대로 — 기록: log/autostart.log"; return 1
     fi
   fi
