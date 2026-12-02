@@ -248,6 +248,7 @@ cmdloop() {
           fi ;;
         rec_toggle)  # the driving screen's record button
           if [ -f $REC_FLAG ]; then rec_stop; else rec_start; fi ;;
+        buzz_test) buzz 2 ;;  # `s20buzz`: the boot vibration, to try it
         thermal)  # read only, for `s20thermal`
           thermal_report > $SHARE/thermal.tmp 2>&1; chmod 644 $SHARE/thermal.tmp; mv -f $SHARE/thermal.tmp $SHARE/thermal.txt ;;
         camhal)  # read only, for `s20camhal`: which camera HAL / buffer allocator interfaces this phone has (direct HAL bridge)
@@ -494,9 +495,22 @@ sshloop() {
 }
 
 # vibrate n times (Android 12+: vibrator_manager; older: vibrator). -f: also in silent / do not disturb mode
-buzz() {
-  i=0
+buzz() {  # n vibrations; which command worked (or that none did) goes to the log
+  i=0; how=""
   while [ $i -lt ${1:-1} ]; do
+    if cmd vibrator_manager synced -f -d s20 oneshot 400 > /dev/null 2>&1; then how="vibrator_manager"
+    elif cmd vibrator vibrate -f 400 > /dev/null 2>&1; then how="vibrator -f"
+    elif cmd vibrator vibrate 400 > /dev/null 2>&1; then how="vibrator"
+    elif [ -w /sys/class/leds/vibrator/activate ]; then
+      echo 400 > /sys/class/leds/vibrator/duration 2>/dev/null; echo 1 > /sys/class/leds/vibrator/activate && how="leds/vibrator"
+    elif [ -w /sys/class/timed_output/vibrator/enable ]; then echo 400 > /sys/class/timed_output/vibrator/enable && how="timed_output"
+    else how="none worked"
+    fi
+    sleep 0.8; i=$((i + 1))
+  done
+  say "buzz x${1:-1}: $how" >> $LOG/autostart.log
+}
+]; do
     cmd vibrator_manager synced -f oneshot 250 > /dev/null 2>&1 || cmd vibrator vibrate -f 250 > /dev/null 2>&1 || cmd vibrator vibrate 250 > /dev/null 2>&1
     sleep 0.5; i=$((i + 1))
   done
