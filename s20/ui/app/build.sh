@@ -11,7 +11,8 @@ for f in spinner_comma.png spinner_track.png; do
   head -c 8 $IMG/$f | grep -q PNG || { echo "$IMG/$f is a git lfs pointer: git lfs pull --include='openpilot/selfdrive/assets/images/*'"; exit 1; }
   cp $IMG/$f build/assets/
 done
-cp hud/*.png build/assets/  # g_blinker driving screen pictures (speed_bg, speed_bump, turn / lane-change arrows)
+cp hud/*.png build/assets/
+cp sounds/*.wav build/assets/  # voice prompts (record button: start_record / stop_record, from the g_blinker branch)  # g_blinker driving screen pictures (speed_bg, speed_bump, turn / lane-change arrows)
 "$BT/aapt2" link -o build/base.apk --manifest AndroidManifest.xml -I "$ANDROID_JAR" --min-sdk-version 30 --target-sdk-version 30 -A build/assets
 javac --release 17 -cp "$ANDROID_JAR" -d build/classes $(find src -name '*.java')
 "$BT/d8" --min-api 30 --lib "$ANDROID_JAR" --output build $(find build/classes -name '*.class')

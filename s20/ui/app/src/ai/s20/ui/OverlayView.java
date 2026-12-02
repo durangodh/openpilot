@@ -63,18 +63,30 @@ final class OverlayView extends View {
   private volatile boolean recording;
   private boolean recSeen;
   private long recAsked;
-  private android.speech.tts.TextToSpeech tts;
-  private volatile boolean ttsKorean;
-
-  /** the phone's own text-to-speech in Korean; a short beep where it has no Korean voice */
-  private void say(String words) {
-    android.speech.tts.TextToSpeech t = tts;
-    if (t != null && ttsKorean) {
-      t.speak(words, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "s20rec");
-    } else {
+  /** a voice prompt from the app's assets (start_record.wav / stop_record.wav), at the alert volume; a beep if it fails */
+  private void sayAsset(String wav) {
+    try {
+      android.content.res.AssetFileDescriptor fd = getContext().getAssets().openFd(wav);
+      android.media.MediaPlayer mp = new android.media.MediaPlayer();
+      mp.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM)
+          .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+      mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+      fd.close();
+      JSONObject u = ui;
+      float v = Math.max(0.2f, Math.min(1f, (u != null ? u.optInt("alert_volume", 80) : 80) / 100f));
+      mp.setVolume(v, v);
+      mp.setOnCompletionListener(MediaPlayerRelease.INSTANCE);
+      mp.prepare();
+      mp.start();
+    } catch (Exception e) {
       try { new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 80).startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 200); }
       catch (Exception ignored) {}
     }
+  }
+
+  private enum MediaPlayerRelease implements android.media.MediaPlayer.OnCompletionListener {
+    INSTANCE;
+    @Override public void onCompletion(android.media.MediaPlayer mp) { mp.release(); }
   }
 
   private void recToggle() {
@@ -133,11 +145,6 @@ final class OverlayView extends View {
       }
     });
     alerts = AlertSound.get(c);
-    tts = new android.speech.tts.TextToSpeech(c, status -> {
-      if (status != android.speech.tts.TextToSpeech.SUCCESS || tts == null) return;
-      int r = tts.setLanguage(java.util.Locale.KOREAN);
-      ttsKorean = r != android.speech.tts.TextToSpeech.LANG_MISSING_DATA && r != android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED;
-    });
     Thread t = new Thread(() -> {
       long lastMod = 0, lastNet = 0, lastErr = 0;
       while (true) {
@@ -146,7 +153,7 @@ final class OverlayView extends View {
           lastErr = System.currentTimeMillis(); readErrors();
           boolean was = recording;
           recording = REC.exists();
-          if (was != recording && recSeen) say(recording ? "녹화를 시작합니다" : "녹화를 종료합니다");
+          if (was != recording && recSeen) sayAsset(recording ? "start_record.wav" : "stop_record.wav");  // "녹화를 시작합니다" / "종료합니다"
           recSeen = true;  // not at the app's start (a recording already running)
         }
         try {
