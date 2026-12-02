@@ -69,7 +69,7 @@ final class SettingsView extends FrameLayout {
     panelList.setOrientation(LinearLayout.VERTICAL);
     panelList.setPadding(dp(20), dp(16), dp(8), dp(16));
     // scrolls: on the phone in landscape (~410 dp high) the close button + 5 panels did not fit and "S20" was cut off
-    ScrollView panelScroll = new ScrollView(c);
+    panelScroll = new ScrollView(c);
     panelScroll.addView(panelList);
     row.addView(panelScroll, new LinearLayout.LayoutParams(dp(200), LayoutParams.MATCH_PARENT));
 
@@ -83,7 +83,7 @@ final class SettingsView extends FrameLayout {
     LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
     blp.setMargins(dp(12), dp(16), dp(24), 0);
     right.addView(banner, blp);
-    ScrollView scroll = new ScrollView(c);
+    scroll = new ScrollView(c);
     content = new LinearLayout(c);
     content.setOrientation(LinearLayout.VERTICAL);
     content.setPadding(dp(12), dp(8), dp(36), dp(40));
@@ -100,10 +100,15 @@ final class SettingsView extends FrameLayout {
     postDelayed(this::tick, 500);
   }
 
+  private ScrollView panelScroll, scroll;
+
+  /** always from the first panel (장치) at the top, like the comma 3X, not where it was last closed */
   void open() {
     setVisibility(VISIBLE);
     refresh();
-    show(panel);
+    show(0);
+    panelScroll.scrollTo(0, 0);
+    scroll.scrollTo(0, 0);
   }
 
   private void refresh() {
