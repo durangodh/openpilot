@@ -311,7 +311,7 @@ final class OverlayView extends View {
     float s = Math.min(W, H) * 0.42f, cx = W / 2f, cy = H / 2f - H * 0.05f;
     RectF r = new RectF(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2);
     if (gcLogo != null) {
-      // the GC pilot logo of the boot animation, its glow pulsing like there (2 s); no text while it just starts
+      // the GC pilot logo of the boot animation, its glow pulsing like there (2 s); no status text while it just starts
       double ph = ((System.currentTimeMillis() - t0) % 2000) / 2000.0;
       int a = (int) (255 * (0.75 + 0.25 * (0.5 - 0.5 * Math.cos(2 * Math.PI * ph))));
       int keep = bmp.getAlpha();

@@ -1,5 +1,5 @@
 // Boot animation (Android's, after the Samsung logo until the screen app) and the screen app's start screen logo:
-// the GC pilot logo (gcpilot.svg, no lettering) with its glow slowly pulsing, on black. Boot animation frames are
+// the GC pilot logo (gcpilot.svg) with its glow slowly pulsing, on black. Boot animation frames are
 // turned a quarter clockwise (the panel's portrait pixels) so the logo is upright on the landscape-mounted phone.
 //   node s20/ui/bootanim/make_bootanim.js   (needs playwright + python3)
 //   -> s20/ui/bootanim/bootanimation.zip, s20/ui/app/logo/gcpilot.png
