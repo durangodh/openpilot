@@ -516,10 +516,11 @@ buzz() {  # n vibrations; which command worked (or that none did) goes to the lo
     # without an error yet not vibrate (vibration turned off in the settings, or a usage the settings mute)
     # Samsung's timed_output driver vibrates at its "intensity" (0..10000), which stays 0 until the vibrator HAL sets
     # it: set it to full first, else enable is accepted and nothing moves
-    # this phone's motor is timed_output/vib (`s20buzz probe`: the "vibrator" node takes the command and does nothing)
-    t=/sys/class/timed_output/vib; [ -w $t/enable ] || t=/sys/class/timed_output/vibrator
+    # `s20buzz probe`: timed_output/vibrator at full intensity moves this phone's motor (1 s, felt); "vib" has no
+    # enable file and Android's cmd vibrator_manager reports ok without vibrating
+    t=/sys/class/timed_output/vibrator
     [ -w $t/intensity ] && echo 10000 > $t/intensity 2>/dev/null
-    if [ -w $t/enable ] && echo 400 > $t/enable 2>/dev/null; then
+    if [ -w $t/enable ] && echo 700 > $t/enable 2>/dev/null; then
       how="$t (intensity $(cat $t/intensity 2>/dev/null))"
     elif [ -w /sys/class/leds/vibrator/activate ] && echo 400 > /sys/class/leds/vibrator/duration 2>/dev/null \
         && echo 1 > /sys/class/leds/vibrator/activate 2>/dev/null; then
@@ -528,7 +529,7 @@ buzz() {  # n vibrations; which command worked (or that none did) goes to the lo
     elif cmd vibrator vibrate -f 400 > /dev/null 2>&1; then how="vibrator -f"
     else how="none worked"
     fi
-    sleep 0.8; i=$((i + 1))
+    sleep 1.4; i=$((i + 1))
   done
   say "buzz x${1:-1}: $how (vibrators: $(ls -d /sys/class/timed_output/* /sys/class/leds/*vib* 2>/dev/null | tr '\n' ' ')) (vibrator files: $(ls /sys/class/timed_output/vibrator 2>/dev/null | tr '\n' ' '))" >> $LOG/autostart.log
 }
