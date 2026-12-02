@@ -252,12 +252,6 @@ final class SettingsView extends FrameLayout {
         + "인게이지·해제·거부 효과음은 그대로 납니다.");
     extraToggle("S20AlertCritical", "위급 경고음", "'즉시 핸들을 잡으세요' 같은 위급 경고 소리. 끄면 화면 경고만 나옵니다 "
         + "(주행 중 openpilot 이 멈췄을 때 소리도 같이 꺼짐).");
-    section("전원");
-    LinearLayout r = row("재부팅 / 전원 끄기", "폰 전체를 다시 켜거나 끕니다.");
-    Button rb = button("재부팅", BTN), off = button("전원 끄기", RED);
-    rb.setOnClickListener(v -> confirm("재부팅", "폰을 재부팅할까요?", "재부팅", () -> root("재부팅", "reboot")));
-    off.setOnClickListener(v -> confirm("전원 끄기", "폰을 끌까요?", "전원 끄기", () -> root("전원 끄기", "poweroff")));
-    actions(r, rb, off);
   }
 
   /** like comma's settings (device.py): mount limits, where the device points now, steering calibration progress */
@@ -870,6 +864,12 @@ final class SettingsView extends FrameLayout {
       // "확인 중..." is only the row text; the toast waits for the result
       if (asked[0] > 0 && ts >= asked[0] && ts != shownResult[0] && !msg.endsWith("...")) { shownResult[0] = ts; toast(msg); }
     });
+    // right under the update (moved from the 장치 panel)
+    LinearLayout pw = row("재부팅 / 전원 끄기", "폰 전체를 다시 켜거나 끕니다.");
+    Button rb = button("재부팅", BTN), off = button("전원 끄기", RED);
+    rb.setOnClickListener(v -> confirm("재부팅", "폰을 재부팅할까요?", "재부팅", () -> root("재부팅", "reboot")));
+    off.setOnClickListener(v -> confirm("전원 끄기", "폰을 끌까요?", "전원 끄기", () -> root("전원 끄기", "poweroff")));
+    actions(pw, rb, off);
     LinearLayout r = row("openpilot 다시 시작", "카메라 브리지와 openpilot 을 다시 시작합니다 (git pull 후 등).");
     Button rs = button("다시 시작", BTN);
     rs.setOnClickListener(v -> confirm("openpilot 다시 시작", "다시 시작할까요?", "다시 시작", () -> root("openpilot 다시 시작", "restart")));
