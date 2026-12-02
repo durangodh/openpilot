@@ -4,6 +4,7 @@
 폰 여유 (레진 수축 감안, 한쪽): 옆 0.6 mm, 끝 0.8 mm, 두께 0.4 mm. 화면 위 턱: 긴 변 1.5 mm, 양 끝 3 mm (베젤만 덮음).
 
 - 폰 뒷면과 뒷판 사이 10 mm: 써멀 패드 + 작은 방열판 자리
+- USB 쪽 끝 뒤에 상자 하나 (뒷판과 한 몸): 안쪽 26 × 60 mm, 폰 뒷면에서 24 mm 깊이, 폰 쪽으로 열림 (뒷판 바깥으로 11.5 + 2.5 mm 튀어나옴)
 - 60 mm 팬은 뒷판 **바깥**에 나사 4개(50 mm 간격)로, 공기 구멍 지름 57 mm
 - 뒷판은 팬 구멍과 카메라 앞(카메라 섬 40 × 20 mm 전체 + 둘레 2 mm, 그리고 렌즈 시야 모양으로 계산: 초광각 = openpilot 광각 화면 상하 47° / 좌우 60°, 주 카메라 = 도로 화면)만 열림
 - 아래 모서리와 양 끝은 막힘 (양 끝 조각이 폰 끝을 덮고 잡는 덮개 겸 홀더), USB 쪽 끝에 USB-C·스피커·마이크 구멍 하나
@@ -15,7 +16,7 @@
 |---|---|---|
 | `S20FE_case_1_camera.stl` | 카메라 쪽 끝 (덮개) | 80.7 × 55.7 × 23.3 |
 | `S20FE_case_2_middle_EON.stl` | 가운데 (EON 받침) | 85.1 × 55.0 × 24.6 |
-| `S20FE_case_3_USB.stl` | USB 쪽 끝 (덮개) | 80.7 × 55.7 × 23.3 |
+| `S20FE_case_3_USB.stl` | USB 쪽 끝 (덮개, 뒤 상자 포함) | 80.7 × 55.7 × 37.3 |
 
 다시 만들기: `s20fe_holder.scad` 옆에 EON 조각 STL(`eon_piece.stl`, `EON_Magnetic_Mount_V3_EON_Chinese_Pins.stl`, 저장소에 없음)을 두고
 `for p in shell add cuts eon; do openscad -D "part=\"$p\"" -o $p.stl s20fe_holder.scad; done` 뒤 `build.py` (trimesh + manifold3d)의

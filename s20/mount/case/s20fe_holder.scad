@@ -42,6 +42,9 @@ usb_w = 44; usb_h = 6.4;
 /* joints between the three pieces: 2 x M3 x 12 each, along y in the top and bottom walls' solid part */
 joints_y = [-27.5, 27.5]; bolt_z = 6.0; bolt_l = 12;
 m3 = 3.4; m3_nut = 6.4;
+/* box on the back at the USB end, one piece with the back plate: inside 26 (along) x 60 (across), 24 deep from the
+   phone's back, open to the space behind the phone, closed outside (2.5 mm walls and bottom) */
+box_in = [60, 26, 24]; box_wall = 2.5;
 
 /* EON mount piece (measured, as in s20fe_mount.scad) */
 eon_tilt = 21.47; eon_hole_dx = 13.5; eon_hole_a = 10.455; eon_chan_a = [7.2, 15.35]; eon_chan_b = 19.8;
@@ -60,6 +63,8 @@ ztop = zf + lip_t;                       // body's front face
 ox_out = hx + wall;                      // outer half width
 oy_out = hy + wall;                      // outer half length
 lens_x = ph_w / 2 - cam_from_top - cam_h / 2;
+box_y1 = -hy + box_in[1];               // the box's inside: y -hy .. box_y1 (from the phone's USB end), x +-30
+box_z0 = zb - box_in[2];                // the inside's bottom (below the back plate); the box's outside is box_wall lower
 lens_y = [for (d = lens_from_end) ph_l / 2 - d];
 lens_z = zb - cam_bump;
 // EON piece: its tongue top (x_base) keeps the piece's foot clear of the fan (x <= 30) and its head 3.9 mm over the
@@ -99,6 +104,8 @@ module eon_placed_old() {
 // the tray: back plate, walls, ledges, lips
 module body_solid() {
   rbox([-ox_out, -oy_out, 0], [ox_out, oy_out, ztop], r_out);
+  // the box on the back (walls and bottom; it overlaps the back plate so they are one piece)
+  translate([-box_in[0] / 2 - box_wall, -oy_out, box_z0 - box_wall]) cube([box_in[0] + 2 * box_wall, box_y1 + box_wall + oy_out, floor_t - box_z0 + box_wall]);
 }
 module body_cuts() {
   // phone pocket (through the front, under the lips) and the air gap under it, inside the ledges
@@ -110,6 +117,8 @@ module body_cuts() {
   translate([hx - lip - eps, -oy_out + cover_usb, zb + 0.5]) cube([lip + wall + 2, 2 * oy_out - cover_usb - cover_cam, ztop]);
   // USB end: USB-C, speaker and mic, across the phone's thickness
   translate([-usb_w / 2, -oy_out - 1, (zb + zf) / 2 - usb_h / 2]) cube([usb_w, wall + 2, usb_h]);
+  // the box's inside: 60 x 26 x 24 from the phone's back down (through the back plate and the end ledge)
+  translate([-box_in[0] / 2, -hy, box_z0]) cube([box_in[0], box_in[1], zb - box_z0 + eps]);
   // fan: air hole and 4 screw holes (the fan's own self-tapping screws, from the outside)
   translate([0, fan_y, -1]) cylinder(d = fan_hole, h = floor_t + 2, $fn = 96);
   for (dx = [-1, 1], dy = [-1, 1]) translate([dx * fan_screw / 2, fan_y + dy * fan_screw / 2, -1]) cylinder(d = m3, h = floor_t + 2);
