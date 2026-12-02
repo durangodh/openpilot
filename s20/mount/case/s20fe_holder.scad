@@ -1,7 +1,7 @@
 // Galaxy S20 FE holder for openpilot on the EON magnetic mount, for resin printing (2.5 mm walls).
-// Landscape, screen to the driver, rear camera to the road. The phone (battery out) lies inside a closed tray: its back
-// 10 mm over a 2.5 mm back plate (thermal pad + a small heatsink in between), all four sides closed, its long edges and
-// ends under 2 mm lips. A 60 mm fan is screwed to the back plate's outside over its air hole; the back plate is open
+// Landscape, screen to the driver, rear camera to the road. The phone (battery out) lies inside a tray: its back 10 mm
+// over a 2.5 mm back plate (thermal pad + a small heatsink in between), its bottom edge and both ends closed under 2 mm
+// lips (the end pieces are the covers that hold it), its top edge open between them (side buttons). A 60 mm fan is screwed to the back plate's outside over its air hole; the back plate is open
 // only there and in front of the lenses.
 // Three pieces (each fits a 120 x 67 x 76 mm resin printer standing on its joint face): the two ends slide onto the
 // phone's ends, the middle one (EON post) between them; each joint is held by two M3 x 12 bolts along the top and
@@ -18,7 +18,7 @@ eon_piece = "eon_piece.stl";
 
 /* phone: Galaxy S20 FE */
 ph_l = 159.8; ph_w = 74.5; ph_t = 8.4;
-c_side = 0.3; c_end = 0.3; c_t = 0.2;     // play
+c_side = 0.6; c_end = 0.8; c_t = 0.4;     // play per side (resin shrinks 0.5..1 %: not tight)
 /* camera island on the back: from the camera end and from the top edge, size, height */
 cam_from_end = 8; cam_from_top = 8; cam_len = 40; cam_h = 20; cam_bump = 1.7;
 lens_from_end = [14, 28, 42];             // the three lenses' centres along the island
@@ -35,7 +35,7 @@ r_out = 2.0;       // outer edges rounded
 fan = 60; fan_t = 15; fan_hole = 57; fan_screw = 50; fan_y = -13;
 /* side buttons on the top edge: from the camera end */
 btn_from_end = [18, 94];
-btn_relief = 1.2;  // the top wall is this much thinner inside over the buttons (not pressed)
+open_top = 60;     // the top edge is open for y -60..60 (buttons 18..94 mm from the camera end): the end covers keep 20 mm
 /* USB-C / speaker / mic opening in the USB end wall, vents for the fan's air */
 usb_w = 44; usb_h = 6.4;
 /* joints between the three pieces: 2 x M3 x 12 each, along y in the top and bottom walls' solid part */
@@ -104,8 +104,9 @@ module body_cuts() {
   translate([-hx, -hy, zb]) cube([2 * hx, 2 * hy, zf - zb]);
   translate([-hx + lip, -hy + lip, zf - eps]) cube([2 * (hx - lip), 2 * (hy - lip), lip_t + 1]);
   translate([-hx + ledge, -hy + ledge, floor_t]) cube([2 * (hx - ledge), 2 * (hy - ledge), gap + eps]);
-  // side buttons: a relief inside the top wall
-  translate([hx - eps, ph_l / 2 - btn_from_end[1], zb]) cube([btn_relief, btn_from_end[1] - btn_from_end[0], zf - zb]);
+  // the top edge is open between the two end covers (the side buttons can be pressed): the top wall and its lip end
+  // 0.5 mm over the phone's back plane there
+  translate([hx - lip - eps, -open_top, zb + 0.5]) cube([lip + wall + 2, 2 * open_top, ztop]);
   // USB end: USB-C, speaker and mic, across the phone's thickness
   translate([-usb_w / 2, -oy_out - 1, (zb + zf) / 2 - usb_h / 2]) cube([usb_w, wall + 2, usb_h]);
   // fan: air hole and 4 screw holes (the fan's own self-tapping screws, from the outside)
