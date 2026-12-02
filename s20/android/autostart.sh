@@ -389,6 +389,11 @@ recloop() {
     { date +%s; basename $f; } > $SHARE/rec.txt; chmod 644 $SHARE/rec.txt
     screenrecord --bit-rate 4000000 --time-limit 180 $f >> $LOG/autostart.log 2>&1
     chown 1023:1023 $f 2>/dev/null; chmod 664 $f 2>/dev/null
+    # written straight to /data/media (not through the media provider): ask it to index the file so the gallery app
+    # shows it (both package names: mainline module or the old one)
+    for pkg in com.android.providers.media.module com.google.android.providers.media.module com.android.providers.media; do
+      am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file:///sdcard/videos/$(basename $f)" -p $pkg > /dev/null 2>&1
+    done
   done
   rm -f $SHARE/rec.txt
   say "screen recording off" >> $LOG/autostart.log

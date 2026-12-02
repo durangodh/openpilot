@@ -251,7 +251,8 @@ S20 은 openpilot 이 PC 로 보지만 SD865 는 콤마와 같은 배치 (0-3 �
 ### 화면 녹화 (주행 화면 오른쪽 녹화 버튼)
 누르면 화면 전체를 안드로이드 `screenrecord`(하드웨어 인코더, 4 Mbps)로 녹화, 3분마다 새 파일
 `/sdcard/videos/YYYYMMDD-HHMMSS.mp4`, 다시 누르거나 오프로드가 되면 멈춤. 녹화 중 버튼 안 점이 빨갛게 깜빡임.
-여유 공간이 2 GB 아래면 오래된 녹화부터 지움. (`autostart.sh` rec_toggle / recloop, `OverlayView.recButton`)
+여유 공간이 2 GB 아래면 오래된 녹화부터 지움. 파일마다 미디어 스캔을 요청해 갤러리 앱에도 나옴
+(폰에서 보기: 홈 화면 오른쪽→왼쪽 쓸기 → 안드로이드 화면 → 갤러리 또는 파일 앱 → 내장 저장공간 → videos). (`autostart.sh` rec_toggle / recloop, `OverlayView.recButton`)
 
 ### 재부팅 진동
 재부팅 / 전원 끄기를 누르면 꺼지기 직전에 두 번 진동 (`byeloop`가 `sys.shutdown.requested` / `sys.powerctl`를 0.5초마다 확인).
