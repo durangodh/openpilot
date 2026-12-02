@@ -500,8 +500,12 @@ buzz() {  # n vibrations; which command worked (or that none did) goes to the lo
   while [ $i -lt ${1:-1} ]; do
     # the kernel's vibrator first (the Samsung driver the vibrator HAL uses): Android's "cmd vibrator..." can end
     # without an error yet not vibrate (vibration turned off in the settings, or a usage the settings mute)
-    if [ -w /sys/class/timed_output/vibrator/enable ] && echo 400 > /sys/class/timed_output/vibrator/enable 2>/dev/null; then
-      how="timed_output"
+    # Samsung's timed_output driver vibrates at its "intensity" (0..10000), which stays 0 until the vibrator HAL sets
+    # it: set it to full first, else enable is accepted and nothing moves
+    t=/sys/class/timed_output/vibrator
+    [ -w $t/intensity ] && echo 10000 > $t/intensity 2>/dev/null
+    if [ -w $t/enable ] && echo 400 > $t/enable 2>/dev/null; then
+      how="timed_output (intensity $(cat $t/intensity 2>/dev/null))"
     elif [ -w /sys/class/leds/vibrator/activate ] && echo 400 > /sys/class/leds/vibrator/duration 2>/dev/null \
         && echo 1 > /sys/class/leds/vibrator/activate 2>/dev/null; then
       how="leds/vibrator"
@@ -511,7 +515,7 @@ buzz() {  # n vibrations; which command worked (or that none did) goes to the lo
     fi
     sleep 0.8; i=$((i + 1))
   done
-  say "buzz x${1:-1}: $how (vibrators: $(ls /sys/class/timed_output /sys/class/leds 2>/dev/null | grep -i vib | tr '\n' ' '))" >> $LOG/autostart.log
+  say "buzz x${1:-1}: $how (vibrators: $(ls -d /sys/class/timed_output/* /sys/class/leds/*vib* 2>/dev/null | tr '\n' ' ')) (vibrator files: $(ls /sys/class/timed_output/vibrator 2>/dev/null | tr '\n' ' '))" >> $LOG/autostart.log
 }
 
 stop_helpers() {  # the app-request, network and SSH loops (they keep running across "stop"; restart renews them)

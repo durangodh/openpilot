@@ -3,4 +3,4 @@
 #   s20buzz
 mkdir -p /s20share/rootcmd && echo "buzz_test" > /s20share/rootcmd/$(date +%s%N).cmd
 sleep 3
-grep "buzz x" /s20share/log/autostart.log | tail -n 3
+grep "buzz x" /s20share/log/autostart.log | tail -n 1
