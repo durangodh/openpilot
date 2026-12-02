@@ -510,11 +510,6 @@ buzz() {  # n vibrations; which command worked (or that none did) goes to the lo
   done
   say "buzz x${1:-1}: $how" >> $LOG/autostart.log
 }
-]; do
-    cmd vibrator_manager synced -f oneshot 250 > /dev/null 2>&1 || cmd vibrator vibrate -f 250 > /dev/null 2>&1 || cmd vibrator vibrate 250 > /dev/null 2>&1
-    sleep 0.5; i=$((i + 1))
-  done
-}
 
 stop_helpers() {  # the app-request, network and SSH loops (they keep running across "stop"; restart renews them)
   for l in cmdloop netloop sshloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
