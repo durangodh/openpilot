@@ -27,7 +27,8 @@ lens_from_end = [14, 28, 42];             // the three lenses' centres along the
 wall = 2.5;        // side and end walls
 floor_t = 2.5;     // back plate
 gap = 10.0;        // space between the back plate and the phone's back (thermal pad + heatsink)
-lip = 1.5;         // lips over the screen's edge
+lip = 1.5;         // lips over the screen's long edges
+end_lip = 3.0;     // lips over the screen's ends (the covers): over the bezel only, clear of the front camera
 lip_t = 2.0;
 ledge = 5.5;       // ledges under the phone's back along both long edges and both ends (solid: the joints' bolts run in them)
 r_out = 2.0;       // outer edges rounded
@@ -102,7 +103,7 @@ module body_solid() {
 module body_cuts() {
   // phone pocket (through the front, under the lips) and the air gap under it, inside the ledges
   translate([-hx, -hy, zb]) cube([2 * hx, 2 * hy, zf - zb]);
-  translate([-hx + lip, -hy + lip, zf - eps]) cube([2 * (hx - lip), 2 * (hy - lip), lip_t + 1]);
+  translate([-hx + lip, -hy + end_lip, zf - eps]) cube([2 * (hx - lip), 2 * (hy - end_lip), lip_t + 1]);
   translate([-hx + ledge, -hy + ledge, floor_t]) cube([2 * (hx - ledge), 2 * (hy - ledge), gap + eps]);
   // the top edge is open between the two end covers (the side buttons can be pressed): the top wall and its lip end
   // 0.5 mm over the phone's back plane there
