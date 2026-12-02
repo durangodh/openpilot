@@ -110,16 +110,18 @@ final class OverlayView extends View {
 
   /** the record button: a ring, and inside it a dot that blinks red twice a second while recording */
   private void recButton(Canvas c, int W, int H) {
-    // right edge, just above the navi panel (bottom right, from y 747 in EON coordinates)
-    recBtn.set(er(1977), ey(594), er(2110), ey(727));  // 133 px (EON), right / bottom edge as before
+    // right edge, just above the navi panel (bottom right, from y 747 in EON coordinates); 146 px (EON, was 133: +10 %),
+    // right / bottom edge as before, ring and dot scaled with it
+    final float k = 1.1f, d = 133 * k;
+    recBtn.set(er(2110 - d), ey(727 - d), er(2110), ey(727));
     float s = recBtn.width();
-    float cx = recBtn.centerX(), cy = recBtn.centerY(), r = s / 2 - 4 * S;
-    box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(7 * S); box.setColor(Color.argb(102, 255, 255, 255));
+    float cx = recBtn.centerX(), cy = recBtn.centerY(), r = s / 2 - 4 * k * S;
+    box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(7 * k * S); box.setColor(Color.argb(102, 255, 255, 255));
     c.drawCircle(cx, cy, r, box);
     box.setStyle(Paint.Style.FILL); box.setStrokeWidth(0);
     boolean on = recording && (System.currentTimeMillis() / 500) % 2 == 0;
     box.setColor(on ? Color.argb(153, 255, 0, 0) : Color.argb(77, 0, 0, 0));
-    c.drawCircle(cx, cy, r - 28 * S, box);
+    c.drawCircle(cx, cy, r - 28 * k * S, box);
   }
   private final SimpleDateFormat clock = new SimpleDateFormat("M월 d일 (E)  HH:mm", Locale.KOREAN);
 
