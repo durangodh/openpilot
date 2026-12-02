@@ -1,3 +1,8 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:5495a8ed712d4dae80aca135416b982155aa44da616d3b988c71c3e6a96d74db
-size 1075
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="35 52 330 330" width="320" height="320">
+<!-- GC pilot logo: G and C as green arcs and the road curve under them, with a glow -->
+<defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/></feMerge></filter>
+<g id="logo"><path d="M172.90,144.00 A56,56 0 1 0 186.00,180.10 L140.08,180.00" fill="none" stroke="#4ADE80" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><path d="M307.60,140.40 A56,56 0 1 0 307.60,219.60" fill="none" stroke="#2DD4BF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/><path d="M90,300 Q200,270 310,300" fill="none" stroke="#4ADE80" stroke-width="5" stroke-linecap="round"/></g></defs>
+<g id="halo" filter="url(#glow)" opacity="GLOW"><use href="#logo"/></g>
+<use href="#logo"/>
+<text x="200" y="352" text-anchor="middle" font-family="Inter, Helvetica, Arial, sans-serif" font-size="24" font-weight="700" letter-spacing="9" fill="#A7F3D0">PILOT</text>
+</svg>
