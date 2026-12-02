@@ -1,6 +1,6 @@
 #!/bin/bash
-# The boot vibration (two buzzes) now, to try it; prints which vibrator command worked.
-#   s20buzz          the boot vibration
+# The reboot / power-off vibration (two buzzes) now, to try it; prints which vibrator command worked.
+#   s20buzz          the reboot vibration
 #   s20buzz probe    every way to vibrate, numbered, 4 s apart: tell which number buzzed
 if [ "$1" = probe ]; then
   rm -f /s20share/buzzprobe.txt

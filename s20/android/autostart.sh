@@ -248,7 +248,7 @@ cmdloop() {
           fi ;;
         rec_toggle)  # the driving screen's record button
           if [ -f $REC_FLAG ]; then rec_stop; else rec_start; fi ;;
-        buzz_test) buzz 2 ;;  # `s20buzz`: the boot vibration, to try it
+        buzz_test) buzz 2 ;;  # `s20buzz`: the reboot vibration, to try it
         buzz_probe)  # `s20buzz probe`: every way to vibrate, one by one 4 s apart, to find the one that moves the motor
           ( o=$SHARE/buzzprobe.txt; t=/sys/class/timed_output
             { echo "vibrate_on=$(settings get system vibrate_on) haptic=$(settings get system haptic_feedback_enabled) ringer=$(settings get global mode_ringer)"
@@ -508,6 +508,20 @@ sshloop() {
   done
 }
 
+# two vibrations the moment the phone starts to reboot or power off (the power menu, APM, the settings button): Android
+# sets sys.shutdown.requested first thing (ShutdownThread), seconds before processes are killed; sys.powerctl covers a
+# plain "reboot". TERM is ignored so init's shutdown does not cut the buzz short.
+byeloop() {
+  trap '' TERM
+  while true; do
+    if [ -n "$(getprop sys.shutdown.requested)$(getprop sys.powerctl)" ]; then
+      say "phone shutting down ($(getprop sys.shutdown.requested)$(getprop sys.powerctl))" >> $LOG/autostart.log
+      buzz 2; exit 0
+    fi
+    sleep 0.5
+  done
+}
+
 # vibrate n times (Android 12+: vibrator_manager; older: vibrator). -f: also in silent / do not disturb mode
 buzz() {  # n vibrations; which command worked (or that none did) goes to the log
   i=0; how=""
@@ -535,7 +549,7 @@ buzz() {  # n vibrations; which command worked (or that none did) goes to the lo
 }
 
 stop_helpers() {  # the app-request, network and SSH loops (they keep running across "stop"; restart renews them)
-  for l in cmdloop netloop sshloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
+  for l in cmdloop netloop sshloop byeloop; do alive $l && kill "$(cat $RUN/$l.pid)" 2>/dev/null; rm -f $RUN/$l.pid; done
   pkill -f "sshd -D -e -f /root/openpilot/s20/ssh" 2>/dev/null
 }
 
@@ -569,6 +583,7 @@ start() {
   if ! alive cmdloop; then setsid sh $SELF cmdloop > /dev/null 2>&1 & echo $! > $RUN/cmdloop.pid; fi  # app requests
   if ! alive netloop; then setsid sh $SELF netloop > /dev/null 2>&1 & echo $! > $RUN/netloop.pid; fi  # Wi-Fi state
   if ! alive sshloop; then setsid sh $SELF sshloop > /dev/null 2>&1 & echo $! > $RUN/sshloop.pid; fi  # SSH (APM)
+  if ! alive byeloop; then setsid sh $SELF byeloop > /dev/null 2>&1 & echo $! > $RUN/byeloop.pid; fi  # buzz on reboot
   if alive pilotloop || pgrep -f "autostart.sh pilotloop" > /dev/null; then say "already running (autostart.sh restart to restart)"; return; fi
   say "start, mode $(mode)"
   echo "autostart_start $(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks; chmod 666 $SHARE/boot_marks 2>/dev/null
@@ -600,12 +615,6 @@ start_screen() {
   say "started: openpilot, screen app (camera and full speed while driving)"
   bootwarn_report 2>/dev/null
   echo "screen_app $(cut -d' ' -f1 /proc/uptime)" >> $SHARE/boot_marks
-  # two vibrations once per phone boot (not on a restart): the phone is up and openpilot is starting
-  boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)
-  if [ -n "$boot_id" ] && [ "$(cat $RUN/boot_id 2>/dev/null)" != "$boot_id" ]; then
-    echo "$boot_id" > $RUN/boot_id
-    buzz 2
-  fi
 }
 
 stop() {
@@ -635,7 +644,7 @@ stop() {
 }
 
 status() {
-  for l in powerloop camloop pilotloop cmdloop netloop sshloop; do alive $l && say "$l running" || say "$l NOT running"; done
+  for l in powerloop camloop pilotloop cmdloop netloop sshloop byeloop; do alive $l && say "$l running" || say "$l NOT running"; done
   pgrep -f s20cam.Main > /dev/null && say "camera bridge (s20cam) running" || say "camera bridge NOT running"
   say "mode: $(mode), camera: $(cammode)"
   say "unlock warning skip: $(bootwarn_state), this boot: ro.bootmode=$(getprop ro.bootmode)"
@@ -803,6 +812,7 @@ case "$1" in
   netloop) netloop ;;
   buzz) buzz ${2:-1} ;;
   sshloop) sshloop ;;
+  byeloop) byeloop ;;
   pilotloop) pilotloop ;;
   *) sed -n '2,13p' $0 ;;
 esac
