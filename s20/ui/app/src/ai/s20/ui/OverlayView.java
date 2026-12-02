@@ -242,6 +242,8 @@ final class OverlayView extends View {
     }
   }
 
+  private long spinnerSince, spinnerDrawn;
+
   /** comma 3 style spinner: the comma with a turning ring, shown until openpilot (s20uid) is up */
   private void spinner(Canvas c, int W, int H) {
     c.drawColor(BG);
@@ -254,7 +256,12 @@ final class OverlayView extends View {
       c.drawBitmap(track, null, r, bmp);
       c.restore();
     }
-    long sec = (System.currentTimeMillis() - t0) / 1000;
+    // how long the spinner has been up this time (not since the app started: a mode change shows it again for ~20 s,
+    // and the "not starting" diagnosis below should not appear in that normal wait)
+    long now = System.currentTimeMillis();
+    if (now - spinnerDrawn > 2000) spinnerSince = now;
+    spinnerDrawn = now;
+    long sec = (now - spinnerSince) / 1000;
     boolean building = BUILDING.exists() && System.currentTimeMillis() - BUILDING.lastModified() < 3 * 3600 * 1000L;
     String pct = building ? buildPercent() : "";
     centered(c, building ? "업데이트 적용 중 (빌드" + (pct.isEmpty() ? "" : " " + pct + "%") + ")" : "openpilot 시작 중",
@@ -267,8 +274,8 @@ final class OverlayView extends View {
       } else {
         centered(c, "몇 분 걸릴 수 있습니다 · 진행: APM tmux log", cx, r.bottom + 150, 30, GREY);
       }
-    } else if (sec > 45) {
-      // openpilot not up after 45 s: why (who stopped it, if someone did) and what its log says last
+    } else if (sec > 60) {
+      // openpilot not up after 60 s of spinner: why (who stopped it, if someone did) and what its log says last
       centered(c, "openpilot 이 시작되지 않고 있습니다 — 최근 기록:", cx, r.bottom + 150, 30, WARN);
       tailLines(c, W, H, r.bottom + 190, OP_LOG, 6, stopReason());
     }
