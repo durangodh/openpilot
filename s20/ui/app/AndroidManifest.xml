@@ -11,6 +11,10 @@
       <action android:name="android.intent.action.MAIN"/>
       <category android:name="android.intent.category.HOME"/>
     </intent>
+    <!-- the text-to-speech engine (the record button's voice) -->
+    <intent>
+      <action android:name="android.intent.action.TTS_SERVICE"/>
+    </intent>
   </queries>
   <application android:label="s20 openpilot" android:hardwareAccelerated="true">
     <!-- also a HOME app: set as the default home screen it comes up after boot like the comma 3 (s20/android/autostart.sh) -->

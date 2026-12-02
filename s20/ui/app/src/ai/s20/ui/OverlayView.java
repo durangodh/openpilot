@@ -61,7 +61,21 @@ final class OverlayView extends View {
   private final RectF recBtn = new RectF();
   static final File REC = new File("/data/s20pilot/share/rec.txt");
   private volatile boolean recording;
+  private boolean recSeen;
   private long recAsked;
+  private android.speech.tts.TextToSpeech tts;
+  private volatile boolean ttsKorean;
+
+  /** the phone's own text-to-speech in Korean; a short beep where it has no Korean voice */
+  private void say(String words) {
+    android.speech.tts.TextToSpeech t = tts;
+    if (t != null && ttsKorean) {
+      t.speak(words, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "s20rec");
+    } else {
+      try { new android.media.ToneGenerator(android.media.AudioManager.STREAM_MUSIC, 80).startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 200); }
+      catch (Exception ignored) {}
+    }
+  }
 
   private void recToggle() {
     if (System.currentTimeMillis() - recAsked < 1500) return;  // one tap, one request
@@ -71,9 +85,7 @@ final class OverlayView extends View {
       File tmp = new File(dir, System.nanoTime() + ".tmp"), out = new File(dir, tmp.getName().replace(".tmp", ".cmd"));
       try (java.io.FileOutputStream f = new java.io.FileOutputStream(tmp)) { f.write("rec_toggle".getBytes(StandardCharsets.UTF_8)); }
       tmp.setReadable(true, false); tmp.setWritable(true, false);
-      tmp.renameTo(out);
-      android.widget.Toast.makeText(getContext(), recording ? "화면 녹화 멈춤" : "화면 녹화 시작 (/sdcard/videos, 3분마다 새 파일)",
-                                    android.widget.Toast.LENGTH_SHORT).show();
+      tmp.renameTo(out);  // the voice says when it started / stopped (the state comes back in rec.txt)
     } catch (Exception e) {
       android.widget.Toast.makeText(getContext(), "녹화 요청 실패: " + e.getMessage(), android.widget.Toast.LENGTH_SHORT).show();
     }
@@ -82,15 +94,15 @@ final class OverlayView extends View {
   /** the record button: a ring, and inside it a dot that blinks red twice a second while recording */
   private void recButton(Canvas c, int W, int H) {
     // right edge, just above the navi panel (bottom right, from y 747 in EON coordinates)
-    recBtn.set(er(1920), ey(537), er(2110), ey(727));
+    recBtn.set(er(1977), ey(594), er(2110), ey(727));  // 133 px (EON), right / bottom edge as before
     float s = recBtn.width();
-    float cx = recBtn.centerX(), cy = recBtn.centerY(), r = s / 2 - 5 * S;
-    box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(10 * S); box.setColor(Color.argb(102, 255, 255, 255));
+    float cx = recBtn.centerX(), cy = recBtn.centerY(), r = s / 2 - 4 * S;
+    box.setStyle(Paint.Style.STROKE); box.setStrokeWidth(7 * S); box.setColor(Color.argb(102, 255, 255, 255));
     c.drawCircle(cx, cy, r, box);
     box.setStyle(Paint.Style.FILL); box.setStrokeWidth(0);
     boolean on = recording && (System.currentTimeMillis() / 500) % 2 == 0;
     box.setColor(on ? Color.argb(153, 255, 0, 0) : Color.argb(77, 0, 0, 0));
-    c.drawCircle(cx, cy, r - 40 * S, box);
+    c.drawCircle(cx, cy, r - 28 * S, box);
   }
   private final SimpleDateFormat clock = new SimpleDateFormat("M월 d일 (E)  HH:mm", Locale.KOREAN);
 
@@ -121,11 +133,22 @@ final class OverlayView extends View {
       }
     });
     alerts = AlertSound.get(c);
+    tts = new android.speech.tts.TextToSpeech(c, status -> {
+      if (status != android.speech.tts.TextToSpeech.SUCCESS || tts == null) return;
+      int r = tts.setLanguage(java.util.Locale.KOREAN);
+      ttsKorean = r != android.speech.tts.TextToSpeech.LANG_MISSING_DATA && r != android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED;
+    });
     Thread t = new Thread(() -> {
       long lastMod = 0, lastNet = 0, lastErr = 0;
       while (true) {
         if (System.currentTimeMillis() - lastNet > 2000) { lastNet = System.currentTimeMillis(); net = SettingsView.readJson(NET); }
-        if (System.currentTimeMillis() - lastErr > 1000) { lastErr = System.currentTimeMillis(); readErrors(); recording = REC.exists(); }
+        if (System.currentTimeMillis() - lastErr > 1000) {
+          lastErr = System.currentTimeMillis(); readErrors();
+          boolean was = recording;
+          recording = REC.exists();
+          if (was != recording && recSeen) say(recording ? "녹화를 시작합니다" : "녹화를 종료합니다");
+          recSeen = true;  // not at the app's start (a recording already running)
+        }
         try {
           long m = UI.lastModified();
           if (m != lastMod) {
@@ -858,7 +881,7 @@ final class OverlayView extends View {
 
   private String camModeLabel = "";
 
-  /** what the camera bridge runs (cam_active.txt): " · 두 카메라 (직접)" (both straight from the camera HAL, the default), " · 두 카메라" (through the camera service), " · 광각" (ultra-wide alone) or "" */
+  /** what the camera bridge runs (cam_active.txt): " · 듀얼" (both cameras, from the HAL or through the camera service), " · 광각" (ultra-wide alone) or "" */
   private String camLabel() {
     long now = android.os.SystemClock.elapsedRealtime();
     if (now - wideChecked > 2000) {
@@ -866,7 +889,7 @@ final class OverlayView extends View {
       String m;
       try { m = new String(java.nio.file.Files.readAllBytes(new java.io.File("/data/s20pilot/share/cam_active.txt").toPath())).trim(); }
       catch (Exception e) { m = ""; }
-      camModeLabel = m.equals("uw") ? " · 광각" : m.equals("dual") ? " · 두 카메라" : m.equals("hal") ? " · 두 카메라 (직접)" : "";
+      camModeLabel = m.equals("uw") ? " · 광각" : (m.equals("dual") || m.equals("hal")) ? " · 듀얼" : "";
       wideOn = !camModeLabel.isEmpty();
     }
     return camModeLabel;
