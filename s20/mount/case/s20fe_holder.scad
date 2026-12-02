@@ -20,7 +20,7 @@ eon_piece = "eon_piece.stl";
 ph_l = 159.8; ph_w = 74.5; ph_t = 8.4;
 c_side = 0.6; c_end = 0.8; c_t = 0.4;     // play per side (resin shrinks 0.5..1 %: not tight)
 /* camera island on the back: from the camera end and from the top edge, size, height */
-cam_from_end = 8; cam_from_top = 8; cam_len = 40; cam_h = 20; cam_bump = 1.7;
+cam_from_end = 8; cam_from_top = 8; cam_len = 40; cam_h = 20; cam_bump = 1.7; cam_margin = 2;
 lens_from_end = [14, 28, 42];             // the three lenses' centres along the island
 
 /* body */
@@ -118,6 +118,9 @@ module body_cuts() {
   // up/down and 60 deg along, + 1 mm. Main (second lens): the road frame, 13 deg up/down and 20 deg along, + 30 %.
   cone(lens_y[0], 1.07, 1.70);
   cone(lens_y[1], 0.30, 0.47);
+  // and the whole island (40 x 20 mm) + 2 mm around it, straight through the back plate
+  translate([ph_w / 2 - cam_from_top - cam_h - cam_margin, ph_l / 2 - cam_from_end - cam_len - cam_margin, -1])
+    cube([cam_h + 2 * cam_margin, cam_len + 2 * cam_margin, lens_z + 1]);
   // joints: bolt hole along y, the head's pocket on one side and the nut's slot on the other, both open to the back
   bx = hx - ledge / 2 + wall / 2;   // middle of the wall + ledge
   for (j = joints_y, sx = [-1, 1]) {
