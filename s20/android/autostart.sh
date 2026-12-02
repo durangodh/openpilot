@@ -725,7 +725,13 @@ update() {
   # comma's big-GPU models (big_*_tinygrad.pkl, hundreds of MB in git lfs) are not used here: never downloaded (they
   # made the pull run past its time limit and stop half way, 2026-11-30)
   if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git config lfs.fetchexclude 'openpilot/selfdrive/modeld/models/big_*' && timeout 600 git pull -q --ff-only" >> $LOG/autostart.log 2>&1; then
-    update_result "업데이트 실패 (git pull): $cur 그대로"; return 1
+    # an earlier pull that stopped half way (e.g. a file it could not fetch) leaves some files changed, and every later
+    # pull then refuses ("local changes would be overwritten"). Nothing on the phone edits this checkout (the S20
+    # patches live in the submodules, untouched by this): put the files back as they were committed and try once more
+    say "update: pull failed, putting the checkout back to $cur and trying again" >> $LOG/autostart.log
+    if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && git reset -q --hard HEAD && timeout 600 git pull -q --ff-only" >> $LOG/autostart.log 2>&1; then
+      update_result "업데이트 실패 (git pull): $cur 그대로 — 기록: log/autostart.log"; return 1
+    fi
   fi
   # submodules (opendbc, panda, ...) follow the pulled commit; the S20 patches are put back by launch_s20.sh
   if ! sh $S20/chroot/enter_chroot.sh "cd /root/openpilot && bash s20/submodules.sh" >> $LOG/autostart.log 2>&1; then
