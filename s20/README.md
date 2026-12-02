@@ -253,6 +253,11 @@ S20 은 openpilot 이 PC 로 보지만 SD865 는 콤마와 같은 배치 (0-3 �
 `/sdcard/videos/YYYYMMDD-HHMMSS.mp4`, 다시 누르거나 오프로드가 되면 멈춤. 녹화 중 버튼 안 점이 빨갛게 깜빡임.
 여유 공간이 2 GB 아래면 오래된 녹화부터 지움. (`autostart.sh` rec_toggle / recloop, `OverlayView.recButton`)
 
+### 재부팅 진동
+재부팅 / 전원 끄기를 누르면 꺼지기 직전에 두 번 진동 (`byeloop`가 `sys.shutdown.requested` / `sys.powerctl`를 0.5초마다 확인).
+이 폰의 모터는 `/sys/class/timed_output/vibrator` (세기 10000으로 맞춘 뒤 `enable`). 안드로이드 `cmd vibrator_manager`는
+ok가 나와도 떨리지 않음. 시험: `s20buzz` (두 번), `s20buzz probe` (방법별로 하나씩).
+
 ### 조향 튜닝 (캐럿 방식, `controls/carrot_lat.py`)
 ajouatom/openpilot carrot-wip 의 조향 설정을 master 토크 제어기에 옮김. 설정 → 차로 → "조향 튜닝 (캐럿 방식)", 1초 안에 반영,
 기본은 모두 꺼짐 / 학습값 그대로. `LateralTorqueCustom` (토크 계수·마찰·P/I 게인·피드포워드 배율을 직접; master 의 PID 는
