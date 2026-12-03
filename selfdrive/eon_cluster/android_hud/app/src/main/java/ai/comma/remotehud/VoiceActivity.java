@@ -28,6 +28,7 @@ public class VoiceActivity extends Activity implements RecognitionListener {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SpeechRecognizer recognizer;
+    private CarMic carMic;
     private boolean done;
 
     static void cancelActive() {
@@ -52,7 +53,11 @@ public class VoiceActivity extends Activity implements RecognitionListener {
         }
         recognizer = SpeechRecognizer.createSpeechRecognizer(this);
         recognizer.setRecognitionListener(this);
-        recognizer.startListening(VoiceAssistant.recognizerIntent(this));
+        carMic = new CarMic(this);
+        carMic.acquire(() -> {
+            if (done || recognizer == null) return;
+            recognizer.startListening(VoiceAssistant.recognizerIntent(this));
+        });
         handler.postDelayed(() -> end(null, "시간 초과"), TIMEOUT_MS);
     }
 
@@ -60,6 +65,7 @@ public class VoiceActivity extends Activity implements RecognitionListener {
         if (done) return;
         done = true;
         handler.removeCallbacksAndMessages(null);
+        if (carMic != null) carMic.release();
         VoiceAssistant assistant = VoiceAssistant.get();
         if (assistant != null) {
             if (text != null) {
