@@ -14,6 +14,7 @@ import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.Build;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -230,6 +231,7 @@ public final class VoiceAssistant {
             recognizer = SpeechRecognizer.createSpeechRecognizer(context);
             recognizer.setRecognitionListener(new ServiceListener(mySession));
             holdListenFocus();
+            watchRecordings();
             recognizer.startListening(recognizerIntent(context));
         } catch (Exception e) {
             Log.w(TAG, "service recognizer failed", e);
@@ -303,7 +305,69 @@ public final class VoiceAssistant {
         listenFocus = null;
     }
 
+    /**
+     * Diagnostics (2026-12-04): with nMirror's "Android 녹음에 차량 마이크 사용" on, the navigation
+     * apps' voice search hears the car microphone but this assistant does not. nMirror injects the
+     * car microphone into recordings of the usual sources unless the recording "uses another input".
+     * While listening, log every active recording's source and input device (25 = the injected
+     * mix, 15 = the phone's own microphone) to hud-session.log, so the recognizer's actual route
+     * is known before anything is changed.
+     */
+    private AudioManager.AudioRecordingCallback recordingWatch;   // main thread only
+    private String lastRecordingNote = "";
+
+    private void watchRecordings() {
+        final AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio == null || recordingWatch != null) return;
+        lastRecordingNote = "";
+        recordingWatch = new AudioManager.AudioRecordingCallback() {
+            @Override
+            public void onRecordingConfigChanged(List<android.media.AudioRecordingConfiguration> configs) {
+                noteRecordings(configs);
+            }
+        };
+        try {
+            audio.registerAudioRecordingCallback(recordingWatch, main);
+            noteRecordings(audio.getActiveRecordingConfigurations());
+        } catch (Exception e) {
+            recordingWatch = null;
+        }
+    }
+
+    private void noteRecordings(List<android.media.AudioRecordingConfiguration> configs) {
+        StringBuilder out = new StringBuilder();
+        for (android.media.AudioRecordingConfiguration c : configs) {
+            android.media.AudioDeviceInfo device = null;
+            try {
+                device = c.getAudioDevice();
+            } catch (Exception ignored) {
+            }
+            out.append(" [src=").append(c.getClientAudioSource())
+                    .append(" dev=").append(device == null ? "?" : String.valueOf(device.getType()))
+                    .append(device == null || device.getAddress().isEmpty() ? "" : "/" + device.getAddress())
+                    .append(" rate=").append(c.getClientFormat().getSampleRate())
+                    .append(Build.VERSION.SDK_INT >= 29 && c.isClientSilenced() ? " silenced" : "")
+                    .append(']');
+        }
+        String note = out.length() == 0 ? " none" : out.toString();
+        if (note.equals(lastRecordingNote)) return;
+        lastRecordingNote = note;
+        HudDiagnostics.log("voice-rec:" + note);
+    }
+
+    private void unwatchRecordings() {
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (audio != null && recordingWatch != null) {
+            try {
+                audio.unregisterAudioRecordingCallback(recordingWatch);
+            } catch (Exception ignored) {
+            }
+        }
+        recordingWatch = null;
+    }
+
     private void destroyRecognizer() {
+        unwatchRecordings();
         releaseListenFocus();
         if (recognizer != null) {
             try {
