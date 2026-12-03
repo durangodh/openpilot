@@ -99,7 +99,6 @@ public final class VoiceAssistant {
 
     VoiceAssistant(Context context, EonLink eon) {
         this.context = context.getApplicationContext();
-        this.carMic = new CarMic(this.context);
         this.eon = eon;
         instance = this;
     }
@@ -197,7 +196,6 @@ public final class VoiceAssistant {
     /** Last partial transcript: used when the final result is empty or times out. */
     private volatile String lastPartial = "";
     private AudioFocusRequest listenFocus;  // main thread only
-    private final CarMic carMic;            // main thread only
 
     /**
      * Listens inside the HUD service so nothing is drawn on the phone screen: nMirror
@@ -232,17 +230,7 @@ public final class VoiceAssistant {
             recognizer = SpeechRecognizer.createSpeechRecognizer(context);
             recognizer.setRecognitionListener(new ServiceListener(mySession));
             holdListenFocus();
-            // Through the car's hands-free microphone when one is connected (CarMic).
-            final SpeechRecognizer started = recognizer;
-            carMic.acquire(() -> {
-                if (mySession != session || state != State.LISTENING || recognizer != started) return;
-                try {
-                    started.startListening(recognizerIntent(context));
-                } catch (Exception e) {
-                    Log.w(TAG, "service recognizer failed", e);
-                    launchActivityFallback();
-                }
-            });
+            recognizer.startListening(recognizerIntent(context));
         } catch (Exception e) {
             Log.w(TAG, "service recognizer failed", e);
             launchActivityFallback();
@@ -316,7 +304,6 @@ public final class VoiceAssistant {
     }
 
     private void destroyRecognizer() {
-        carMic.release();
         releaseListenFocus();
         if (recognizer != null) {
             try {

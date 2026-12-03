@@ -39,9 +39,6 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 리모컨 음성 비서(VoiceActivity 가 전경에서만 듣는다) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- 음성 비서가 차량 핸즈프리 마이크(블루투스 통화 음성 연결)로 듣는다(CarMic) -->
-    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
 
     <application
         android:allowBackup="false"
