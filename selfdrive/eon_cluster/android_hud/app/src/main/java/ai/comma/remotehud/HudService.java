@@ -435,6 +435,7 @@ public final class HudService extends Service {
         if (previous < 0 || previous == dpi || !running.get()) return;
         // 미러링이 붙거나(dpi 내려감) 끊긴(dpi 올라감) 순간의 온도.
         logTemperature(dpi > previous ? "mirror-end" : "mirror-start");
+        if (dpi < previous) scheduleMirrorStartNavCheck();
         long launchAge = SystemClock.elapsedRealtime() - lastNavLaunchElapsed;
         // 미러링이 끊겨 dpi 가 다시 커질 때(시동 끔 등)는 네비를 건드리지 않는다.
         if (lastNavLaunchElapsed == 0L || launchAge < DPI_RESTART_MIN_AGE_MS || dpi > previous) {
@@ -446,6 +447,51 @@ public final class HudService extends Service {
         densityHandler.removeCallbacks(densityRestart);
         densityHandler.postDelayed(densityRestart, DPI_RESTART_SETTLE_MS);
         HudDiagnostics.log("nav-dpi " + previous + "->" + dpi + " launch-age=" + launchAge + " restart-pending");
+    }
+
+    /**
+     * 부팅 뒤 미러링이 붙은 직후, 선택한 네비가 화면 앞에 있는지 다시 본다(2026-12-04).
+     *
+     * 12-04 06:35 부팅: 티맵을 부팅 때 띄웠고(30초) 앞에 있는 것까지 확인했는데, 15초 뒤 미러링이
+     * 붙으며 기본 화면이 1440x3200@450 -> 800x480@160 으로 바뀌자 인트로 화면에 있던 티맵
+     * 프로세스가 죽고 화면 없이 다시 떠서 바탕화면만 남았다. 다시 띄우던 경로 둘은 모두 돌지 않았다:
+     * nMirror 캡처 화면 이름으로 찾는 재동기화는 새 nMirrorOS 에서 그 화면이 보이지 않아
+     * ("display-added id=2 gone") 불리지 않고, dpi 재시작은 HudService 가 직접 띄운 기록이 없어
+     * ("launch-age" = 부팅 뒤 경과 시간) keep 으로 끝났다. 네이버는 이 화면 변경을 스스로 넘긴다.
+     *
+     * 앞에 있으면 아무것도 하지 않는다. 주행 중 다시 연결될 때 사용자가 일부러 바탕화면에 둔 것을
+     * 건드리지 않도록 부팅 뒤 5분 안에서만 한다.
+     */
+    private static final long MIRROR_NAV_CHECK_WINDOW_MS = 300_000L;
+    private static final long[] MIRROR_NAV_CHECK_AT_MS = {3000L, 10000L};
+    private final AtomicBoolean mirrorNavCheckRunning = new AtomicBoolean(false);
+
+    private void scheduleMirrorStartNavCheck() {
+        if (SystemClock.elapsedRealtime() > MIRROR_NAV_CHECK_WINDOW_MS) return;
+        if (!mirrorNavCheckRunning.compareAndSet(false, true)) return;
+        final Context context = this;
+        new Thread(() -> {
+            try {
+                long waited = 0L;
+                for (long at : MIRROR_NAV_CHECK_AT_MS) {
+                    SystemClock.sleep(at - waited);
+                    waited = at;
+                    if (!running.get()) return;
+                    int selected = AppPrefs.getNavApp(context);
+                    if (selected == 0) return;
+                    if (isNavAppForegroundOnMirror(context, selected)) continue;
+                    HudDiagnostics.log("nav-relaunch app=" + selected
+                            + " reason=not-foreground-after-mirror-start");
+                    mapResumeElapsed = SystemClock.elapsedRealtime() + 3000L;
+                    if (launchNavAppOnMirrorDisplay(context, selected)) {
+                        synchronizeNMirrorSelection(context, selected);
+                    }
+                    mapResumeElapsed = SystemClock.elapsedRealtime() + 500L;
+                }
+            } finally {
+                mirrorNavCheckRunning.set(false);
+            }
+        }, "hud-mirror-nav-check").start();
     }
 
     private void restartNavForDensity() {
