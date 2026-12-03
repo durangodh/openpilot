@@ -125,13 +125,45 @@ final class TmapBridge {
     }
 
     /** 후킹 스레드(신호 저장소 단일 스레드, 원래 메서드 실행 뒤). 참조만 저장한다. */
-    void onSignalInfo(Object repository, Object info) {
+    void onSignalInfo(Class<?> owner, Object repository, Object info) {
         signalInfo = info;
-        signalLights = field(repository, "currentTrafficSignalInfo");
+        signalLights = currentSignal(owner, repository);
         signalAt = SystemClock.elapsedRealtime();
         if (!loggedFirstSignal && info != null) {
             loggedFirstSignal = true;
-            TmapHudLog.line("first traffic signal: " + info);
+            TmapHudLog.line("first traffic signal (" + owner.getName() + "): " + info);
+        }
+    }
+
+    private static final String SIGNAL_INFO = "com.skt.tmap.engine.navigation.util.TrafficSignalInfo";
+    private final Map<Class<?>, Field> signalFields = new HashMap<>();
+
+    /**
+     * 저장소가 계산해 둔 현재 신호(TrafficSignalInfo). 엔진 쪽은 currentTrafficSignalInfo, 앱 쪽은
+     * 난독화된 정적 필드라 이름 대신 형으로 찾는다.
+     */
+    private Object currentSignal(Class<?> owner, Object repository) {
+        Field f;
+        synchronized (signalFields) {
+            if (!signalFields.containsKey(owner)) {
+                Field found = null;
+                for (Field candidate : owner.getDeclaredFields()) {
+                    if (SIGNAL_INFO.equals(candidate.getType().getName())) {
+                        candidate.setAccessible(true);
+                        found = candidate;
+                        break;
+                    }
+                }
+                if (found == null) TmapHudLog.line("field missing: TrafficSignalInfo in " + owner.getName());
+                signalFields.put(owner, found);
+            }
+            f = signalFields.get(owner);
+        }
+        if (f == null) return null;
+        try {
+            return f.get(java.lang.reflect.Modifier.isStatic(f.getModifiers()) ? null : repository);
+        } catch (Throwable ignored) {
+            return null;
         }
     }
 

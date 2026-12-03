@@ -45,8 +45,9 @@ public final class TmapHudModule implements IXposedHookLoadPackage {
             "com.skt.tmap.engine.navigation.NavigationManager";
     private static final String RG_DATA =
             "com.skt.tmap.engine.navigation.data.RGData";
-    private static final String SIGNAL_REPOSITORY =
-            "com.skt.tmap.engine.navigation.TrafficSignalInfoRepository";
+    private static final String[] SIGNAL_REPOSITORIES = {
+            "com.skt.tmap.trafficlight.TrafficSignalInfoRepository",
+            "com.skt.tmap.engine.navigation.TrafficSignalInfoRepository"};
     private static final String SIGNAL_STATE =
             "com.skt.tmap.engine.navigation.data.TrafficSignalStateInfo";
     private static final String MAP_VIEW = "com.skt.tmap.vsm.map.VSMMapView";
@@ -258,26 +259,39 @@ public final class TmapHudModule implements IXposedHookLoadPackage {
         }
     }
 
+    /**
+     * 신호등 저장소는 둘이다. 2026-12-03 실차(11.8.4.4075): 폰에는 신호등이 나오는데 일주일치 기록에
+     * 신호 줄이 하나도 없었다. 앱 화면은 com.skt.tmap.trafficlight 쪽 저장소를 쓰고, 지금까지 후킹한
+     * 엔진 쪽(engine.navigation) 저장소는 불리지 않는다. 둘 다 같은
+     * onSignalInfoChanged(TrafficSignalStateInfo) 를 거치므로(C-ITS 수신도 이 메서드로 넘어온다)
+     * 있는 것은 모두 후킹한다.
+     */
     private static int hookTrafficSignal(ClassLoader cl, final TmapBridge bridge) {
-        try {
-            Class<?> repo = cl.loadClass(SIGNAL_REPOSITORY);
-            Method m = repo.getDeclaredMethod("onSignalInfoChanged", cl.loadClass(SIGNAL_STATE));
-            XposedBridge.hookMethod(m, new XC_MethodHook() {
-                @Override
-                protected void afterHookedMethod(MethodHookParam param) {
-                    try {
-                        bridge.onSignalInfo(param.thisObject, param.args[0]);
-                    } catch (Throwable t) {
-                        TmapHudLog.ex("hook-signal", t);
+        int hooked = 0;
+        for (String name : SIGNAL_REPOSITORIES) {
+            try {
+                Class<?> repo = cl.loadClass(name);
+                Method m = repo.getDeclaredMethod("onSignalInfoChanged", cl.loadClass(SIGNAL_STATE));
+                final Class<?> owner = repo;
+                XposedBridge.hookMethod(m, new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        try {
+                            bridge.onSignalInfo(owner, param.thisObject, param.args[0]);
+                        } catch (Throwable t) {
+                            TmapHudLog.ex("hook-signal", t);
+                        }
                     }
-                }
-            });
-            TmapHudLog.line("hooked TrafficSignalInfoRepository.onSignalInfoChanged");
-            return 1;
-        } catch (Throwable t) {
-            TmapHudLog.ex("hookTrafficSignal", t);
-            return 0;
+                });
+                TmapHudLog.line("hooked " + name + ".onSignalInfoChanged");
+                hooked++;
+            } catch (ClassNotFoundException missing) {
+                TmapHudLog.line("no signal repository " + name);
+            } catch (Throwable t) {
+                TmapHudLog.ex("hookTrafficSignal " + name, t);
+            }
         }
+        return hooked > 0 ? 1 : 0;
     }
 
     private static int hookMapViews(ClassLoader cl, final TmapMapCapture map) {
