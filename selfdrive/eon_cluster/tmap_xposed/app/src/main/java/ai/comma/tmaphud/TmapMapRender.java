@@ -96,6 +96,7 @@ final class TmapMapRender {
     private boolean background = true;
     private long lastLocationAt;
     private volatile double carLat, carLon;   // 마지막 맵매칭 위치(HUD 내 차 자리 확인용)
+    private java.lang.ref.WeakReference<View> lastShown;   // 메인 스레드: 마지막으로 보이던 화면 지도
     private final TmapCarMarker carMarker = new TmapCarMarker();
     private Boolean tmapIconVisible;
     private long lastEncodeAt;
@@ -407,7 +408,12 @@ final class TmapMapRender {
     /** 메인 스레드. 화면 지도가 보이면 그 카메라를, 아니면 엔진 주행 모드를 쓴다. */
     private void syncCamera() {
         if (engine == null) return;
-        View sourceView = screen.largestMapView(false);
+        // 2026-12-03: 화면에 보이는 지도를 먼저 고른다. 붙어 있는 것 중 가장 큰 것을 골랐더니, 주행
+        // 화면 지도가 아래 띠(주행종료) 때문에 메인 화면 지도보다 작을 때 가려진 메인 화면 지도가
+        // 뽑혔다. 그 지도는 보이지 않으므로 "뒤에서 주행" 모드로 넘어가 메인 지도의 축척·이동 모드를
+        // 베꼈고, 켜자마자 안심주행으로 들어간 경우 메인 지도가 아직 내 위치로 가기 전이라 HUD 에
+        // 서울 시청 부근 넓은 지도가 그대로 남았다(자동 안심주행 b69 뒤 실차).
+        View sourceView = sourceMapView();
         Object source = sourceView == null ? null : inv(sourceView, "mapEngine");
         boolean visible = sourceView != null && source != null && sourceView.isShown()
                 && sourceView.getWindowVisibility() == View.VISIBLE;
@@ -535,8 +541,24 @@ final class TmapMapRender {
         }
     }
 
+    /**
+     * 메인 스레드. 따라갈 화면 지도: 지금 보이는 것 중 가장 큰 것, 티맵이 뒤로 가 아무것도 안 보이면
+     * 마지막으로 보이던 것(주행 화면), 그것도 없으면 붙어 있는 것 중 가장 큰 것.
+     */
+    private View sourceMapView() {
+        View shown = screen.largestMapView(true);
+        if (shown != null) {
+            if (lastShown == null || lastShown.get() != shown) {
+                lastShown = new java.lang.ref.WeakReference<>(shown);
+            }
+            return shown;
+        }
+        View last = lastShown == null ? null : lastShown.get();
+        return last != null && last.isAttachedToWindow() ? last : screen.largestMapView(false);
+    }
+
     private Object mainEngine() {
-        View view = screen.largestMapView(false);
+        View view = sourceMapView();
         return view == null ? null : inv(view, "mapEngine");
     }
 
