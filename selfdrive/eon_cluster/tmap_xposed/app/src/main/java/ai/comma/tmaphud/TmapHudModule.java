@@ -90,6 +90,7 @@ public final class TmapHudModule implements IXposedHookLoadPackage {
         hooks += hookRGData(cl, bridge);
         hooks += hookTrafficSignal(cl, bridge);
         hooks += hookMapViews(cl, map);
+        TmapMusic.install(cl);
         final TmapAutoSafeDrive auto = new TmapAutoSafeDrive(bridge);
         hookApplication(bridge, map, images, render, discovery, loader, auto);
         hookAutoSafeDrive(auto);

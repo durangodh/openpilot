@@ -169,3 +169,9 @@
 폰 화면이 아닌 화면(엔미러 등)에서는 창 포커스가 5초 동안 없으면 포커스 없이 시작한다.
 무엇을 기다리는지는 `tmap_hud.log`의 `auto safe drive` 줄에 남는다. 끄려면
 `/sdcard/Android/data/com.skt.tmap.ku/files/tmap_hud_no_safedrive` 파일을 만든다.
+
+## 음악 정보
+티맵 안에서 에이닷(NUGU)이 트는 음악의 곡명·가수를 HUD 로 보낸다(`TmapMusic`). 네이버 모듈과 같은
+통로(같은 폰의 HUD 앱 `127.0.0.1:7215`, `NMUS1`)를 쓰고, 에이닷 코어의
+`AudioPlayerStateFlow.onStateChanged(State, Context)` 에서 상태와 곡 카드(`content.title`,
+`content.subtitle1`)를 읽는다. 재생 중에는 10초마다 다시 보낸다.
