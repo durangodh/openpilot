@@ -1,0 +1,49 @@
+name: Copy the HUD app signing secrets to GCpilot
+
+# One time: the HUD app / navi module signing key (4 secrets) from this repository into durangodh/GCpilot, so GC pilot
+# builds keep the same signature (installed apps update in place). Needs GCPILOT_SECRETS_TOKEN here: a fine-grained
+# token for GCpilot with "Secrets: Read and write". The values never appear in the log (masked, piped to gh).
+
+on:
+  push:
+    branches: [claude/lucid-shannon-loxop1]
+    paths:
+      - ".github/workflows/copy-hud-signing-to-gcpilot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GCPILOT_SECRETS_TOKEN }}
+      KEYSTORE_BASE64: ${{ secrets.REMOTE_HUD_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.REMOTE_HUD_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.REMOTE_HUD_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.REMOTE_HUD_KEY_PASSWORD }}
+      TARGET: durangodh/GCpilot
+    steps:
+      - name: Check the key (the HUD app certificate)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for n in GH_TOKEN KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            [ -n "${!n}" ] || { echo "missing: $n"; exit 1; }
+          done
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/k.p12"
+          sha=$(keytool -list -v -storetype PKCS12 -keystore "$RUNNER_TEMP/k.p12" -storepass:env KEYSTORE_PASSWORD \
+                  -alias "$KEY_ALIAS" | awk '/SHA256:/ {print $2}' | tr -d ':' | tr 'A-F' 'a-f')
+          rm -f "$RUNNER_TEMP/k.p12"
+          echo "certificate SHA-256: $sha"
+          [ "$sha" = "8864e2b9ad307f5f189de9c747697854275089fc81296d6fbb5b2a9576d23c06" ]
+      - name: Copy to GCpilot
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$KEYSTORE_BASE64" | gh secret set REMOTE_HUD_KEYSTORE_BASE64 -R "$TARGET"
+          printf '%s' "$KEYSTORE_PASSWORD" | gh secret set REMOTE_HUD_KEYSTORE_PASSWORD -R "$TARGET"
+          printf '%s' "$KEY_ALIAS" | gh secret set REMOTE_HUD_KEY_ALIAS -R "$TARGET"
+          printf '%s' "$KEY_PASSWORD" | gh secret set REMOTE_HUD_KEY_PASSWORD -R "$TARGET"
+          gh secret list -R "$TARGET"
