@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="560" font-family="'Noto Sans CJK KR','Noto Sans KR',sans-serif" font-size="17">
+<rect width="980" height="560" fill="#fff"/>
+<text x="30" y="42" font-size="24" font-weight="bold">폰 내비 → 순정 HUD (이온 없이) 배선도</text>
+<g fill="#f3f4f6" stroke="#374151" stroke-width="2">
+<rect x="30" y="110" width="210" height="150" rx="8"/><rect x="360" y="110" width="230" height="150" rx="8"/>
+<rect x="720" y="80" width="230" height="110" rx="8"/><rect x="640" y="310" width="310" height="210" rx="8" fill="#e0f2fe"/>
+<rect x="30" y="370" width="270" height="130" rx="8"/></g>
+<text x="50" y="145" font-weight="bold">차량 M-CAN</text><text x="50" y="175">순정 내비 · 순정 HUD</text><text x="50" y="205">(지금 배선 그대로)</text>
+<text x="380" y="145" font-weight="bold">지금 달린 변환기</text><text x="380" y="172">CANBridge-LS</text><text x="380" y="215">왼쪽: 저속 (차량)</text><text x="380" y="240">오른쪽: 고속 (판다)</text>
+<text x="740" y="115" font-weight="bold">이온 판다</text><text x="740" y="142">그대로 두거나 빼도 됨</text>
+<text x="660" y="345" font-weight="bold">새 보드 (이것 1개만 구입)</text><text x="660" y="372">ESP32-S3-RS485-CAN</text>
+<text x="660" y="412">CAN 단자  H · L</text><text x="660" y="442">DC 단자  VIN · GND</text><text x="660" y="482" fill="#b91c1c" font-weight="bold">CAN 120Ω 점퍼는 NC</text>
+<text x="50" y="405" font-weight="bold">시동 연동 12V (IGN, 퓨즈 2A)</text><text x="50" y="435">차체 접지</text><text x="50" y="475" fill="#b91c1c">상시 전원(B+) 금지</text>
+<g fill="none" stroke-width="4">
+<path d="M240 170H360" stroke="#15803d"/><path d="M240 200H360" stroke="#ea580c"/>
+<path d="M590 140H720" stroke="#15803d"/><path d="M590 165H720" stroke="#ea580c"/>
+<path d="M625 140V406H655" stroke="#15803d"/><path d="M605 165V420H655" stroke="#ea580c"/>
+<path d="M300 400H540V436H655" stroke="#dc2626"/><path d="M300 430H520V450H655" stroke="#111"/></g>
+<circle cx="625" cy="140" r="7" fill="#15803d"/><circle cx="605" cy="165" r="7" fill="#ea580c"/>
+<text x="250" y="160" fill="#15803d">H</text><text x="250" y="222" fill="#ea580c">L</text>
+<text x="640" y="130" fill="#15803d">H</text><text x="640" y="188" fill="#ea580c">L</text>
+<text x="345" y="290">● 고속 쪽 H·L에 나란히 연결</text>
+</svg>
