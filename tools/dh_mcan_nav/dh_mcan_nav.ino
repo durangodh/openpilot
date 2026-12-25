@@ -11,8 +11,9 @@
 //   - Sending is off until it is switched on at http://<board IP>/ (kept over restarts). Off means
 //     listen-only: the board does not even acknowledge frames.
 //
-// CAN: the board's own terminals (TX 15, RX 16, high-speed chip) on the high-speed side of the
-// existing M-CAN converter, in parallel with the panda. Jumper NC. 100 kbit/s.
+// CAN: the board's own terminals (TX 15, RX 16, high-speed chip) on the HUD section of the MM-CAN
+// (centre terminals of the toggle switch), where the EON's panda is tapped in too: the gateway panda
+// then takes our frames for the EON's and holds the AVN's back. Jumper NC. 100 kbit/s.
 // Arduino-ESP32 3.x, "ESP32S3 Dev Module", USB CDC On Boot: Enabled; library ArduinoJson 7.
 #include <Arduino.h>
 #include <stdarg.h>

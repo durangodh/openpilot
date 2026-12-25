@@ -1,23 +1,157 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="980" height="560" font-family="'Noto Sans CJK KR','Noto Sans KR',sans-serif" font-size="17">
-<rect width="980" height="560" fill="#fff"/>
-<text x="30" y="42" font-size="24" font-weight="bold">폰 내비 → 순정 HUD (이온 없이) 배선도</text>
-<g fill="#f3f4f6" stroke="#374151" stroke-width="2">
-<rect x="30" y="110" width="210" height="150" rx="8"/><rect x="360" y="110" width="230" height="150" rx="8"/>
-<rect x="720" y="80" width="230" height="110" rx="8"/><rect x="640" y="310" width="310" height="210" rx="8" fill="#e0f2fe"/>
-<rect x="30" y="370" width="270" height="130" rx="8"/></g>
-<text x="50" y="145" font-weight="bold">차량 M-CAN</text><text x="50" y="175">순정 내비 · 순정 HUD</text><text x="50" y="205">(지금 배선 그대로)</text>
-<text x="380" y="145" font-weight="bold">지금 달린 변환기</text><text x="380" y="172">CANBridge-LS</text><text x="380" y="215">왼쪽: 저속 (차량)</text><text x="380" y="240">오른쪽: 고속 (판다)</text>
-<text x="740" y="115" font-weight="bold">이온 판다</text><text x="740" y="142">그대로 두거나 빼도 됨</text>
-<text x="660" y="345" font-weight="bold">새 보드 (이것 1개만 구입)</text><text x="660" y="372">ESP32-S3-RS485-CAN</text>
-<text x="660" y="412">CAN 단자  H · L</text><text x="660" y="442">DC 단자  VIN · GND</text><text x="660" y="482" fill="#b91c1c" font-weight="bold">CAN 120Ω 점퍼는 NC</text>
-<text x="50" y="405" font-weight="bold">시동 연동 12V (IGN, 퓨즈 2A)</text><text x="50" y="435">차체 접지</text><text x="50" y="475" fill="#b91c1c">상시 전원(B+) 금지</text>
-<g fill="none" stroke-width="4">
-<path d="M240 170H360" stroke="#15803d"/><path d="M240 200H360" stroke="#ea580c"/>
-<path d="M590 140H720" stroke="#15803d"/><path d="M590 165H720" stroke="#ea580c"/>
-<path d="M625 140V406H655" stroke="#15803d"/><path d="M605 165V420H655" stroke="#ea580c"/>
-<path d="M300 400H540V436H655" stroke="#dc2626"/><path d="M300 430H520V450H655" stroke="#111"/></g>
-<circle cx="625" cy="140" r="7" fill="#15803d"/><circle cx="605" cy="165" r="7" fill="#ea580c"/>
-<text x="250" y="160" fill="#15803d">H</text><text x="250" y="222" fill="#ea580c">L</text>
-<text x="640" y="130" fill="#15803d">H</text><text x="640" y="188" fill="#ea580c">L</text>
-<text x="345" y="290">● 고속 쪽 H·L에 나란히 연결</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2093 2080" width="2093" height="2080" font-family="'Noto Sans CJK KR','Noto Sans KR',sans-serif"><rect width="2093" height="2080" fill="#fff"/>
+<text x="1046" y="50" font-size="31" text-anchor="middle" fill="#111" font-weight='bold'>엠캔 HUD 배선도 · 지금 구조 + ESP32 보드 (이온 없이 폰 내비 → 순정 HUD)</text>
+<rect x="45" y="82" width="2003" height="434" rx="20" fill="#fafafa" stroke="#999" stroke-width="3" stroke-dasharray="14 9"/>
+<text x="75" y="124" font-size="29" text-anchor="start" fill="#111" font-weight='bold'>① 계기판 뒤 (변경 없음)</text>
+<rect x="45" y="605" width="2003" height="494" rx="20" fill="#fafafa" stroke="#999" stroke-width="3" stroke-dasharray="14 9"/>
+<text x="75" y="647" font-size="29" text-anchor="start" fill="#111" font-weight='bold'>② 핸들 밑 (변경 없음)</text>
+<rect x="45" y="1196" width="2003" height="700" rx="20" fill="#fafafa" stroke="#999" stroke-width="3" stroke-dasharray="14 9"/>
+<text x="75" y="1238" font-size="29" text-anchor="start" fill="#111" font-weight='bold'>③ 스위치 (여기에 ESP32 추가)</text>
+<path d="M508 224H598V441H1046" fill="none" stroke="#e57373" stroke-width="6"/>
+<path d="M508 269H576V466H1077" fill="none" stroke="#64b5f6" stroke-width="6"/>
+<path d="M1046 299V1220" fill="none" stroke="#e57373" stroke-width="6"/>
+<path d="M1077 299V1220" fill="none" stroke="#64b5f6" stroke-width="6"/>
+<circle cx="1046" cy="441" r="9" fill="#e57373"/>
+<circle cx="1077" cy="466" r="9" fill="#64b5f6"/>
+<path d="M1570 314V538H1166V1220" fill="none" stroke="#d32f2f" stroke-width="9"/>
+<path d="M1600 314V560H1196V1220" fill="none" stroke="#1565c0" stroke-width="9"/>
+<path d="M1166 635H1420V665" fill="none" stroke="#d32f2f" stroke-width="9"/>
+<path d="M1196 655H1331V665" fill="none" stroke="#1565c0" stroke-width="9"/>
+<circle cx="1166" cy="635" r="9" fill="#d32f2f"/>
+<circle cx="1196" cy="655" r="9" fill="#1565c0"/>
+<path d="M568 747H837V1143H1719V1010" fill="none" stroke="#f9a825" stroke-width="5"/>
+<path d="M568 957H807V1166H1772V1010" fill="none" stroke="#111" stroke-width="5"/>
+<path d="M1465 1070V1143" fill="none" stroke="#f9a825" stroke-width="5"/>
+<circle cx="1465" cy="1143" r="8" fill="#f9a825"/>
+<path d="M1286 1070V1166" fill="none" stroke="#111" stroke-width="5"/>
+<circle cx="1286" cy="1166" r="8" fill="#111"/>
+<path d="M1420 1070V1088H1607V1010" fill="none" stroke="#d32f2f" stroke-width="4"/>
+<path d="M1331 1070V1109H1660V1010" fill="none" stroke="#1565c0" stroke-width="4"/>
+<path d="M927 1405V1472H1846V1010" fill="none" stroke="#e57373" stroke-width="6"/>
+<path d="M957 1405V1495H1899V1010" fill="none" stroke="#64b5f6" stroke-width="6"/>
+<path d="M1046 1405V1640" fill="none" stroke="#e57373" stroke-width="8"/>
+<path d="M1077 1405V1600H1126V1640" fill="none" stroke="#64b5f6" stroke-width="8"/>
+<path d="M837 1143V1735H900" fill="none" stroke="#f9a825" stroke-width="6"/>
+<path d="M807 1166V1795H900" fill="none" stroke="#111" stroke-width="6"/>
+<circle cx="837" cy="1143" r="9" fill="#f9a825"/>
+<circle cx="807" cy="1166" r="9" fill="#111"/>
+<rect x="134" y="172" width="374" height="150" rx="14" fill="#f3f5fb" stroke="#333" stroke-width="4"/>
+<text x="321" y="213" font-size="29" text-anchor="middle" fill="#333" font-weight='bold'>메인 판다선</text>
+<text x="321" y="252" font-size="22" text-anchor="middle" fill="#333">EON 판다 CAN3 8(H)/7(L)</text>
+<text x="321" y="290" font-size="22" text-anchor="middle" fill="#333">이온은 꺼 두거나 빼도 됨</text>
+<text x="822" y="430" font-size="22" text-anchor="middle" fill="#333">HUD 선에 분기 연결</text>
+<rect x="837" y="164" width="299" height="135" rx="14" fill="#f3f5fb" stroke="#333" stroke-width="4"/>
+<text x="986" y="213" font-size="29" text-anchor="middle" fill="#333" font-weight='bold'>허드쪽 커넥터</text>
+<text x="986" y="248" font-size="22" text-anchor="middle" fill="#333">16 H · 15 L</text>
+<text x="986" y="280" font-size="22" text-anchor="middle" fill="#333">(HUD 자체 전원은 그대로)</text>
+<path d="M1151 358H1420" stroke="#999" stroke-width="4" stroke-dasharray="15 10"/><path d="M1275 322l22 22m0-22l-22 22" stroke="#c62828" stroke-width="5"/>
+<text x="1286" y="401" font-size="22" text-anchor="middle" fill="#333">두 커넥터 직접 연결은 끊음</text>
+<rect x="1435" y="194" width="344" height="120" rx="14" fill="#f3f5fb" stroke="#333" stroke-width="4"/>
+<text x="1607" y="243" font-size="29" text-anchor="middle" fill="#333" font-weight='bold'>차량쪽 커넥터</text>
+<text x="1607" y="281" font-size="22" text-anchor="middle" fill="#333">AVN·클러스터 쪽 엠캔</text>
+<rect x="105" y="680" width="463" height="142" rx="14" fill="#f3f5fb" stroke="#333" stroke-width="4"/>
+<text x="336" y="725" font-size="29" text-anchor="middle" fill="#333" font-weight='bold'>운전석 풋램프 M63</text>
+<text x="336" y="763" font-size="22" text-anchor="middle" fill="#333">흰색 2핀 · 1번 R(빨강) = 실내등 전원</text>
+<text x="336" y="797" font-size="22" text-anchor="middle" fill="#333">2번 Y/B 는 쓰지 않음 (BCM 제어선)</text>
+<rect x="620" y="729" width="90" height="37" rx="14" fill="#fff1c4" stroke="#333" stroke-width="3"/>
+<text x="665" y="755" font-size="22" text-anchor="middle" fill="#333">1~2A</text>
+<text x="665" y="793" font-size="22" text-anchor="middle" fill="#333">인라인 퓨즈</text>
+<rect x="105" y="897" width="463" height="119" rx="14" fill="#f3f5fb" stroke="#333" stroke-width="4"/>
+<text x="336" y="945" font-size="29" text-anchor="middle" fill="#333" font-weight='bold'>차체 접지 볼트</text>
+<text x="336" y="983" font-size="22" text-anchor="middle" fill="#333">근처 공장 접지 (에어백 볼트 X)</text>
+<rect x="1256" y="680" width="239" height="373" rx="14" fill="#f3f5fb" stroke="#333" stroke-width="4"/>
+<rect x="1313" y="662" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<rect x="1402" y="662" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1331" y="729" font-size="22" text-anchor="middle" fill="#333">L</text>
+<text x="1420" y="729" font-size="22" text-anchor="middle" fill="#333">H</text>
+<text x="1375" y="785" font-size="22" text-anchor="middle" fill="#333">J1 LOW</text>
+<text x="1375" y="837" font-size="29" text-anchor="middle" fill="#333" font-weight='bold'>CANBridge</text>
+<text x="1375" y="872" font-size="29" text-anchor="middle" fill="#333" font-weight='bold'>-LS</text>
+<text x="1375" y="915" font-size="22" text-anchor="middle" fill="#333">J3 = LOW</text>
+<text x="1375" y="1003" font-size="22" text-anchor="middle" fill="#333">J5</text>
+<rect x="1268" y="1035" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1286" y="1030" font-size="22" text-anchor="middle" fill="#333">GND</text>
+<rect x="1313" y="1035" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1331" y="1030" font-size="22" text-anchor="middle" fill="#333">L</text>
+<rect x="1357" y="1035" width="36" height="36" fill="#ddd" stroke="#333" stroke-width="3"/>
+<text x="1375" y="1030" font-size="22" text-anchor="middle" fill="#333"></text>
+<rect x="1402" y="1035" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1420" y="1030" font-size="22" text-anchor="middle" fill="#333">H</text>
+<rect x="1447" y="1035" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1465" y="1030" font-size="22" text-anchor="middle" fill="#333">24V</text>
+<rect x="1570" y="702" width="388" height="314" rx="14" fill="#f3f5fb" stroke="#333" stroke-width="4"/>
+<text x="1764" y="760" font-size="29" text-anchor="middle" fill="#333" font-weight='bold'>여분 블랙판다</text>
+<text x="1764" y="800" font-size="22" text-anchor="middle" fill="#333">게이트웨이 (그대로 사용)</text>
+<text x="1764" y="840" font-size="22" text-anchor="middle" fill="#c62828" font-weight='bold'>항상 전원이 들어와야 함</text>
+<text x="1632" y="925" font-size="22" text-anchor="middle" fill="#333">CAN0</text>
+<text x="1632" y="955" font-size="20" text-anchor="middle" fill="#333">차량 H · L</text>
+<text x="1745" y="955" font-size="20" text-anchor="middle" fill="#333">12V GND</text>
+<text x="1873" y="925" font-size="22" text-anchor="middle" fill="#333">CAN1</text>
+<text x="1873" y="955" font-size="20" text-anchor="middle" fill="#333">HUD H · L</text>
+<rect x="1589" y="973" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1607" y="999" font-size="21" text-anchor="middle" fill="#333">4</text>
+<rect x="1642" y="973" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1660" y="999" font-size="21" text-anchor="middle" fill="#333">6</text>
+<rect x="1701" y="973" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1719" y="999" font-size="21" text-anchor="middle" fill="#333">12</text>
+<rect x="1754" y="973" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1772" y="999" font-size="21" text-anchor="middle" fill="#333">1</text>
+<rect x="1828" y="973" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1846" y="999" font-size="21" text-anchor="middle" fill="#333">8</text>
+<rect x="1881" y="973" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1899" y="999" font-size="21" text-anchor="middle" fill="#333">10</text>
+<rect x="867" y="1218" width="374" height="187" rx="14" fill="#ebf5eb" stroke="#333" stroke-width="4"/>
+<text x="893" y="1273" font-size="22" text-anchor="middle" fill="#333">H</text>
+<text x="893" y="1362" font-size="22" text-anchor="middle" fill="#333">L</text>
+<rect x="909" y="1244" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<rect x="940" y="1334" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<rect x="1028" y="1244" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<rect x="1059" y="1334" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<rect x="1148" y="1244" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<rect x="1179" y="1334" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="957" y="1316" font-size="23" text-anchor="middle" fill="#333" font-weight='bold'>판다</text>
+<text x="1062" y="1316" font-size="23" text-anchor="middle" fill="#333" font-weight='bold'>HUD</text>
+<text x="1181" y="1316" font-size="23" text-anchor="middle" fill="#333" font-weight='bold'>차량</text>
+<text x="1271" y="1286" font-size="22" text-anchor="start" fill="#333">2단 6P 토글 스위치</text>
+<text x="1271" y="1321" font-size="22" text-anchor="start" fill="#333">평소: 판다 쪽 (그대로)</text>
+<rect x="1200" y="1530" width="500" height="66" rx="14" fill="#fff7d6" stroke="#b8860b" stroke-width="3"/>
+<text x="1450" y="1572" font-size="24" text-anchor="middle" fill="#333" font-weight='bold'>스위치 가운데(HUD) H·L 단자에 같이 연결</text>
+<path d="M1200 1563H1126" fill="none" stroke="#b8860b" stroke-width="3"/>
+<rect x="880" y="1640" width="760" height="215" rx="14" fill="#dff1ff" stroke="#0277bd" stroke-width="6"/>
+<rect x="1028" y="1622" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1046" y="1648" font-size="21" text-anchor="middle" fill="#333">H</text>
+<rect x="1108" y="1622" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1126" y="1648" font-size="21" text-anchor="middle" fill="#333">L</text>
+<rect x="882" y="1717" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<rect x="882" y="1777" width="36" height="36" fill="#fff" stroke="#333" stroke-width="3"/>
+<text x="1330" y="1695" font-size="27" text-anchor="middle" fill="#01579b" font-weight='bold'>새 ESP32-S3-RS485-CAN (HUD용)</text>
+<text x="930" y="1743" font-size="23" text-anchor="start" fill="#333">VIN ← 풋램프 12V (판다와 같은 선)</text>
+<text x="930" y="1803" font-size="23" text-anchor="start" fill="#333">GND ← 차체 접지 (판다와 같은 볼트)</text>
+<text x="1345" y="1743" font-size="24" text-anchor="start" fill="#c62828" font-weight='bold'>점퍼 120Ω = NC</text>
+<text x="1345" y="1803" font-size="23" text-anchor="start" fill="#c62828">변환기에는 연결 안 함</text>
+<text x="82" y="1290" font-size="24" text-anchor="start" fill="#333" font-weight='bold'>추가하는 선은 4가닥뿐</text>
+<text x="82" y="1328" font-size="22" text-anchor="start" fill="#333">• H → 스위치 가운데 H</text>
+<text x="82" y="1366" font-size="22" text-anchor="start" fill="#333">• L → 스위치 가운데 L</text>
+<text x="82" y="1404" font-size="22" text-anchor="start" fill="#333">• VIN → 풋램프 12V 선 (퓨즈 뒤)</text>
+<text x="82" y="1442" font-size="22" text-anchor="start" fill="#333">• GND → 차체 접지 볼트</text>
+<text x="82" y="1480" font-size="22" text-anchor="start" fill="#333"></text>
+<text x="82" y="1518" font-size="24" text-anchor="start" fill="#333" font-weight='bold'>주의</text>
+<text x="82" y="1556" font-size="22" text-anchor="start" fill="#333">• 스위치는 "판다" 쪽에 둘 것</text>
+<text x="82" y="1594" font-size="22" text-anchor="start" fill="#333">• 깜빡이 보드(B-CAN)와 선을 잇지 않음</text>
+<text x="82" y="1632" font-size="22" text-anchor="start" fill="#333">• 작업은 시동 끄고 12V 선을 뺀 뒤</text>
+<text x="82" y="1690" font-size="22" fill="#c62828">• M63 옆 노란 커넥터(M40)·노란선 = 무릎 에어백,</text><text x="100" y="1722" font-size="22" fill="#c62828">손대지 않음</text>
+<path d="M90 1950h75" fill="none" stroke="#d32f2f" stroke-width="9"/>
+<path d="M90 1982h75" fill="none" stroke="#1565c0" stroke-width="9"/>
+<text x="182" y="1974" font-size="22" text-anchor="start" fill="#333">차량 엠캔 H / L</text>
+<path d="M430 1950h75" fill="none" stroke="#e57373" stroke-width="6"/>
+<path d="M430 1982h75" fill="none" stroke="#64b5f6" stroke-width="6"/>
+<text x="522" y="1974" font-size="22" text-anchor="start" fill="#333">HUD 구간 H / L</text>
+<path d="M770 1950h75" fill="none" stroke="#d32f2f" stroke-width="4"/>
+<path d="M770 1982h75" fill="none" stroke="#1565c0" stroke-width="4"/>
+<text x="862" y="1974" font-size="22" text-anchor="start" fill="#333">고속 (변환기↔판다)</text>
+<path d="M1160 1950h75" fill="none" stroke="#f9a825" stroke-width="6"/>
+<path d="M1160 1982h75" fill="none" stroke="#111" stroke-width="6"/>
+<text x="1252" y="1974" font-size="22" text-anchor="start" fill="#333">12V / 접지</text>
+<circle cx="1435" cy="1966" r="9" fill="#555"/>
+<text x="1455" y="1974" font-size="22" text-anchor="start" fill="#333">= 연결점, 점 없이 교차 = 연결 아님</text>
+<text x="1046" y="2045" font-size="22" text-anchor="middle" fill="#777">ESP32 추가 배선은 실차 확인 전 (2026-12-25)</text>
 </svg>
